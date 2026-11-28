@@ -182,7 +182,7 @@ it('opens Vos tarifs after confirming the saved account selection', async () => 
   await vi.waitFor(() => expect(wrapper.find('input[type=checkbox]').exists()).toBe(true))
   await wrapper.get('input[type=checkbox]').setValue(true)
   await wrapper.get('form').trigger('submit')
-  await vi.waitFor(() => expect(wrapper.text()).toContain('Tarif conseillé'))
+  await vi.waitFor(() => expect(wrapper.text()).toContain('Montant autorisé'))
   expect(router.currentRoute.value.name).toBe('student-pricing')
   expect(wrapper.get('h1').text()).toBe('Vos tarifs')
   expect(fetch).toHaveBeenCalledWith(

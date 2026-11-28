@@ -1,8 +1,9 @@
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { loadServicePrices, saveServicePrices } from '@/domains/services/api/servicePricingApi'
 import type {
   IServicePriceDto,
+  IServicePriceGuideDto,
   IServicePriceUpdateDto,
   ServicePricingTypeTypes,
 } from '@/domains/services/models/dtos/servicePricing.dto'
@@ -14,12 +15,16 @@ interface IPriceDraft {
   error?: string
 }
 
+type PriceSaveModeTypes = 'draft' | 'final'
+
 const euro = new Intl.NumberFormat('fr-FR', {
   style: 'currency',
   currency: 'EUR',
   minimumFractionDigits: 0,
   maximumFractionDigits: 2,
 })
+const euroWithCents = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' })
+const exampleCommissionPercent = 10
 const pricingLabels = { HOURLY: 'À l’heure', FIXED: 'Au forfait' }
 
 function parseCents(amount: string) {
@@ -27,6 +32,17 @@ function parseCents(amount: string) {
   if (!match) return null
   const cents = Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0'))
   return Number.isSafeInteger(cents) && cents > 0 ? cents : null
+}
+
+function parsePriceInRange(amount: string, { minCents, maxCents }: IServicePriceGuideDto) {
+  const cents = parseCents(amount)
+  return cents !== null && cents >= minCents && cents <= maxCents ? cents : null
+}
+
+function exampleAmountText(cents: number, pricingType: ServicePricingTypeTypes) {
+  const formatter = cents % 100 ? euroWithCents : euro
+  const amount = formatter.format(cents / 100)
+  return pricingType === 'HOURLY' ? `${amount}/h` : amount
 }
 
 function completed(items: IServicePriceDto[]) {
@@ -41,9 +57,10 @@ export function useStudentPricing(emit: {
   const items = ref<IServicePriceDto[]>([])
   const drafts = ref<Record<string, IPriceDraft>>({})
   const status = ref<'loading' | 'ready' | 'error'>('loading')
-  const saving = ref(false)
+  const savingMode = ref<PriceSaveModeTypes>()
+  const saving = computed(() => savingMode.value !== undefined)
   const message = ref('')
-  const success = ref(false)
+  const savedMode = ref<PriceSaveModeTypes>()
   const request = new AbortController()
   const { signal } = request
 
@@ -58,7 +75,45 @@ export function useStudentPricing(emit: {
     return draft.pricingType !== item.pricingType || parseCents(draft.amount) !== item.priceCents
   }
 
-  const hasChanges = computed(() => items.value.some(dirty))
+  function validDraftPrice(item: IServicePriceDto) {
+    const draft = drafts.value[item.id]
+    const bound = guide(item)
+    return draft && bound ? parsePriceInRange(draft.amount, bound) : null
+  }
+
+  const editableItems = computed(() =>
+    items.value.filter((item) => item.eligible && item.guides.length),
+  )
+  const changedItems = computed(() => editableItems.value.filter(dirty))
+  const hasChanges = computed(() => changedItems.value.length > 0)
+  const allPricesReady = computed(() =>
+    editableItems.value.every(
+      (item) => (item.priceCents !== null && !dirty(item)) || validDraftPrice(item) !== null,
+    ),
+  )
+  const canSavePrices = computed(() => hasChanges.value && allPricesReady.value)
+  const canSaveDraft = computed(
+    () =>
+      hasChanges.value &&
+      !allPricesReady.value &&
+      changedItems.value.every((item) => validDraftPrice(item) !== null),
+  )
+  const example = computed(() => {
+    const service = items.value[0]
+    if (!service?.eligible) return
+    const draft = drafts.value[service.id]
+    const priceCents = validDraftPrice(service)
+    if (!draft || priceCents === null) return
+
+    const commissionCents = Math.round((priceCents * exampleCommissionPercent) / 100)
+    const commissionAmount = exampleAmountText(commissionCents, draft.pricingType)
+    return {
+      label: service.label,
+      price: exampleAmountText(priceCents, draft.pricingType),
+      commission: commissionCents ? `− ${commissionAmount}` : commissionAmount,
+      estimatedPayout: exampleAmountText(priceCents - commissionCents, draft.pricingType),
+    }
+  })
 
   function applyPrices(prices: IServicePriceDto[]) {
     items.value = prices
@@ -73,7 +128,6 @@ export function useStudentPricing(emit: {
       }
     }
     drafts.value = next
-    emit('restored', completed(prices))
   }
 
   async function load() {
@@ -82,13 +136,26 @@ export function useStudentPricing(emit: {
       const prices = await loadServicePrices(signal)
       if (signal.aborted) return
       applyPrices(prices)
+      emit('restored', completed(prices))
       status.value = 'ready'
     } catch {
       if (!signal.aborted) status.value = 'error'
     }
   }
 
-  function updateType(item: IServicePriceDto, value: string) {
+  function pricingOptions(item: IServicePriceDto) {
+    const availableModes = new Set(item.guides.map(({ pricingType }) => pricingType))
+    return [
+      { value: 'HOURLY', label: pricingLabels.HOURLY, disabled: !availableModes.has('HOURLY') },
+      { value: 'FIXED', label: 'Forfait', disabled: !availableModes.has('FIXED') },
+    ] as const
+  }
+
+  function hasBothPricingModes(item: IServicePriceDto) {
+    return pricingOptions(item).every((option) => !option.disabled)
+  }
+
+  function updateType(item: IServicePriceDto, value: string | undefined) {
     const option = item.guides.find((row) => row.pricingType === value)
     const draft = drafts.value[item.id]
     if (!option || !draft || option.pricingType === draft.pricingType) return
@@ -98,7 +165,7 @@ export function useStudentPricing(emit: {
         ? String(item.priceCents / 100).replace('.', ',')
         : ''
     draft.error = undefined
-    success.value = false
+    savedMode.value = undefined
     message.value = ''
   }
 
@@ -107,7 +174,7 @@ export function useStudentPricing(emit: {
     if (!draft) return
     draft.amount = amount
     draft.error = undefined
-    success.value = false
+    savedMode.value = undefined
     message.value = ''
   }
 
@@ -122,52 +189,46 @@ export function useStudentPricing(emit: {
   function rangeText(item: IServicePriceDto) {
     const selected = guide(item)
     if (!selected) return
-    const range = `${amountText(selected.minCents)} à ${amountText(selected.maxCents)}`
-    if (selected.ceilingCents) return `Fourchette pilote Epolia : ${range}.`
-    return `Entre ${range}. Tarif conseillé : ${amountText(selected.maxCents)}.`
+    return `Montant autorisé : ${amountText(selected.minCents)} à ${amountText(selected.maxCents)}.`
   }
 
-  function guideText(item: IServicePriceDto) {
-    const selected = guide(item)
-    if (!selected) return ''
-    return [
-      `Base de référence : ${amountText(selected.baseCents)}`,
-      selected.area,
-      selected.qualification,
-    ]
-      .filter(Boolean)
-      .join(' · ')
-  }
+  function validateAmount(item: IServicePriceDto) {
+    const draft = drafts.value[item.id]
+    const bound = guide(item)
+    if (!draft || !bound) return
 
-  async function submit() {
-    if (saving.value || !hasChanges.value) return
-    const changes: IServicePriceUpdateDto[] = []
-    let invalid: IServicePriceDto | undefined
-    for (const item of items.value.filter(dirty)) {
-      const draft = drafts.value[item.id]
-      const bound = guide(item)
-      if (!draft || !bound) continue
-      const priceCents = parseCents(draft.amount)
-      if (priceCents === null || priceCents < bound.minCents || priceCents > bound.maxCents) {
-        draft.error = `Saisissez un montant de ${amountText(bound.minCents)} à ${amountText(bound.maxCents)}.`
-        invalid ??= item
-      } else {
-        changes.push({ id: item.id, pricingType: draft.pricingType, priceCents })
-      }
-    }
-    if (invalid) {
-      await nextTick()
-      document.getElementById(inputId(invalid))?.focus()
+    if (!dirty(item) || validDraftPrice(item) !== null) {
+      draft.error = undefined
       return
     }
-    saving.value = true
+    draft.error = draft.amount.trim()
+      ? `Saisissez un montant de ${amountText(bound.minCents)} à ${amountText(bound.maxCents)}.`
+      : 'Remplacez le tarif enregistré par un montant valide.'
+  }
+
+  async function submit(mode: PriceSaveModeTypes) {
+    if (saving.value || !(mode === 'draft' ? canSaveDraft.value : canSavePrices.value)) return
+    const changes: IServicePriceUpdateDto[] = []
+    for (const item of changedItems.value) {
+      const draft = drafts.value[item.id]
+      const priceCents = validDraftPrice(item)
+      if (!draft || priceCents === null) return
+      changes.push({ id: item.id, pricingType: draft.pricingType, priceCents })
+    }
+    savingMode.value = mode
     message.value = ''
+    savedMode.value = undefined
     try {
       const saved = await saveServicePrices(changes, signal)
       if (signal.aborted) return
       applyPrices(saved)
-      success.value = true
-      if (completed(saved)) emit('saved')
+      if (mode === 'final' && completed(saved)) {
+        savedMode.value = 'final'
+        emit('saved')
+      } else {
+        savedMode.value = 'draft'
+        emit('restored', false)
+      }
     } catch (error) {
       if (signal.aborted) return
       message.value =
@@ -181,7 +242,7 @@ export function useStudentPricing(emit: {
           ? 'Une prestation ou ses limites ont changé. Vérifiez vos choix avant de réessayer.'
           : 'L’enregistrement a échoué. Les montants saisis sont conservés sur cet écran.'
     } finally {
-      saving.value = false
+      savingMode.value = undefined
     }
   }
 
@@ -198,17 +259,25 @@ export function useStudentPricing(emit: {
     drafts,
     status,
     saving,
+    savingMode,
     message,
-    success,
-    hasChanges,
+    savedMode,
+    editableItems,
+    allPricesReady,
+    canSavePrices,
+    canSaveDraft,
+    exampleCommissionPercent,
+    example,
     pricingLabels,
     guide,
     amountText,
     rangeText,
-    guideText,
+    pricingOptions,
+    hasBothPricingModes,
     inputId,
     updateType,
     updateAmount,
+    validateAmount,
     load,
     submit,
   }
