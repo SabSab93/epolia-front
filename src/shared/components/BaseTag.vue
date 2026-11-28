@@ -1,7 +1,11 @@
 <template>
   <span
     class="base-tag"
-    :class="{ 'base-tag-disabled': disabled, 'base-tag-clearable': clearable }"
+    :class="{
+      'base-tag-disabled': disabled,
+      'base-tag-clearable': clearable,
+      'base-tag-warning': variant === 'warning',
+    }"
   >
     <span v-if="$slots.icon" aria-hidden="true" class="base-tag-icon"><slot name="icon" /></span>
     <span class="base-tag-label">{{ label }}</span>
@@ -24,10 +28,11 @@ import type { VNodeChild } from 'vue'
 const props = withDefaults(
   defineProps<{
     label: string
+    variant?: 'default' | 'warning'
     clearable?: boolean
     disabled?: boolean
   }>(),
-  { clearable: false, disabled: false },
+  { variant: 'default', clearable: false, disabled: false },
 )
 
 const emit = defineEmits<{ remove: [] }>()
@@ -68,6 +73,23 @@ function remove() {
     min-width: 0;
     padding-block: var(--spacing-epolia-xs);
     overflow-wrap: anywhere;
+  }
+
+  .base-tag-warning {
+    border-color: transparent;
+    background: var(--color-epolia-alert-warning-surface);
+    color: var(--color-epolia-alert-warning);
+  }
+
+  .base-tag-warning:not(.base-tag-clearable) {
+    min-height: 0;
+    padding-inline: var(--spacing-epolia-xs);
+    font-size: var(--text-epolia-body-small);
+    line-height: var(--text-epolia-body-small--line-height);
+  }
+
+  .base-tag-warning:not(.base-tag-clearable) .base-tag-label {
+    padding-block: var(--spacing-epolia-2xs);
   }
 
   .base-tag-icon {

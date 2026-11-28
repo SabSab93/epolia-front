@@ -25,6 +25,39 @@ describe('BaseInput', () => {
     expect(wrapper.get('input').element.value).toBe('Autre nom')
   })
 
+  it('accepts decimal amounts and keeps the previous amount after an invalid edit', async () => {
+    const wrapper = mount({
+      components: { BaseInput },
+      data: () => ({ amount: '25' }),
+      template: '<BaseInput v-model="amount" label="Montant" variant="amount" />',
+    })
+    const input = wrapper.get('input')
+    expect(input.attributes('inputmode')).toBe('decimal')
+
+    input.element.setSelectionRange(1, 1)
+    const letter = new InputEvent('beforeinput', {
+      bubbles: true,
+      cancelable: true,
+      inputType: 'insertText',
+      data: 'e',
+    })
+    expect(input.element.dispatchEvent(letter)).toBe(false)
+    expect(input.element.selectionStart).toBe(1)
+
+    await input.setValue('25,50')
+    expect(wrapper.vm.amount).toBe('25,50')
+    for (const invalid of ['25x50', '2e2', '+25', '-25', '25,500', '25,5.0', '25 €']) {
+      await input.setValue(invalid)
+      expect(input.element.value).toBe('25,50')
+      expect(wrapper.vm.amount).toBe('25,50')
+    }
+
+    await input.setValue('30.25')
+    expect(wrapper.vm.amount).toBe('30.25')
+    await input.setValue('')
+    expect(wrapper.vm.amount).toBe('')
+  })
+
   it('forwards native email attributes, placeholder and listeners to the input', async () => {
     const onBlur = vi.fn()
     const wrapper = mount(BaseInput, {

@@ -1,7 +1,7 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, expect, it, vi } from 'vitest'
-import { createMemoryHistory } from 'vue-router'
+import { createMemoryHistory, type LocationQueryRaw } from 'vue-router'
 import App from '@/App.vue'
 import { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
@@ -18,10 +18,10 @@ afterEach(() => {
   sessionStorage.clear()
 })
 
-async function openLogin(entry = 'login') {
+async function openLogin(entry = 'login', query?: LocationQueryRaw) {
   const pinia = createPinia()
   const router = createAppRouter(createMemoryHistory(), pinia)
-  await router.push({ name: entry })
+  await router.push({ name: entry, query })
   const wrapper = mount(App, { attachTo: document.body, global: { plugins: [pinia, router] } })
   await flushPromises()
   const input = (name: string) => wrapper.get<HTMLInputElement>(`input[name="${name}"]`)
@@ -215,4 +215,30 @@ it('returns a student to email verification when they explicitly opened that pri
   await fillForm()
   await submit()
   await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('email-verification'))
+})
+
+it.each([
+  ['student-pricing', undefined],
+  ['student-services', { recommencer: '1' }],
+] as const)('starts at the first step after signing in from %s', async (entry, query) => {
+  const user = { id: 'demo', email, emailVerified: true, roles: [AccountRoleEnum.Student] }
+  vi.stubGlobal(
+    'fetch',
+    vi.fn<typeof fetch>(async (url) => {
+      const path = new URL(String(url)).pathname
+      if (path === '/api/auth/login') {
+        return Response.json({ user: { ...user, status: 'ACTIVE' }, accessToken: 'test-token' })
+      }
+      return Response.json(path === '/api/auth/me' ? user : [])
+    }),
+  )
+  const { router, wrapper, fillForm, submit } = await openLogin(entry, query)
+  expect(router.currentRoute.value.name).toBe('login')
+  await fillForm()
+  await submit()
+  await vi.waitFor(() =>
+    expect(router.currentRoute.value.name).toBe(firstStudentStepDestination().name),
+  )
+  expect(router.currentRoute.value.query).toEqual(query ?? {})
+  expect(wrapper.get('h1').text()).toBe(studentSteps[0].title)
 })
