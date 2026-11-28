@@ -5,6 +5,7 @@ import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
 import StudentPricing from '@/domains/services/views/StudentPricing.vue'
 import type { IServicePriceDto } from '@/domains/services/models/dtos/servicePricing.dto'
+import BaseAlert from '@/shared/components/BaseAlert.vue'
 import BaseChoiceButtons from '@/shared/components/BaseChoiceButtons.vue'
 import BaseToggleChoice from '@/shared/components/BaseToggleChoice.vue'
 
@@ -123,7 +124,9 @@ it('saves hourly and fixed rates in cents and restores them on a later visit', a
   expect(example().exists()).toBe(false)
   const posterInput = wrapper.get('#price-hors-cesu-159')
   const posterHelp = posterInput.attributes('aria-describedby')
-  expect(wrapper.get(`[id="${posterHelp}"]`).text()).toMatch(/Montant autorisé : 36\s€ à 40\s€/)
+  const posterHint = wrapper.get(`[id="${posterHelp}"]`)
+  expect(posterHint.attributes('role')).toBe('status')
+  expect(posterHint.text()).toMatch(/Montant autorisé : 36\s€ à 40\s€/)
   const posterRow = wrapper.findAll('li').find((row) => row.text().includes(poster.label))!
   expect(posterRow.findComponent(BaseToggleChoice).exists()).toBe(false)
   expect(posterRow.getComponent(BaseChoiceButtons).props('legend')).toBe(
@@ -157,6 +160,9 @@ it('saves hourly and fixed rates in cents and restores them on a later visit', a
   await posterInput.trigger('blur')
   await wrapper.get('form').trigger('submit')
   expect(posterInput.attributes('aria-invalid')).toBe('true')
+  expect(wrapper.get(`[id="${posterHelp}"]`).element).toBe(posterHint.element)
+  expect(posterHint.attributes('role')).toBe('status')
+  expect(posterHint.text()).toMatch(/Saisissez un montant de 36\s€ à 40\s€/)
   expect(posterRow.get('#price-hors-cesu-159-mode').text()).toBe('Au forfait uniquement.')
   expect(fetch).toHaveBeenCalledTimes(1)
   await posterInput.setValue('40')
@@ -214,6 +220,9 @@ it('restores the draft, requires every editable price for final save and preserv
 
   const wrapper = open()
   await flushPromises()
+  const confirmation = wrapper.getComponent(BaseAlert)
+  expect(confirmation.attributes('role')).toBe('status')
+  expect(confirmation.text()).toBe('')
   const final = () => wrapper.get<HTMLButtonElement>('button[type="submit"]')
   const draft = () =>
     wrapper.findAll('button').find((button) => button.text() === 'Enregistrer en brouillon')!
@@ -243,7 +252,9 @@ it('restores the draft, requires every editable price for final save and preserv
       body: JSON.stringify({ prices: [{ id: makeup.id, pricingType: 'FIXED', priceCents: 5500 }] }),
     }),
   )
-  expect(wrapper.text()).toContain('Brouillon enregistré.')
+  expect(wrapper.getComponent(BaseAlert).element).toBe(confirmation.element)
+  expect(confirmation.attributes('role')).toBe('status')
+  expect(confirmation.text()).toContain('Brouillon enregistré.')
   expect(wrapper.getComponent(StudentPricing).emitted('saved')).toBeUndefined()
   wrapper.unmount()
 
@@ -268,4 +279,30 @@ it('restores the draft, requires every editable price for final save and preserv
   )
   expect(reopened.text()).toContain('Vos tarifs ont été enregistrés.')
   expect(reopened.getComponent(StudentPricing).emitted('saved')).toHaveLength(1)
+})
+
+it('marks pricing complete when another tab has saved the remaining rate', async () => {
+  const { fetch, open } = await setupPricing()
+  const saved = [
+    { ...photo, pricingType: 'HOURLY', priceCents: 2500 },
+    { ...poster, pricingType: 'FIXED', priceCents: 4000 },
+  ]
+  fetch
+    .mockResolvedValueOnce(Response.json([photo, poster]))
+    .mockResolvedValueOnce(Response.json(saved))
+
+  const wrapper = open()
+  await flushPromises()
+  await wrapper.get('#price-hors-cesu-192').setValue('25')
+  const draft = wrapper
+    .findAll('button')
+    .find((button) => button.text() === 'Enregistrer en brouillon')!
+  await draft.trigger('click')
+  await flushPromises()
+
+  const pricing = wrapper.getComponent(StudentPricing)
+  expect(pricing.emitted('restored')).toEqual([[false], [true]])
+  expect(pricing.emitted('saved')).toBeUndefined()
+  expect(wrapper.get<HTMLInputElement>('#price-hors-cesu-159').element.value).toBe('40')
+  expect(wrapper.getComponent(BaseAlert).text()).toContain('Brouillon enregistré.')
 })

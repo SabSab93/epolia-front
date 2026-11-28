@@ -78,7 +78,8 @@
             </div>
             <p
               :id="inputId(item) + '-hint'"
-              :role="drafts[item.id]!.error ? undefined : 'status'"
+              role="status"
+              aria-atomic="true"
               class="text-epolia-body-small"
               :class="drafts[item.id]!.error ? 'text-epolia-error' : 'text-epolia-text-secondary'"
             >
@@ -130,13 +131,15 @@
     </BaseCard>
     <BaseAlert v-if="message" variant="error" announcement="assertive" :message="message" />
     <BaseAlert
-      v-if="savedMode"
       variant="success"
       announcement="polite"
+      :class="{ 'sr-only': !savedMode }"
       :message="
         savedMode === 'final'
           ? 'Vos tarifs ont été enregistrés.'
-          : 'Brouillon enregistré. Vous pourrez reprendre plus tard.'
+          : savedMode === 'draft'
+            ? 'Brouillon enregistré. Vous pourrez reprendre plus tard.'
+            : ''
       "
     />
     <div v-if="editableItems.length" class="grid gap-epolia-xs">

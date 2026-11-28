@@ -222,12 +222,13 @@ export function useStudentPricing(emit: {
       const saved = await saveServicePrices(changes, signal)
       if (signal.aborted) return
       applyPrices(saved)
-      if (mode === 'final' && completed(saved)) {
+      const allSaved = completed(saved)
+      if (mode === 'final' && allSaved) {
         savedMode.value = 'final'
         emit('saved')
       } else {
         savedMode.value = 'draft'
-        emit('restored', false)
+        emit('restored', allSaved)
       }
     } catch (error) {
       if (signal.aborted) return
