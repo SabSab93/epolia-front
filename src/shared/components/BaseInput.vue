@@ -10,13 +10,14 @@
     <div
       class="flex min-w-0 items-start gap-epolia-xs rounded-lg border focus-within:outline-2 focus-within:-outline-offset-2"
       :class="[
+        variant === 'amount' && 'relative',
         type === 'password' && 'flex-wrap',
         disabled
           ? 'bg-epolia-input-disabled'
           : readonly
             ? 'bg-epolia-input-readonly'
             : 'bg-epolia-surface',
-        error
+        isInvalid
           ? 'border-epolia-error focus-within:outline-epolia-error'
           : disabled
             ? 'border-epolia-input-disabled-border'
@@ -32,6 +33,16 @@
         :class="[controlClasses, 'resize-y']"
       />
       <input
+        v-else-if="variant === 'amount'"
+        v-bind="controlAttributes()"
+        ref="control"
+        :value="model"
+        type="text"
+        :class="[controlClasses, 'amount-control']"
+        @beforeinput="preventInvalidAmountEdit"
+        @input="updateAmount"
+      />
+      <input
         v-else
         v-bind="controlAttributes()"
         ref="control"
@@ -39,6 +50,12 @@
         :type="nativeType"
         :class="[controlClasses, type === 'password' && 'password-control']"
       />
+      <span
+        v-if="variant === 'amount'"
+        aria-hidden="true"
+        class="pointer-events-none absolute inset-y-0 end-epolia-sm grid place-items-center"
+        >€</span
+      >
       <button
         v-if="clearable && model && !disabled && !readonly"
         type="button"
@@ -109,6 +126,7 @@ const props = withDefaults(
   defineProps<{
     label?: string
     ariaLabel?: string
+    variant?: 'amount'
     clearable?: boolean
     id?: string
     type?: 'text' | 'email' | 'date' | 'textarea' | 'password'
@@ -126,6 +144,7 @@ const props = withDefaults(
   {
     label: undefined,
     ariaLabel: undefined,
+    variant: undefined,
     clearable: true,
     id: undefined,
     type: 'text',
@@ -146,6 +165,7 @@ const model = defineModel<string>({ required: true })
 const generatedId = useId()
 const inputId = computed(() => props.id ?? generatedId)
 const attrs = useAttrs()
+const isInvalid = computed(() => Boolean(props.error) || attrs['aria-invalid'] === true)
 const stateDescription = computed(() =>
   props.disabled ? 'Champ désactivé.' : props.readonly ? 'Lecture seule.' : undefined,
 )
@@ -161,6 +181,25 @@ const fieldName = computed(
 )
 const controlClasses =
   'min-h-12 min-w-0 flex-1 rounded-lg bg-transparent px-epolia-sm py-epolia-sm text-epolia-body text-epolia-text placeholder:text-epolia-text-secondary focus:outline-none disabled:cursor-not-allowed'
+const amountDraft = /^[0-9]*(?:[.,][0-9]{0,2})?$/
+
+function preventInvalidAmountEdit(event: globalThis.InputEvent) {
+  if (event.data === null || !event.cancelable) return
+  const input = event.currentTarget as globalThis.HTMLInputElement
+  const start = input.selectionStart ?? input.value.length
+  const end = input.selectionEnd ?? start
+  const nextValue = input.value.slice(0, start) + event.data + input.value.slice(end)
+  if (!amountDraft.test(nextValue)) event.preventDefault()
+}
+
+function updateAmount(event: globalThis.Event) {
+  const input = event.currentTarget as globalThis.HTMLInputElement
+  if (amountDraft.test(input.value)) {
+    model.value = input.value
+  } else {
+    input.value = model.value
+  }
+}
 
 function clear() {
   model.value = ''
@@ -214,13 +253,13 @@ function controlAttributes() {
     name: props.name,
     autocomplete: props.autocomplete,
     placeholder: props.placeholder,
-    inputmode: props.inputmode,
+    inputmode: props.variant === 'amount' ? 'decimal' : props.inputmode,
     required: props.required,
     disabled: props.disabled,
     readonly: props.readonly,
     'aria-label': props.ariaLabel ?? (attrs['aria-label'] as string | undefined),
     'aria-describedby': describedBy(),
-    'aria-invalid': props.error
+    'aria-invalid': isInvalid.value
       ? true
       : (attrs['aria-invalid'] as InputHTMLAttributes['aria-invalid']),
   }
@@ -241,6 +280,11 @@ function describedBy() {
 </script>
 
 <style scoped>
+.amount-control {
+  padding-inline: var(--spacing-epolia-2xs) var(--spacing-epolia-lg);
+  text-align: center;
+}
+
 .password-control {
   flex-basis: 8rem;
 }
