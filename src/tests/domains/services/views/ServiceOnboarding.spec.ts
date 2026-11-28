@@ -74,7 +74,7 @@ it('opens services as the second step after saving studies and lets the student 
   await flushPromises()
   expect(router.hasRoute('student-justificatif')).toBe(false)
   expect(reads.mock.calls.some(([path]) => path.includes('/student-specialties/'))).toBe(false)
-  expect(wrapper.get('[role="group"] [aria-live="polite"]').text()).toBe('1/2')
+  expect(wrapper.get('[role="group"] [aria-live="polite"]').text()).toBe('1/3')
   enteringServices = true
   await wrapper.get('form').trigger('submit')
   await vi.waitFor(() => expect(wrapper.text()).toContain('Aperçu du parcours'))
@@ -83,8 +83,9 @@ it('opens services as the second step after saving studies and lets the student 
   expect(progress.map((step) => step.text())).toEqual([
     expect.stringContaining('Vos études'),
     expect.stringContaining('Que proposez-vous ?'),
+    expect.stringContaining('Vos tarifs'),
   ])
-  expect(wrapper.get('[role="group"] [aria-live="polite"]').text()).toBe('2/2')
+  expect(wrapper.get('[role="group"] [aria-live="polite"]').text()).toBe('2/3')
   expect(router.currentRoute.value.name).toBe('student-services')
   expect(wrapper.get('h1').text()).toBe('Que proposez-vous ?')
   expect(
@@ -122,4 +123,73 @@ it('opens services as the second step after saving studies and lets the student 
   )
   expect(refreshed.text()).toContain('MBA Full-stack')
   expect(refreshed.text()).not.toContain('Autre cursus')
+})
+
+it('opens Vos tarifs after confirming the saved account selection', async () => {
+  const pinia = createPinia()
+  const auth = useAuthStore(pinia)
+  auth.user = { id: 'student', roles: [AccountRoleEnum.Student], email: null, emailVerified: true }
+  vi.spyOn(auth, 'restore').mockResolvedValue()
+  const domain = { id: 'catalogue:Loisirs', label: 'Loisirs' }
+  const service = { id: 'hors-cesu-192', label: 'Cours de retouche photo', domainId: domain.id }
+  const snapshot = {
+    revision: '0',
+    domainId: null,
+    domains: [domain],
+    eligible: [service],
+    selected: [],
+  }
+  vi.stubGlobal(
+    'fetch',
+    vi
+      .fn()
+      .mockResolvedValue(Response.json([{ ...service, family: domain.label, description: '' }])),
+  )
+  const fetch = vi.spyOn(auth, 'authenticatedFetch').mockImplementation(async (path, options) => {
+    if (path === '/api/student-educations/me') return Response.json([])
+    if (path === '/api/student-service-selection/me') {
+      return Response.json(
+        options?.method === 'PUT' ? { ...snapshot, revision: '1', selected: [service] } : snapshot,
+      )
+    }
+    if (path === '/api/student-service-prices/me') {
+      return Response.json([
+        {
+          ...service,
+          domainLabel: domain.label,
+          eligible: true,
+          pricingType: null,
+          priceCents: null,
+          guides: [
+            {
+              pricingType: 'HOURLY',
+              baseCents: 3000,
+              minCents: 2400,
+              maxCents: 2700,
+              area: null,
+              qualification: null,
+              details: null,
+            },
+          ],
+        },
+      ])
+    }
+    throw new Error('Unexpected request ' + path)
+  })
+  const router = createAppRouter(createMemoryHistory(), pinia)
+  await router.push({ name: 'student-services' })
+  const wrapper = mount(RouterView, { global: { plugins: [pinia, router] } })
+  await vi.waitFor(() => expect(wrapper.find('input[type=checkbox]').exists()).toBe(true))
+  await wrapper.get('input[type=checkbox]').setValue(true)
+  await wrapper.get('form').trigger('submit')
+  await vi.waitFor(() => expect(wrapper.text()).toContain('Tarif conseillé'))
+  expect(router.currentRoute.value.name).toBe('student-pricing')
+  expect(wrapper.get('h1').text()).toBe('Vos tarifs')
+  expect(fetch).toHaveBeenCalledWith(
+    '/api/student-service-selection/me',
+    expect.objectContaining({
+      method: 'PUT',
+      body: JSON.stringify({ revision: '0', specialtyIds: [service.id] }),
+    }),
+  )
 })

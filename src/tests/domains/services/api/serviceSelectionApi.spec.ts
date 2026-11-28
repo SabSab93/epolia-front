@@ -8,7 +8,7 @@ import {
 import { ApiError } from '@/shared/api/apiClient'
 
 const domain = { id: 'd', label: 'Domaine du serveur' }
-const service = { id: 's', domainId: 'd', label: 'Prestation du serveur' }
+const service = { id: 'hors-cesu-161', domainId: 'd', label: 'Prestation du serveur' }
 const snapshot = {
   revision: 'version-2',
   domainId: 'd',
@@ -57,12 +57,12 @@ it('sends the complete versioned choice without a price or a separate domain upd
   const write = vi
     .spyOn(useAuthStore(), 'authenticatedFetch')
     .mockResolvedValue(Response.json(snapshot))
-  expect(await saveServiceSelection('version-1', 'd', ['s'])).toEqual(snapshot)
+  expect(await saveServiceSelection('version-1', [service.id])).toEqual(snapshot)
   expect(write).toHaveBeenCalledWith(
     '/api/student-service-selection/me',
     expect.objectContaining({
       method: 'PUT',
-      body: JSON.stringify({ revision: 'version-1', domainId: 'd', specialtyIds: ['s'] }),
+      body: JSON.stringify({ revision: 'version-1', specialtyIds: [service.id] }),
     }),
   )
 })
@@ -77,5 +77,5 @@ it('does not confirm a response containing a different selection', async () => {
   vi.spyOn(useAuthStore(), 'authenticatedFetch').mockResolvedValue(
     Response.json({ ...snapshot, selected: [] }),
   )
-  await expect(saveServiceSelection('version-1', 'd', ['s'])).rejects.toThrow()
+  await expect(saveServiceSelection('version-1', [service.id])).rejects.toThrow()
 })

@@ -81,14 +81,17 @@ export function useStudentServices(emit: {
       .filter((group) => group.services.length),
   )
   const selectedServices = computed(() => selectedGroups.value.flatMap((group) => group.services))
-  // A replacement PUT cannot preserve a specialty outside the V1 catalogue.
-  // Keep these account entries and their prices intact while editing a device draft.
-  const retainedServices = computed(
-    () =>
-      snapshot.value?.selected.filter(
-        (item) => !catalogue.value.some((entry) => entry.id === item.id),
-      ) ?? [],
-  )
+  // The onboarding catalogue uses its own IDs. Existing specialties and their
+  // prices remain readable on the account and independent of this selection.
+  const retainedServices = computed(() => {
+    const data = snapshot.value
+    if (!data) return []
+    return data.selected.filter((item) =>
+      data.revision === null
+        ? !catalogue.value.some((entry) => entry.id === item.id)
+        : !item.id.startsWith('hors-cesu-'),
+    )
+  })
   const removals = computed(
     () =>
       snapshot.value?.selected.filter(
@@ -126,8 +129,6 @@ export function useStudentServices(emit: {
   const canSaveOnAccount = computed(
     () =>
       !!snapshot.value?.revision &&
-      !retainedServices.value.length &&
-      selectedGroups.value.length === 1 &&
       selectedServices.value.every((item) =>
         snapshot.value?.eligible.some(
           (eligible) => eligible.id === item.id && eligible.domainId === item.domainId,
@@ -148,7 +149,14 @@ export function useStudentServices(emit: {
     if (edited.value) return
     try {
       const draft = readServiceDraft(key)
-      if (!draft || draft.accountState !== serviceAccountState(data)) return
+      if (!draft) return
+      const previousAccountState =
+        data.revision === '0' ? serviceAccountState({ ...data, revision: null }) : undefined
+      if (
+        draft.accountState !== serviceAccountState(data) &&
+        draft.accountState !== previousAccountState
+      )
+        return
       const allowed = availableDomains.value.flatMap((group) => {
         const saved = draft.groups.find((item) => item.domainId === group.value)
         return group.services.filter((item) => saved?.specialtyIds.includes(item.id))
@@ -169,15 +177,16 @@ export function useStudentServices(emit: {
   function useSnapshot(data: IServiceSelectionDto) {
     deviceDraft.value = undefined
     snapshot.value = data
-    openDomainIds.value = undefined
     emit('restored', hasSavedSelection(data))
-    ids.value = data.selected
-      .filter(
-        (s) =>
-          s.domainId === data.domainId &&
-          data.eligible.some((e) => e.id === s.id && e.domainId === s.domainId),
-      )
-      .map((s) => s.id)
+    const savedChoices = data.selected.filter(
+      (s) =>
+        (data.revision === null || s.id.startsWith('hors-cesu-')) &&
+        data.eligible.some((e) => e.id === s.id && e.domainId === s.domainId),
+    )
+    ids.value = savedChoices.map(({ id }) => id)
+    openDomainIds.value = savedChoices.length
+      ? [...new Set(savedChoices.map(({ domainId }) => domainId))]
+      : undefined
     edited.value = false
     state.value = 'ready'
   }
@@ -280,16 +289,14 @@ export function useStudentServices(emit: {
   async function save() {
     confirmRemoval.value = false
     const revision = snapshot.value?.revision
-    const group = selectedGroups.value[0]
-    if (!revision || !group || !canSaveOnAccount.value || saving.value) return
+    if (!revision || !canSaveOnAccount.value || saving.value) return
     saving.value = true
     message.value = ''
     success.value = false
     try {
       const updated = await saveServiceSelection(
         revision,
-        group.value,
-        group.services.map((item) => item.id),
+        selectedServices.value.map((item) => item.id),
       )
       if (!mounted) return
       if (draftKey.value) {

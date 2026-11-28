@@ -18,9 +18,9 @@ import type { IServiceSelectionDto } from '@/domains/services/models/dtos/servic
 vi.mock('@/domains/services/api/serviceSelectionApi', { spy: true })
 vi.mock('@/domains/studies/api/studiesApi')
 enableAutoUnmount(afterEach)
-const one = { id: 'a', label: 'Montage vidéo', domainId: 'images' }
-const two = { id: 'b', label: 'Création de site', domainId: 'web' }
-const three = { id: 'c', label: 'Intégration web', domainId: 'web' }
+const one = { id: 'hors-cesu-101', label: 'Montage vidéo', domainId: 'images' }
+const two = { id: 'hors-cesu-102', label: 'Création de site', domainId: 'web' }
+const three = { id: 'hors-cesu-103', label: 'Intégration web', domainId: 'web' }
 const initial: IServiceSelectionDto = {
   revision: 'one',
   domainId: 'images',
@@ -108,7 +108,7 @@ it('requires confirmation before explicitly replacing a saved service with one f
   expect(confirm).toBeDefined()
   confirm!.click()
   await flushPromises()
-  expect(api.saveServiceSelection).toHaveBeenCalledWith('one', 'web', ['b'])
+  expect(api.saveServiceSelection).toHaveBeenCalledWith('one', [two.id])
   expect(wrapper.text()).toContain('Vos choix sont enregistrés')
 })
 it('saves a local draft before pricing and restores it only for its owner and education', async () => {
@@ -307,7 +307,7 @@ it('keeps selections on a network failure and retries the same choice', async ()
   expect(localStorage.length).toBe(0)
   await wrapper.get('form').trigger('submit')
   await flushPromises()
-  expect(api.saveServiceSelection).toHaveBeenNthCalledWith(2, 'one', 'web', ['b'])
+  expect(api.saveServiceSelection).toHaveBeenNthCalledWith(2, 'one', [two.id])
   expect(wrapper.text()).toContain('Vos choix sont enregistrés')
 })
 
@@ -457,7 +457,7 @@ it('keeps a mixed selection local even with a revision and saves once only eligi
   await candidate().setValue(false)
   expect(wrapper.get('button[type=submit]').attributes('disabled')).toBeUndefined()
   await wrapper.get('form').trigger('submit')
-  expect(api.saveServiceSelection).toHaveBeenCalledWith('one', 'web', [two.id])
+  expect(api.saveServiceSelection).toHaveBeenCalledWith('one', [two.id])
 })
 
 it('keeps focus on the specialty when adding and removing the last selected chip', async () => {
@@ -476,12 +476,18 @@ it('keeps focus on the specialty when adding and removing the last selected chip
 
 it('keeps historical specialties and their prices on the account without offering them in V1', async () => {
   const legacy = { id: 'legacy', label: 'Arrosage de plantes', domainId: 'garden' }
-  vi.mocked(api.loadServiceSelection).mockResolvedValue({
+  const previous = {
     ...initial,
     domainId: 'garden',
     domains: [...initial.domains, { id: 'garden', label: 'Jardinage' }],
     eligible: [legacy, two],
     selected: [legacy],
+  }
+  vi.mocked(api.loadServiceSelection).mockResolvedValue(previous)
+  vi.mocked(api.saveServiceSelection).mockResolvedValue({
+    ...previous,
+    revision: 'two',
+    selected: [two, legacy],
   })
   vi.mocked(listEducations).mockResolvedValue([education])
   vi.mocked(getOfferCandidates).mockResolvedValue([])
@@ -491,9 +497,39 @@ it('keeps historical specialties and their prices on the account without offerin
   expect(wrapper.get('[aria-label="Prestations conservées"]').text()).toContain(legacy.label)
   await wrapper.get('input[aria-label="Création de site"]').setValue(true)
   await wrapper.get('form').trigger('submit')
-  expect(wrapper.get('button[type=submit]').text()).toBe('Brouillon enregistré')
-  expect(api.saveServiceSelection).not.toHaveBeenCalled()
+  await flushPromises()
+  expect(api.saveServiceSelection).toHaveBeenCalledWith('one', [two.id])
+  expect(wrapper.get('[aria-label="Prestations conservées"]').text()).toContain(legacy.label)
   expect(wrapper.getComponent(BaseModal).props('open')).toBe(false)
+})
+
+it('requires confirmation for a saved V1 service omitted from the current catalogue', async () => {
+  vi.mocked(getServiceCatalogue).mockResolvedValue(catalogue.filter((entry) => entry.id !== one.id))
+  vi.mocked(api.loadServiceSelection).mockResolvedValue({ ...initial, eligible: [two, three] })
+  const wrapper = await open()
+  await wrapper.get('input[aria-label="Création de site"]').setValue(true)
+
+  expect(wrapper.find('[aria-label="Prestations conservées"]').exists()).toBe(false)
+  expect(wrapper.get('[aria-label="Prestations à retirer"]').text()).toContain(one.label)
+  await wrapper.get('form').trigger('submit')
+  expect(wrapper.getComponent(BaseModal).props('open')).toBe(true)
+  expect(api.saveServiceSelection).not.toHaveBeenCalled()
+})
+
+it('saves eligible services from two domains on the account in a single request', async () => {
+  const updated = { ...initial, revision: 'two', selected: [one, two] }
+  vi.mocked(api.saveServiceSelection).mockResolvedValue(updated)
+  const wrapper = await open()
+  await wrapper.get('button[value="web"]').trigger('click')
+  await wrapper.get('input[aria-label="Création de site"]').setValue(true)
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+  expect(api.saveServiceSelection).toHaveBeenCalledOnce()
+  expect(api.saveServiceSelection).toHaveBeenCalledWith('one', [one.id, two.id])
+  expect(wrapper.text()).toContain('Vos choix sont enregistrés')
+  vi.mocked(api.loadServiceSelection).mockResolvedValue(updated)
+  const reopened = await open()
+  expect(reopened.findAll('input[type=checkbox]:checked')).toHaveLength(2)
 })
 it.each(['catalogue', 'études', 'recommandations'])(
   'retries a failed %s request without displaying an empty result or losing the draft',
