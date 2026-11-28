@@ -2,7 +2,7 @@ import { computed, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRouter, type RouteLocationNormalizedLoaded } from 'vue-router'
 import { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
-import { firstStudentStepDestination } from '@/domains/onboarding/studentSteps'
+import { firstStudentStepDestination, isStudentReplay } from '@/domains/onboarding/studentSteps'
 import { ApiError } from '@/shared/api/apiClient'
 
 export function useLoginForm() {
@@ -96,6 +96,13 @@ export function useLoginForm() {
     }
 
     const destination = origin.redirectedFrom
+    if (student && destination?.meta.studentStep) {
+      await router.replace({
+        ...firstStudentStepDestination(),
+        query: isStudentReplay(destination.query) ? { recommencer: '1' } : undefined,
+      })
+      return
+    }
     if (destination?.matched.some(({ meta }) => meta.requiresAuth)) {
       await router.replace(destination.fullPath)
       return
