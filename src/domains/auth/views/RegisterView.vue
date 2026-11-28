@@ -64,6 +64,7 @@
         label="Date de naissance"
         type="date"
         autocomplete="bday"
+        :help="errors.birthDate ? undefined : 'Vous devez avoir au moins 18 ans pour vous inscrire.'"
         :clearable="false"
         required
         :disabled="submitting"
