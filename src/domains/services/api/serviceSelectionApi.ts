@@ -94,40 +94,29 @@ export async function loadServiceSelection(signal: AbortSignal): Promise<IServic
   }
 }
 
-export async function saveServiceSelection(
-  revision: string,
-  domainId: string,
-  specialtyIds: string[],
-) {
+export async function saveServiceSelection(revision: string, specialtyIds: string[]) {
   const response = await useAuthStore().authenticatedFetch(path, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ revision, domainId, specialtyIds }),
+    body: JSON.stringify({ revision, specialtyIds }),
   })
   const updated = selection(await response.json())
-  if (
-    updated.domainId !== domainId ||
-    updated.selected.length !== specialtyIds.length ||
-    updated.selected.some(
-      (item) =>
-        item.domainId !== domainId ||
-        !specialtyIds.includes(item.id) ||
-        !updated.eligible.some((choice) => choice.id === item.id && choice.domainId === domainId),
-    )
-  ) {
+  const ids = new Set(specialtyIds)
+  const savedChoices = updated.selected.filter((item) => item.id.startsWith('hors-cesu-'))
+  if (savedChoices.length !== ids.size || savedChoices.some((item) => !ids.has(item.id))) {
     throw new Error('La sélection enregistrée ne correspond pas aux choix envoyés.')
   }
   return updated
 }
 
 export function hasSavedSelection(data: IServiceSelectionDto) {
+  const selected = data.selected.filter(
+    (item) => data.revision === null || item.id.startsWith('hors-cesu-'),
+  )
   return (
-    !!data.domainId &&
-    data.selected.length > 0 &&
-    data.selected.every(
-      (item) =>
-        item.domainId === data.domainId &&
-        data.eligible.some((choice) => choice.id === item.id && choice.domainId === data.domainId),
+    selected.length > 0 &&
+    selected.every((item) =>
+      data.eligible.some((choice) => choice.id === item.id && choice.domainId === item.domainId),
     )
   )
 }

@@ -1,7 +1,11 @@
 import type { InjectionKey, Ref } from 'vue'
 import { hasSavedSelection, loadServiceSelection } from '@/domains/services/api/serviceSelectionApi'
 import type { LocationQuery } from 'vue-router'
-import { studentServicesView, studentStudiesView } from '@/domains/onboarding/studentViews'
+import {
+  studentPricingView,
+  studentServicesView,
+  studentStudiesView,
+} from '@/domains/onboarding/studentViews'
 import { hasSavedEducation } from '@/domains/studies/api/studiesApi'
 
 export const studentSteps = [
@@ -17,6 +21,11 @@ export const studentSteps = [
     component: studentServicesView,
     hasSavedData: async (signal: AbortSignal) =>
       hasSavedSelection(await loadServiceSelection(signal)),
+  },
+  {
+    id: 'pricing',
+    title: 'Vos tarifs',
+    component: studentPricingView,
   },
 ] as const
 

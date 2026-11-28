@@ -73,7 +73,7 @@ export function useStudentOnboarding() {
       const request = new AbortController()
       onCleanup(() => request.abort())
       for (const step of studentSteps.slice(0, Math.max(0, position))) {
-        if (completed.value[step.id] !== undefined) continue
+        if (completed.value[step.id] !== undefined || !('hasSavedData' in step)) continue
         void step.hasSavedData(request.signal).then(
           (saved) => {
             if (!request.signal.aborted) completed.value[step.id] = saved
