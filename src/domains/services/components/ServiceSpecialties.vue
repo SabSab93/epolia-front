@@ -41,7 +41,10 @@
       </div>
     </fieldset>
     <BaseButton
-      label="Votre spécialité n’est pas dans la liste ? Demander son ajout"
+      :label="requestLabel"
+      :aria-label="
+        canRequestSpecialty ? requestLabel + ' dans le domaine « ' + domainLabel + ' »' : undefined
+      "
       variant="tertiary"
       class="justify-self-start px-0 text-start font-normal"
       :aria-haspopup="canRequestSpecialty ? 'dialog' : undefined"
@@ -69,5 +72,6 @@ const props = defineProps<{
   canRequestSpecialty?: boolean
 }>()
 const emit = defineEmits<{ toggle: [id: string, checked: boolean]; requestSpecialty: [] }>()
+const requestLabel = 'Votre spécialité n’est pas dans la liste ? Demander son ajout'
 const { prefix, groups, change, requestSpecialty } = useServiceSpecialties(props, emit)
 </script>

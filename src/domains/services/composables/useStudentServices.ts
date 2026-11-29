@@ -65,6 +65,45 @@ export function useStudentServices(emit: {
   function isDomainOpen(id: string) {
     return openDomains.value.some((group) => group.value === id)
   }
+
+  const suggestionDomain = shallowRef<{ id: string; label: string }>()
+  const suggestionOpen = ref(false)
+  const catalogDomainIds = computed(
+    () =>
+      new Set(
+        catalogue.value.flatMap(({ domainId }) =>
+          domainId?.startsWith('catalogue:') && domainId.length > 'catalogue:'.length
+            ? [domainId]
+            : [],
+        ),
+      ),
+  )
+
+  function canRequestSpecialty(id: string) {
+    return (
+      !!owner &&
+      auth.user?.id === owner &&
+      state.value === 'ready' &&
+      catalogueState.value === 'ready' &&
+      !saving.value &&
+      catalogDomainIds.value.has(id)
+    )
+  }
+
+  function openSpecialtySuggestion(group: { value: string; label: string }) {
+    if (!canRequestSpecialty(group.value) || !isDomainOpen(group.value)) return
+    suggestionDomain.value = { id: group.value, label: group.label }
+    suggestionOpen.value = true
+  }
+
+  watch(
+    () => auth.user?.id,
+    () => {
+      suggestionOpen.value = false
+      suggestionDomain.value = undefined
+    },
+    { flush: 'sync' },
+  )
   const allDomainsVisible = ref(false)
   const visibleDomains = computed(() =>
     allDomainsVisible.value
@@ -350,6 +389,10 @@ export function useStudentServices(emit: {
     accessibleDomainCount,
     openDomains,
     isDomainOpen,
+    suggestionDomain,
+    suggestionOpen,
+    canRequestSpecialty,
+    openSpecialtySuggestion,
     visibleDomains,
     allDomainsVisible,
     ids,
