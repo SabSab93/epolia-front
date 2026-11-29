@@ -25,6 +25,7 @@ export interface ICandidateDto {
 
 export interface IServiceCatalogueEntryDto extends ICandidateDto {
   family: string
+  domainId?: string
 }
 
 export interface IEducationDto {

@@ -368,11 +368,18 @@ it('prioritises the domain and specialty returned for the current offer', async 
     id: 'hors-cesu-110',
     label: 'Cours d’auto-maquillage',
     description: '',
-    family: 'Déco, style et beauté',
+    family: 'Beauté et maquillage',
+    domainId: 'catalogue:beaute-maquillage',
   }
   vi.mocked(getServiceCatalogue).mockResolvedValue([
-    { ...course, id: 'other', family: 'Vidéo et audio' },
-    { ...course, id: 'deco', label: 'Décoration' },
+    { ...course, id: 'other', family: 'Vidéo et audio', domainId: 'catalogue:Vidéo et audio' },
+    {
+      ...course,
+      id: 'hors-cesu-101',
+      label: 'Conseil en décoration intérieure',
+      family: 'Décoration intérieure',
+      domainId: 'catalogue:decoration-interieure',
+    },
     course,
   ])
   vi.mocked(getOfferCandidates).mockResolvedValue([course])
@@ -388,10 +395,11 @@ it('prioritises the domain and specialty returned for the current offer', async 
   expect(getOfferCandidates).toHaveBeenCalledWith('bts-esthetique', expect.any(AbortSignal))
   expect(wrapper.get('h2').text()).toBe('Votre domaine')
   const domains = wrapper.findAll<HTMLButtonElement>('button[value][aria-expanded]')
-  expect(domains[0]?.element.value).toBe('catalogue:Déco, style et beauté')
+  expect(domains[0]?.element.value).toBe('catalogue:beaute-maquillage')
+  expect(domains[0]?.text()).toContain('Beauté et maquillage')
   expect(domains[0]?.attributes('aria-expanded')).toBe('true')
   expect(domains[1]?.element.disabled).toBe(true)
-  expect(wrapper.find('input[aria-label="Décoration"]').exists()).toBe(false)
+  expect(wrapper.find('input[aria-label="Conseil en décoration intérieure"]').exists()).toBe(false)
   expect(wrapper.findAll('input[type=checkbox]')).toHaveLength(1)
   const control = () => wrapper.get<HTMLInputElement>('input[aria-label="Cours d’auto-maquillage"]')
   expect(wrapper.get('button[type=submit]').attributes('disabled')).toBeDefined()
