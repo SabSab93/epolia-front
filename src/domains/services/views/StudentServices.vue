@@ -88,7 +88,9 @@
       :selected-ids="ids"
       :recommended-ids="recommendedIds"
       :disabled="saving || catalogueState !== 'ready'"
+      :can-request-specialty="canRequestSpecialty(group.value)"
       @toggle="toggle"
+      @request-specialty="openSpecialtySuggestion(group)"
     />
     <section
       v-if="catalogueState === 'ready' && retainedServices.length"
@@ -145,6 +147,12 @@
       /></template>
     </BaseModal>
   </form>
+  <ServiceSpecialtyRequestModal
+    v-if="suggestionDomain"
+    v-model:open="suggestionOpen"
+    :domain-id="suggestionDomain.id"
+    :domain-label="suggestionDomain.label"
+  />
 </template>
 <script setup lang="ts">
 import CheckIcon from '~icons/material-symbols/check-circle'
@@ -157,6 +165,7 @@ import BaseAlert from '@/shared/components/BaseAlert.vue'
 import BaseButton from '@/shared/components/BaseButton.vue'
 import ServiceDomainIcon from '@/domains/services/components/ServiceDomainIcon.vue'
 import ServiceSpecialties from '@/domains/services/components/ServiceSpecialties.vue'
+import ServiceSpecialtyRequestModal from '@/domains/services/components/ServiceSpecialtyRequestModal.vue'
 import BaseLoader from '@/shared/components/BaseLoader.vue'
 import BaseModal from '@/shared/components/BaseModal.vue'
 const emit = defineEmits<{ saved: []; restored: [saved: boolean] }>()
@@ -168,6 +177,10 @@ const {
   accessibleDomainCount,
   openDomains,
   isDomainOpen,
+  suggestionDomain,
+  suggestionOpen,
+  canRequestSpecialty,
+  openSpecialtySuggestion,
   allDomainsVisible,
   ids,
   removals,

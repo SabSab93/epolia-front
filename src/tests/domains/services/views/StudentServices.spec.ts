@@ -81,6 +81,10 @@ async function open(owner = 'student') {
 }
 it('requires confirmation before explicitly replacing a saved service with one from another domain', async () => {
   const wrapper = await open()
+  const unavailable = wrapper
+    .findAll<HTMLButtonElement>('button')
+    .find((button) => button.text().includes('Demander son ajout'))
+  expect(unavailable?.element.disabled).toBe(true)
   await wrapper.get('input[aria-label="Montage vidéo"]').setValue(false)
   await wrapper.get('button[value="web"]').trigger('click')
   expect(wrapper.findAll('input[type=checkbox]')).toHaveLength(3)
@@ -594,4 +598,190 @@ it('clears an education that disappeared while retrying its recommendations', as
   expect(wrapper.text()).not.toContain(education.title)
   expect(getOfferCandidates).toHaveBeenCalledTimes(1)
   expect(wrapper.find('button[type=submit]').exists()).toBe(false)
+})
+
+const organisationId = 'catalogue:Organisation et événements privés'
+const webId = 'catalogue:Web et projets numériques personnels'
+
+async function openSpecialtyRequest() {
+  const web = {
+    id: 'hors-cesu-166',
+    label: 'Migration d’un site entre hébergeurs',
+    domainId: webId,
+  }
+  const event = {
+    id: 'hors-cesu-180',
+    label: 'Préparer un événement familial',
+    domainId: organisationId,
+  }
+  const domains = [
+    { id: webId, label: 'Sites web et publication en ligne' },
+    { id: organisationId, label: 'Organisation et événements privés' },
+  ]
+  vi.mocked(getServiceCatalogue).mockResolvedValue(
+    [web, event].map((item, index) => ({
+      ...item,
+      family: domains[index]!.label,
+      description: '',
+    })),
+  )
+  vi.mocked(api.loadServiceSelection).mockResolvedValue({
+    revision: 'one',
+    domainId: null,
+    domains,
+    eligible: [web, event],
+    selected: [web],
+  })
+  const wrapper = await open()
+  const write = vi.spyOn(useAuthStore(), 'authenticatedFetch')
+  await wrapper.get('button[value="' + organisationId + '"]').trigger('click')
+  const opener = wrapper.get<HTMLButtonElement>(
+    '[id="specialties-' + encodeURIComponent(organisationId) + '"] button[aria-haspopup="dialog"]',
+  )
+  await opener.trigger('click')
+  await flushPromises()
+  const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!
+  const name = dialog.querySelector<HTMLInputElement>('input')!
+  const description = dialog.querySelector<HTMLTextAreaElement>('textarea')!
+  const send = dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!
+  return { wrapper, write, opener, dialog, name, description, send }
+}
+
+function fillSuggestionField(field: HTMLInputElement | HTMLTextAreaElement, value: string) {
+  field.value = value
+  field.dispatchEvent(new Event('input', { bubbles: true }))
+}
+
+function acceptedSuggestion(domainId = organisationId) {
+  return Response.json({ id: 'suggestion-id', domainId, status: 'PENDING' }, { status: 201 })
+}
+
+it('posts the domain of the chosen card once and leaves the selected services alone', async () => {
+  const { wrapper, write, opener, dialog, name, description, send } = await openSpecialtyRequest()
+  let confirm!: (value: Response) => void
+  write.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        confirm = resolve
+      }),
+  )
+
+  expect(dialog.textContent).toContain('Organisation et événements privés')
+  expect(opener.attributes('aria-label')).toContain('Organisation et événements privés')
+  expect(send.disabled).toBe(true)
+  fillSuggestionField(name, '  Créer des invitations ')
+  fillSuggestionField(description, 'Préparer les invitations en famille.')
+  await flushPromises()
+  expect(send.disabled).toBe(false)
+  send.click()
+  send.click()
+  await flushPromises()
+
+  expect(write).toHaveBeenCalledExactlyOnceWith(
+    '/api/student-specialty-suggestions',
+    expect.objectContaining({
+      method: 'POST',
+      body: JSON.stringify({
+        domainId: organisationId,
+        name: 'Créer des invitations',
+        description: 'Préparer les invitations en famille.',
+      }),
+    }),
+  )
+  expect(send.disabled).toBe(true)
+  expect(dialog.textContent).not.toContain('Votre demande est enregistrée')
+  confirm(acceptedSuggestion())
+  await flushPromises()
+  const confirmation = dialog.querySelector<HTMLElement>('[role="status"]')!
+  expect(confirmation.textContent).toContain('en attente de traitement')
+  expect(document.activeElement).toBe(confirmation)
+
+  Array.from(dialog.querySelectorAll('button'))
+    .find((button) => button.textContent?.trim() === 'Terminé')!
+    .click()
+  await flushPromises()
+  expect(document.querySelector('[role="dialog"]')).toBeNull()
+  expect(document.activeElement).toBe(opener.element)
+  expect(
+    wrapper.get<HTMLInputElement>('input[aria-label="Migration d’un site entre hébergeurs"]')
+      .element.checked,
+  ).toBe(true)
+  expect(api.saveServiceSelection).not.toHaveBeenCalled()
+})
+
+it('keeps the draft and permits a retry after a failure or an unrelated acknowledgement', async () => {
+  const { write, dialog, name, description, send } = await openSpecialtyRequest()
+  write
+    .mockRejectedValueOnce(new ApiError(503, 'Service unavailable'))
+    .mockResolvedValueOnce(acceptedSuggestion(webId))
+    .mockResolvedValueOnce(acceptedSuggestion())
+  fillSuggestionField(name, 'Préparer des invitations')
+  fillSuggestionField(description, 'Description de la spécialité.')
+  await flushPromises()
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    send.click()
+    await flushPromises()
+    expect(dialog.querySelector('[role="alert"]')?.textContent).toContain(
+      'Votre saisie est conservée',
+    )
+    expect(dialog.textContent).not.toContain('Votre demande est enregistrée')
+    expect(name.value).toBe('Préparer des invitations')
+    expect(description.value).toBe('Description de la spécialité.')
+    expect(send.disabled).toBe(false)
+  }
+  send.click()
+  await flushPromises()
+  expect(dialog.querySelector('[role="status"]')?.textContent).toContain('en attente de traitement')
+  expect(write).toHaveBeenCalledTimes(3)
+})
+
+it.each([
+  ['SPECIALTY_SUGGESTION_ALREADY_EXISTS', 'Vous avez déjà envoyé une demande pour cette spécialité.'],
+  ['SPECIALTY_ALREADY_IN_CATALOG', 'Cette spécialité figure déjà dans ce domaine.'],
+])('explains the suggestion conflict %s and preserves the fields', async (code, message) => {
+  const { write, dialog, name, description, send } = await openSpecialtyRequest()
+  write.mockRejectedValueOnce(new ApiError(409, 'Conflict', code))
+  fillSuggestionField(name, 'Préparer des invitations')
+  fillSuggestionField(description, 'Description de la spécialité.')
+  await flushPromises()
+  send.click()
+  await flushPromises()
+
+  expect(dialog.querySelector('[role="alert"]')?.textContent).toContain(message)
+  expect(dialog.textContent).not.toContain('Votre demande est enregistrée')
+  expect(name.value).toBe('Préparer des invitations')
+  expect(description.value).toBe('Description de la spécialité.')
+  expect(send.disabled).toBe(false)
+})
+
+it('cancels a pending request on close and ignores its late acknowledgement', async () => {
+  const { write, opener, dialog, name, description, send } = await openSpecialtyRequest()
+  let confirm!: (value: Response) => void
+  write.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        confirm = resolve
+      }),
+  )
+  fillSuggestionField(name, 'Préparer des invitations')
+  fillSuggestionField(description, 'Description de la spécialité.')
+  await flushPromises()
+  send.click()
+  await flushPromises()
+
+  const signal = write.mock.calls[0]![1]?.signal
+  expect(signal?.aborted).toBe(false)
+  Array.from(dialog.querySelectorAll('button'))
+    .find((button) => button.textContent?.trim() === 'Fermer la fenêtre')!
+    .click()
+  await flushPromises()
+  expect(signal?.aborted).toBe(true)
+  await opener.trigger('click')
+  await flushPromises()
+  confirm(acceptedSuggestion())
+  await flushPromises()
+  const reopened = document.querySelector<HTMLElement>('[role="dialog"]')!
+  expect(reopened.querySelector('input')?.value).toBe('')
+  expect(reopened.textContent).not.toContain('Votre demande est enregistrée')
 })
