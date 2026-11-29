@@ -3,7 +3,10 @@ import type { IStudentServiceDto } from '@/domains/services/models/dtos/serviceS
 
 export function useServiceSpecialties(
   props: { services: IStudentServiceDto[]; selectedIds: string[]; recommendedIds: string[] },
-  emit: (event: 'toggle', id: string, checked: boolean) => void,
+  emit: {
+    (event: 'toggle', id: string, checked: boolean): void
+    (event: 'requestSpecialty'): void
+  },
 ) {
   const prefix = useId()
   const groups = computed(() => {
@@ -45,5 +48,13 @@ export function useServiceSpecialties(
       document.getElementById(prefix + item.id)?.focus()
     }
   }
-  return { prefix, groups, change }
+
+  function requestSpecialty(event: MouseEvent) {
+    // Safari may leave focus elsewhere on click. BaseModal restores the element focused at opening.
+    const button = event.currentTarget as HTMLButtonElement
+    button.focus()
+    emit('requestSpecialty')
+  }
+
+  return { prefix, groups, change, requestSpecialty }
 }

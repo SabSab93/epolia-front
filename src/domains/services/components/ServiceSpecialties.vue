@@ -40,19 +40,14 @@
         </template>
       </div>
     </fieldset>
-    <div class="grid gap-epolia-xs">
-      <BaseButton
-        label="Votre spécialité n’est pas dans la liste ? Demander son ajout"
-        variant="tertiary"
-        class="justify-self-start px-0 text-start font-normal"
-        :aria-describedby="prefix + '-request-info'"
-        disabled
-      />
-      <p :id="prefix + '-request-info'" class="text-epolia-body-small text-epolia-text-secondary">
-        Une demande ne vous autorise pas à proposer cette prestation : elle est étudiée par l’équipe
-        Epolia.
-      </p>
-    </div>
+    <BaseButton
+      label="Votre spécialité n’est pas dans la liste ? Demander son ajout"
+      variant="tertiary"
+      class="justify-self-start px-0 text-start font-normal"
+      :aria-haspopup="canRequestSpecialty ? 'dialog' : undefined"
+      :disabled="disabled || !canRequestSpecialty"
+      @click="requestSpecialty"
+    />
   </BaseCard>
 </template>
 
@@ -71,7 +66,8 @@ const props = defineProps<{
   selectedIds: string[]
   recommendedIds: string[]
   disabled?: boolean
+  canRequestSpecialty?: boolean
 }>()
-const emit = defineEmits<{ toggle: [id: string, checked: boolean] }>()
-const { prefix, groups, change } = useServiceSpecialties(props, emit)
+const emit = defineEmits<{ toggle: [id: string, checked: boolean]; requestSpecialty: [] }>()
+const { prefix, groups, change, requestSpecialty } = useServiceSpecialties(props, emit)
 </script>
