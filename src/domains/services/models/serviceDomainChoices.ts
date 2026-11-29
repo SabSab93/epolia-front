@@ -21,11 +21,11 @@ export function serviceDomainChoices(
 
   const domains = selection?.domains ?? []
   for (const item of catalogue) {
-    const serverService = eligible.get(item.id)
-    const domain = serverService
-      ? domains.find((d) => d.id === serverService.domainId)
+    const catalogDomainId = eligible.get(item.id)?.domainId ?? item.domainId
+    const domain = catalogDomainId
+      ? domains.find((d) => d.id === catalogDomainId)
       : domains.find((d) => d.label === item.family)
-    const domainId = domain?.id ?? 'catalogue:' + item.family
+    const domainId = catalogDomainId ?? domain?.id ?? 'catalogue:' + item.family
     add(domainId, domain?.label ?? item.family, { id: item.id, label: item.label, domainId })
   }
 
