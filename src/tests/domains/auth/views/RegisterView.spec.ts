@@ -29,6 +29,7 @@ async function openRegistration(role = AccountRoleEnum.Student) {
   const input = (name: string) => wrapper.get<HTMLInputElement>(`input[name="${name}"]`)
   const readTerms = () => button('Lire les conditions générales d’utilisation').trigger('click')
   const submit = () => wrapper.get('form').trigger('submit')
+  const submitButton = () => wrapper.get<HTMLButtonElement>('button[type="submit"]')
   async function fillForm() {
     await input('firstName').setValue('Camille')
     await input('lastName').setValue('Martin')
@@ -36,13 +37,13 @@ async function openRegistration(role = AccountRoleEnum.Student) {
     await input('birthDate').setValue('2000-01-01')
     await input('password').setValue('motdepasse')
   }
-  return { router, wrapper, button, input, readTerms, submit, fillForm }
+  return { router, wrapper, button, submitButton, input, readTerms, submit, fillForm }
 }
 
 it('opens the terms from the checkbox and only checks it after accepting at the end', async () => {
   vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(100)
   vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(400)
-  const { wrapper, button, input, fillForm } = await openRegistration()
+  const { submitButton, wrapper, button, input, fillForm } = await openRegistration()
   await fillForm()
 
   expect(input('termsAccepted').element.checked).toBe(false)
@@ -51,7 +52,7 @@ it('opens the terms from the checkbox and only checks it after accepting at the 
   await button('Revenir au formulaire').trigger('click')
   expect(input('termsAccepted').element.checked).toBe(false)
   expect(document.activeElement).toBe(input('termsAccepted').element)
-  expect(button('Créer mon compte').element.disabled).toBe(false)
+  expect(submitButton().element.disabled).toBe(false)
 
   await input('termsAccepted').setValue(true)
   const region = wrapper.get('[aria-label="Texte des conditions d’utilisation"]')
@@ -72,7 +73,7 @@ it('opens the terms from the checkbox and only checks it after accepting at the 
   expect(document.activeElement).toBe(input('termsAccepted').element)
   expect(input('email').element.value).toBe('camille@example.fr')
   await input('termsAccepted').setValue(false)
-  expect(button('Créer mon compte').element.disabled).toBe(false)
+  expect(submitButton().element.disabled).toBe(false)
 })
 
 it.each([false, true])(
@@ -80,7 +81,7 @@ it.each([false, true])(
   async (accepted) => {
     const fetchMock = vi.fn<typeof fetch>()
     vi.stubGlobal('fetch', fetchMock)
-    const { button, input, fillForm, readTerms, submit } = await openRegistration()
+    const { submitButton, button, input, fillForm, readTerms, submit } = await openRegistration()
     await fillForm()
     if (accepted) {
       await readTerms()
@@ -94,7 +95,7 @@ it.each([false, true])(
 
     expect(input('termsAccepted').element.checked).toBe(false)
     expect(input('email').element.value).toBe('camille@example.fr')
-    expect(button('Créer mon compte').element.disabled).toBe(false)
+    expect(submitButton().element.disabled).toBe(false)
     expect(document.activeElement).toBe(
       button('Lire les conditions générales d’utilisation').element,
     )
@@ -116,9 +117,10 @@ it.each([AccountRoleEnum.Student, AccountRoleEnum.Customer])(
         ),
       )
     vi.stubGlobal('fetch', fetchMock)
-    const { router, wrapper, button, fillForm, readTerms, submit } = await openRegistration(role)
+    const { submitButton, router, wrapper, button, fillForm, readTerms, submit } =
+      await openRegistration(role)
     await fillForm()
-    expect(button('Créer mon compte').element.disabled).toBe(false)
+    expect(submitButton().element.disabled).toBe(false)
     await readTerms()
     expect(wrapper.text()).toContain('CGU à compléter')
     expect(fetchMock).not.toHaveBeenCalled()
@@ -130,7 +132,7 @@ it.each([AccountRoleEnum.Student, AccountRoleEnum.Customer])(
     await submit()
     await submit()
     expect(fetchMock).toHaveBeenCalledTimes(1)
-    expect(button('Créer mon compte').attributes('aria-busy')).toBe('true')
+    expect(submitButton().attributes('aria-busy')).toBe('true')
     expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({
       role,
       firstName: 'Camille',
@@ -179,12 +181,13 @@ it('preserves the draft and blocks reuse of the rejected terms version', async (
     .fn<typeof fetch>()
     .mockResolvedValue(Response.json({ code: 'TERMS_VERSION_INVALID' }, { status: 400 }))
   vi.stubGlobal('fetch', fetchMock)
-  const { wrapper, button, input, readTerms, fillForm, submit } = await openRegistration()
+  const { submitButton, wrapper, button, input, readTerms, fillForm, submit } =
+    await openRegistration()
   await fillForm()
   await readTerms()
   await button('Revenir au formulaire').trigger('click')
   expect(input('email').element.value).toBe('camille@example.fr')
-  expect(button('Créer mon compte').element.disabled).toBe(false)
+  expect(submitButton().element.disabled).toBe(false)
   await readTerms()
   await button('Accepter').trigger('click')
   await submit()
@@ -195,7 +198,7 @@ it('preserves the draft and blocks reuse of the rejected terms version', async (
   expect(input('firstName').element.value).toBe('Camille')
   expect(input('password').element.value).toBe('motdepasse')
   expect(wrapper.find('input[name="termsAccepted"]').exists()).toBe(false)
-  expect(button('Créer mon compte').element.disabled).toBe(true)
+  expect(submitButton().element.disabled).toBe(true)
   await submit()
   expect(fetchMock).toHaveBeenCalledTimes(1)
 })
@@ -292,7 +295,8 @@ it.each(['offline', 'unexpected response'])(
     if (kind === 'offline') request.mockRejectedValueOnce(new TypeError('Failed to fetch'))
     else request.mockResolvedValueOnce(Response.json({ unexpected: true }, { status: 201 }))
     vi.stubGlobal('fetch', request)
-    const { wrapper, button, input, readTerms, fillForm, submit } = await openRegistration()
+    const { submitButton, wrapper, button, input, readTerms, fillForm, submit } =
+      await openRegistration()
     await fillForm()
     await readTerms()
     await button('Accepter').trigger('click')
@@ -301,7 +305,7 @@ it.each(['offline', 'unexpected response'])(
     expect(wrapper.text()).toContain('Création du compte non confirmée')
     expect(wrapper.text()).not.toContain('Votre compte est créé')
     expect(input('email').element.value).toBe('camille@example.fr')
-    expect(button('Créer mon compte').element.disabled).toBe(false)
+    expect(submitButton().element.disabled).toBe(false)
   },
 )
 
@@ -344,13 +348,13 @@ it.each([
 it('shows all required-field errors in one submission and focuses the first input', async () => {
   const fetchMock = vi.fn<typeof fetch>()
   vi.stubGlobal('fetch', fetchMock)
-  const { wrapper, button, input, submit } = await openRegistration()
+  const { submitButton, wrapper, input, submit } = await openRegistration()
   expect(wrapper.get('form').attributes('novalidate')).toBeDefined()
   const birthDateHelpId = input('birthDate').attributes('aria-describedby')
   expect(wrapper.get(`[id="${birthDateHelpId}"]`).text()).toBe(
-    'Vous devez avoir au moins 18 ans pour vous inscrire.',
+    '18 ans minimum. Votre date de naissance est contrôlée par Epolia et n’est jamais affichée.',
   )
-  expect(button('Créer mon compte').element.disabled).toBe(false)
+  expect(submitButton().element.disabled).toBe(false)
   await submit()
 
   for (const name of ['firstName', 'lastName', 'email', 'birthDate', 'password', 'termsAccepted']) {
@@ -455,4 +459,20 @@ it('opens the code screen after registration even if the account cannot be read 
   await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('email-verification'))
   await flushPromises()
   expect(wrapper.text()).toContain('Nous avons envoyé un code à 6 chiffres à camille@example.fr.')
+})
+
+it.each([
+  [AccountRoleEnum.Student, 'Proposez vos services', 'Créer un compte particulier'],
+  [AccountRoleEnum.Customer, 'Créez votre compte', 'Proposer mes services sur Epolia'],
+])('shows the %s screen and states that marked fields are required', async (role, title, link) => {
+  const { wrapper } = await openRegistration(role)
+  expect(wrapper.text()).toContain(title)
+  expect(wrapper.text()).toContain('Tous les champs marqués d’un * sont obligatoires.')
+  expect(wrapper.text()).toContain(link)
+  expect(wrapper.text().includes('Réservé aux étudiants majeurs')).toBe(
+    role === AccountRoleEnum.Student,
+  )
+  for (const label of wrapper.findAll('label').filter((item) => item.text().length > 0)) {
+    expect(label.text()).toContain('*')
+  }
 })
