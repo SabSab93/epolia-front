@@ -1,13 +1,11 @@
 import { isEducationSource } from '@/domains/studies/models/types/educationSource.type'
-import { isCompleteCurrentEducation } from '@/domains/studies/models/education'
+import { isCompleteCurrentEducation } from '@/domains/studies/currentEducation'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
 import type {
   ICampusDto,
-  ICandidateDto,
   IEducationDto,
   IEducationInputDto,
   IOfferDto,
-  IServiceCatalogueEntryDto,
 } from '@/domains/studies/models/dtos/education.dto'
 import { ApiError, apiFetch } from '@/shared/api/apiClient'
 
@@ -41,17 +39,6 @@ function isOffer(value: unknown): value is IOfferDto {
     nullableText(value.detail) &&
     nullableText(value.studyFieldId)
   )
-}
-function isCandidate(value: unknown): value is ICandidateDto {
-  return (
-    record(value) &&
-    typeof value.id === 'string' &&
-    typeof value.label === 'string' &&
-    typeof value.description === 'string'
-  )
-}
-function isCatalogueEntry(value: unknown): value is IServiceCatalogueEntryDto {
-  return isCandidate(value) && 'family' in value && typeof value.family === 'string'
 }
 function isEducation(value: unknown): value is IEducationDto {
   return (
@@ -92,21 +79,6 @@ export async function getCampusOffers(campusId: string, signal?: AbortSignal) {
   if (offers.some((offer) => offer.campusId !== campusId)) throw invalid()
   return offers
 }
-export async function getOfferCandidates(offerId: string, signal?: AbortSignal) {
-  const response = await apiFetch(
-    directory + '/offers/' + encodeURIComponent(offerId) + '/candidates',
-    { signal },
-  )
-  const value: unknown = await response.json()
-  if (!record(value) || value.offerId !== offerId) throw invalid()
-  return list(value.candidates, isCandidate)
-}
-
-export async function getServiceCatalogue(signal: AbortSignal) {
-  const response = await apiFetch(directory + '/candidates', { signal })
-  return list(await response.json(), isCatalogueEntry)
-}
-
 function missingDraft(error: unknown) {
   return (
     error instanceof ApiError && error.status === 404 && error.code === 'STUDENT_PROFILE_NOT_FOUND'

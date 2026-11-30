@@ -1,4 +1,4 @@
-import { isCompleteCurrentEducation } from '@/domains/studies/models/education'
+import { isCompleteCurrentEducation } from '@/domains/studies/currentEducation'
 import { onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { isStudentReplay } from '@/domains/onboarding/studentSteps'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute } from 'vue-router'

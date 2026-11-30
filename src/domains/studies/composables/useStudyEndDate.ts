@@ -1,5 +1,5 @@
 import { computed, ref, watch, type Ref } from 'vue'
-import { todayForStudies } from '@/domains/studies/models/education'
+import { todayForStudies } from '@/domains/studies/currentEducation'
 
 export function useStudyEndDate(start: Ref<string>, end: Ref<string>) {
   const today = ref(todayForStudies())

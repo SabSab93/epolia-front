@@ -8,7 +8,7 @@ import {
   shallowRef,
   watch,
 } from 'vue'
-import { todayForStudies } from '@/domains/studies/models/education'
+import { todayForStudies } from '@/domains/studies/currentEducation'
 import { useStudyEndDate } from '@/domains/studies/composables/useStudyEndDate'
 import { ApiError } from '@/shared/api/apiClient'
 import {

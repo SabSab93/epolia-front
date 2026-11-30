@@ -84,7 +84,7 @@ function onHighlight(item?: { ref: globalThis.HTMLElement }) {
 
 <style scoped>
 .base-search-input {
-  background-image: url('@/assets/svg/study-search.svg');
+  background-image: url('@/shared/assets/icons/search.svg');
   background-repeat: no-repeat;
   background-position: left var(--spacing-epolia-md) center;
 }

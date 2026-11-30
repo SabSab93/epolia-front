@@ -2,6 +2,7 @@ import { defineComponent, nextTick } from 'vue'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { getOfferCandidates } from '@/domains/services/api/catalogueApi'
 import StudentStudies from '@/domains/studies/views/StudentStudies.vue'
 import BaseSelect from '@/shared/components/BaseSelect.vue'
 import type {
@@ -11,6 +12,7 @@ import type {
 } from '@/domains/studies/models/dtos/education.dto'
 import * as api from '@/domains/studies/api/studiesApi'
 
+vi.mock('@/domains/services/api/catalogueApi')
 vi.mock('@/domains/studies/api/studiesApi')
 const campus: ICampusDto = {
   id: 'ens',
@@ -107,7 +109,7 @@ it('saves the chosen offer without loading or displaying services', async () => 
   expect(wrapper.getComponent(BaseSelect).props('options')[0]?.label).toContain(mba.detail)
   await chooseOption(mba.id)
   await flushPromises()
-  expect(api.getOfferCandidates).not.toHaveBeenCalled()
+  expect(getOfferCandidates).not.toHaveBeenCalled()
   expect(wrapper.text()).not.toContain('Prestations à l’étude')
   const start = wrapper.get('input[type="date"][required]')
   await wrapper.get('form').trigger('submit')
@@ -199,7 +201,7 @@ it('opens the first available draft when no current education exists and preserv
   vi.mocked(api.updateEducation).mockResolvedValue({ ...old, endDate: '2028-06-01' })
   await open()
   expect(wrapper.find('form').exists()).toBe(true)
-  expect(api.getOfferCandidates).not.toHaveBeenCalled()
+  expect(getOfferCandidates).not.toHaveBeenCalled()
   expect(wrapper.text()).not.toContain('Réf.')
   await wrapper.get('input[type="date"][required]').setValue('2026-09-01')
   await wrapper.findAll('input[type="date"]')[1]!.setValue('2028-06-01')

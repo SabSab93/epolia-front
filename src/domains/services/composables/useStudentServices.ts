@@ -5,14 +5,16 @@ import {
   loadServiceSelection,
   saveServiceSelection,
 } from '@/domains/services/api/serviceSelectionApi'
+import { buildDomainChoices } from '@/domains/services/buildDomainChoices'
 import type { IServiceSelectionDto } from '@/domains/services/models/dtos/serviceSelection.dto'
 import { useStudyServicePreview } from '@/domains/services/composables/useStudyServicePreview'
-import { serviceDomainChoices } from '@/domains/services/models/serviceDomainChoices'
 import {
   readServiceDraft,
+  removeServiceDraft,
   serviceAccountState,
+  writeServiceDraft,
   type ServiceSelectionDraftTypes,
-} from '@/domains/services/models/serviceSelectionDraft'
+} from '@/domains/services/storage/serviceSelectionDraft'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
 import { ApiError } from '@/shared/api/apiClient'
 
@@ -47,7 +49,7 @@ export function useStudentServices(emit: {
   let request: AbortController | undefined
   let mounted = true
   const options = computed(() =>
-    serviceDomainChoices(snapshot.value, catalogue.value, recommendedIds.value),
+    buildDomainChoices(snapshot.value, catalogue.value, recommendedIds.value),
   )
   const availableDomains = computed(() => options.value.filter((option) => !option.disabled))
   const accessibleDomainCount = computed(() => availableDomains.value.length)
@@ -316,7 +318,7 @@ export function useStudentServices(emit: {
       })),
     }
     try {
-      localStorage.setItem(key, JSON.stringify(draft))
+      writeServiceDraft(key, draft)
       deviceDraft.value = draft
       edited.value = false
       message.value = ''
@@ -340,7 +342,7 @@ export function useStudentServices(emit: {
       if (!mounted) return
       if (draftKey.value) {
         try {
-          localStorage.removeItem(draftKey.value)
+          removeServiceDraft(draftKey.value)
         } catch {
           // The new server revision also invalidates an obsolete device draft.
         }

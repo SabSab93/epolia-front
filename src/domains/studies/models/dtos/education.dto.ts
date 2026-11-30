@@ -17,17 +17,6 @@ export interface IOfferDto {
   studyFieldId: string | null
 }
 
-export interface ICandidateDto {
-  id: string
-  label: string
-  description: string
-}
-
-export interface IServiceCatalogueEntryDto extends ICandidateDto {
-  family: string
-  domainId?: string
-}
-
 export interface IEducationDto {
   studyField?: { id: string; label: string } | null
   id: string
