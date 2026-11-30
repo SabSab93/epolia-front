@@ -48,9 +48,14 @@
       variant="tertiary"
       class="justify-self-start px-0 text-start font-normal"
       :aria-haspopup="canRequestSpecialty ? 'dialog' : undefined"
+      :aria-describedby="prefix + 'request-notice'"
       :disabled="disabled || !canRequestSpecialty"
       @click="requestSpecialty"
     />
+    <p :id="prefix + 'request-notice'" class="text-epolia-body-small text-epolia-text-secondary">
+      Une demande ne vous autorise pas à proposer cette prestation : elle est étudiée par l’équipe
+      Epolia.
+    </p>
   </BaseCard>
 </template>
 
