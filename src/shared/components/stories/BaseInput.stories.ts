@@ -45,6 +45,7 @@ const meta = {
     clearable: { control: 'boolean' },
     rows: { control: { type: 'number', min: 1 }, if: { arg: 'type', eq: 'textarea' } },
     maxlength: { name: 'Longueur maximale', control: { type: 'number', min: 1 } },
+    showCharacterCount: { name: 'Afficher le compteur', control: 'boolean' },
     autocomplete: {
       control: 'select',
       options: ['current-password', 'new-password'],
@@ -117,6 +118,7 @@ export const TextareaWithCounter: Story = {
     modelValue:
       'Étudiante en Master Informatique, je vous aide à installer vos appareils et à prendre en main vos logiciels, avec patience et sans jargon.',
     maxlength: 350,
+    showCharacterCount: true,
     help: 'Visible sur votre profil',
     showHelp: true,
   },
@@ -124,7 +126,7 @@ export const TextareaWithCounter: Story = {
     docs: {
       description: {
         story:
-          '`maxlength` limite la saisie et affiche le compteur à droite de l’aide. Le compteur est masqué aux lecteurs d’écran, qui le reliraient à chaque frappe ; le champ est relié à la place à une phrase fixe (« 350 caractères maximum. »). Essais TalkBack et VoiceOver à effectuer.',
+          '`maxlength` limite la saisie ; `showCharacterCount` affiche en plus le compteur à droite de l’aide. Le compteur est masqué aux lecteurs d’écran, qui le reliraient à chaque frappe ; le champ est relié à la place à une phrase fixe (« 350 caractères maximum. »). Essais TalkBack et VoiceOver à effectuer.',
       },
     },
   },

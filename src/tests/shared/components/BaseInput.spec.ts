@@ -319,7 +319,7 @@ describe('BaseInput', () => {
     expect(textarea.attributes('maxlength')).toBe('500')
     expect(textarea.attributes('placeholder')).toBe('Votre message')
     expect(wrapper.get('label').attributes('for')).toBe('message')
-    expect(textarea.attributes('aria-describedby')).toBe('message-help message-limit message-error')
+    expect(textarea.attributes('aria-describedby')).toBe('message-help message-error')
     expect(textarea.attributes('aria-invalid')).toBe('true')
     await textarea.setValue('Bonjour,\nVoici ma demande.')
     expect(wrapper.emitted('update:modelValue')).toEqual([['Bonjour,\nVoici ma demande.']])
@@ -405,7 +405,7 @@ describe('BaseInput', () => {
     expect(input.attributes('aria-invalid')).toBe('true')
   })
 
-  it('limits the field and counts its characters when a maximum length is given', async () => {
+  it('counts the characters when the counter is enabled', async () => {
     const wrapper = mount(BaseInput, {
       props: {
         modelValue: 'Bonjour',
@@ -414,6 +414,7 @@ describe('BaseInput', () => {
         label: 'Présentation',
         help: 'Visible sur votre profil',
         maxlength: 350,
+        showCharacterCount: true,
       },
     })
     const textarea = wrapper.get('textarea')
@@ -427,9 +428,32 @@ describe('BaseInput', () => {
     expect(counter.text()).toBe('9 / 350')
   })
 
+  it('only limits the field when a maximum length is given without the counter', () => {
+    const wrapper = mount(BaseInput, {
+      props: {
+        modelValue: 'Bonjour',
+        id: 'school',
+        label: 'Établissement',
+        help: 'Nom complet',
+        maxlength: 150,
+      },
+    })
+    const input = wrapper.get('input')
+    expect(input.attributes('maxlength')).toBe('150')
+    expect(input.attributes('aria-describedby')).toBe('school-help')
+    expect(wrapper.find('[data-testid="character-count"]').exists()).toBe(false)
+    expect(wrapper.find('#school-limit').exists()).toBe(false)
+  })
+
   it('shows no counter without a maximum length', () => {
     const wrapper = mount(BaseInput, {
-      props: { modelValue: 'Bonjour', type: 'textarea', id: 'bio', label: 'Présentation' },
+      props: {
+        modelValue: 'Bonjour',
+        type: 'textarea',
+        id: 'bio',
+        label: 'Présentation',
+        showCharacterCount: true,
+      },
     })
     expect(wrapper.get('textarea').attributes('maxlength')).toBeUndefined()
     expect(wrapper.find('[data-testid="character-count"]').exists()).toBe(false)

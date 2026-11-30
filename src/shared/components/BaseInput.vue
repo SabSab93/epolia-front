@@ -88,7 +88,7 @@
     >
       {{ stateDescription }}
     </p>
-    <div v-if="help || maxlength" class="flex flex-wrap items-start gap-x-epolia-sm">
+    <div v-if="help || hasCharacterCount" class="flex flex-wrap items-start gap-x-epolia-sm">
       <p
         v-if="help"
         :id="`${inputId}-help`"
@@ -99,7 +99,7 @@
       <!-- Hidden from screen readers, which would reread it on every keystroke:
            they get the fixed limit below instead. -->
       <p
-        v-if="maxlength"
+        v-if="hasCharacterCount"
         data-testid="character-count"
         aria-hidden="true"
         class="ms-auto text-epolia-body-small text-epolia-text-secondary tabular-nums"
@@ -107,7 +107,7 @@
         {{ model.length }} / {{ maxlength }}
       </p>
     </div>
-    <p v-if="maxlength" :id="`${inputId}-limit`" class="sr-only">
+    <p v-if="hasCharacterCount" :id="`${inputId}-limit`" class="sr-only">
       {{ maxlength }} caractères maximum.
     </p>
     <p
@@ -147,6 +147,7 @@ const props = withDefaults(
     type?: 'text' | 'email' | 'date' | 'textarea' | 'password'
     rows?: number
     maxlength?: number
+    showCharacterCount?: boolean
     name?: string
     autocomplete?: string
     placeholder?: string
@@ -166,6 +167,7 @@ const props = withDefaults(
     type: 'text',
     rows: 4,
     maxlength: undefined,
+    showCharacterCount: false,
     name: undefined,
     autocomplete: undefined,
     placeholder: undefined,
@@ -182,6 +184,8 @@ const model = defineModel<string>({ required: true })
 const generatedId = useId()
 const inputId = computed(() => props.id ?? generatedId)
 const attrs = useAttrs()
+// maxlength alone only limits the input; the counter is opt-in so existing fields keep their rendering.
+const hasCharacterCount = computed(() => props.showCharacterCount && props.maxlength !== undefined)
 const isInvalid = computed(() => Boolean(props.error) || attrs['aria-invalid'] === true)
 const stateDescription = computed(() =>
   props.disabled ? 'Champ désactivé.' : props.readonly ? 'Lecture seule.' : undefined,
@@ -289,7 +293,7 @@ function describedBy() {
       attrs['aria-describedby'],
       stateDescription.value ? `${inputId.value}-state` : undefined,
       props.help ? `${inputId.value}-help` : undefined,
-      props.maxlength ? `${inputId.value}-limit` : undefined,
+      hasCharacterCount.value ? `${inputId.value}-limit` : undefined,
       props.error ? `${inputId.value}-error` : undefined,
     ]
       .filter(Boolean)
