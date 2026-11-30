@@ -1,31 +1,26 @@
 import type { InjectionKey, Ref } from 'vue'
-import { hasSavedSelection, loadServiceSelection } from '@/domains/services/api/serviceSelectionApi'
 import type { LocationQuery } from 'vue-router'
-import {
-  studentPricingView,
-  studentServicesView,
-  studentStudiesView,
-} from '@/domains/onboarding/studentViews'
+import { hasSavedSelection, loadServiceSelection } from '@/domains/services/api/serviceSelectionApi'
 import { hasSavedEducation } from '@/domains/studies/api/studiesApi'
 
 export const studentSteps = [
   {
     id: 'studies',
     title: 'Vos études',
-    component: studentStudiesView,
+    component: () => import('@/domains/studies/views/StudentStudies.vue'),
     hasSavedData: hasSavedEducation,
   },
   {
     id: 'services',
     title: 'Que proposez-vous ?',
-    component: studentServicesView,
+    component: () => import('@/domains/services/views/StudentServices.vue'),
     hasSavedData: async (signal: AbortSignal) =>
       hasSavedSelection(await loadServiceSelection(signal)),
   },
   {
     id: 'pricing',
     title: 'Vos tarifs',
-    component: studentPricingView,
+    component: () => import('@/domains/services/views/StudentPricing.vue'),
   },
 ] as const
 

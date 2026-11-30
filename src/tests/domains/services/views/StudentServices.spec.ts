@@ -5,16 +5,14 @@ import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import StudentServices from '@/domains/services/views/StudentServices.vue'
+import { getOfferCandidates, getServiceCatalogue } from '@/domains/services/api/catalogueApi'
 import * as api from '@/domains/services/api/serviceSelectionApi'
-import {
-  listEducations,
-  getOfferCandidates,
-  getServiceCatalogue,
-} from '@/domains/studies/api/studiesApi'
+import { listEducations } from '@/domains/studies/api/studiesApi'
 import { ApiError } from '@/shared/api/apiClient'
 import BaseModal from '@/shared/components/BaseModal.vue'
 import type { IServiceSelectionDto } from '@/domains/services/models/dtos/serviceSelection.dto'
 
+vi.mock('@/domains/services/api/catalogueApi')
 vi.mock('@/domains/services/api/serviceSelectionApi', { spy: true })
 vi.mock('@/domains/studies/api/studiesApi')
 enableAutoUnmount(afterEach)
@@ -655,6 +653,35 @@ function fillSuggestionField(field: HTMLInputElement | HTMLTextAreaElement, valu
 function acceptedSuggestion(domainId = organisationId) {
   return Response.json({ id: 'suggestion-id', domainId, status: 'PENDING' }, { status: 201 })
 }
+
+it('preserves the selection when cancelling and opens a clean form for another domain', async () => {
+  const { wrapper, write, opener, dialog, name, description } = await openSpecialtyRequest()
+  expect(dialog.textContent).toContain('Organisation et événements privés')
+  fillSuggestionField(name, 'Créer des invitations')
+  fillSuggestionField(description, 'Préparer les invitations en famille.')
+  await flushPromises()
+
+  Array.from(dialog.querySelectorAll('button'))
+    .find((button) => button.textContent?.trim() === 'Annuler')!
+    .click()
+  await flushPromises()
+  expect(document.querySelector('[role="dialog"]')).toBeNull()
+  expect(document.activeElement).toBe(opener.element)
+  expect(
+    wrapper.get<HTMLInputElement>('input[aria-label="Migration d’un site entre hébergeurs"]')
+      .element.checked,
+  ).toBe(true)
+  expect(write).not.toHaveBeenCalled()
+
+  await wrapper
+    .get('[id="specialties-' + encodeURIComponent(webId) + '"] button[aria-haspopup="dialog"]')
+    .trigger('click')
+  await flushPromises()
+  const reopened = document.querySelector<HTMLElement>('[role="dialog"]')!
+  expect(reopened.textContent).toContain('Sites web et publication en ligne')
+  expect(reopened.querySelector('input')?.value).toBe('')
+  expect(reopened.querySelector('textarea')?.value).toBe('')
+})
 
 it('posts the domain of the chosen card once and leaves the selected services alone', async () => {
   const { wrapper, write, opener, dialog, name, description, send } = await openSpecialtyRequest()

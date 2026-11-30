@@ -1,15 +1,10 @@
 import { inject, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { savedStepRecordsKey } from '@/domains/onboarding/studentSteps'
-import {
-  getOfferCandidates,
-  getServiceCatalogue,
-  listEducations,
-} from '@/domains/studies/api/studiesApi'
-import { isCompleteCurrentEducation } from '@/domains/studies/models/education'
-import type {
-  IEducationDto,
-  IServiceCatalogueEntryDto,
-} from '@/domains/studies/models/dtos/education.dto'
+import { getOfferCandidates, getServiceCatalogue } from '@/domains/services/api/catalogueApi'
+import type { IServiceCatalogueEntryDto } from '@/domains/services/models/dtos/catalogue.dto'
+import { listEducations } from '@/domains/studies/api/studiesApi'
+import { isCompleteCurrentEducation } from '@/domains/studies/currentEducation'
+import type { IEducationDto } from '@/domains/studies/models/dtos/education.dto'
 
 export function useStudyServicePreview() {
   const savedSteps = inject(savedStepRecordsKey, undefined)

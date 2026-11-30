@@ -1,10 +1,10 @@
+import type { IServiceCatalogueEntryDto } from '@/domains/services/models/dtos/catalogue.dto'
 import type {
   IServiceSelectionDto,
   IStudentServiceDto,
 } from '@/domains/services/models/dtos/serviceSelection.dto'
-import type { IServiceCatalogueEntryDto } from '@/domains/studies/models/dtos/education.dto'
 
-export function serviceDomainChoices(
+export function buildDomainChoices(
   selection: IServiceSelectionDto | undefined,
   catalogue: IServiceCatalogueEntryDto[],
   recommendedIds: string[],

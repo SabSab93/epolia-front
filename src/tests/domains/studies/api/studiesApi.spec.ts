@@ -1,12 +1,7 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
-import {
-  createEducation,
-  getCampusOffers,
-  getOfferCandidates,
-  listEducations,
-} from '@/domains/studies/api/studiesApi'
+import { createEducation, getCampusOffers, listEducations } from '@/domains/studies/api/studiesApi'
 import { ApiError } from '@/shared/api/apiClient'
 
 beforeEach(() => setActivePinia(createPinia()))
@@ -50,26 +45,22 @@ it('retries the same education once if another device created the draft concurre
   expect(request.mock.calls[2]).toEqual(request.mock.calls[0])
 })
 
-it('rejects an offer or preview returned for a different selection', async () => {
+it('rejects an offer returned for a different campus', async () => {
   vi.stubGlobal(
     'fetch',
-    vi
-      .fn()
-      .mockResolvedValueOnce(
-        Response.json([
-          {
-            id: 'a',
-            campusId: 'elsewhere',
-            label: 'Option',
-            campusLabel: 'Other',
-            level: null,
-            detail: null,
-            studyFieldId: null,
-          },
-        ]),
-      )
-      .mockResolvedValueOnce(Response.json({ offerId: 'old', candidates: [] })),
+    vi.fn().mockResolvedValueOnce(
+      Response.json([
+        {
+          id: 'a',
+          campusId: 'elsewhere',
+          label: 'Option',
+          campusLabel: 'Other',
+          level: null,
+          detail: null,
+          studyFieldId: null,
+        },
+      ]),
+    ),
   )
   await expect(getCampusOffers('selected')).rejects.toThrow()
-  await expect(getOfferCandidates('selected')).rejects.toThrow()
 })

@@ -132,8 +132,8 @@ import {
   watchPostEffect,
   type InputHTMLAttributes,
 } from 'vue'
-import eyeOpen from '@/assets/svg/eye-open.svg'
-import eyeClosed from '@/assets/svg/eye-closed.svg'
+import eyeOpen from '@/shared/assets/icons/eye-open.svg'
+import eyeClosed from '@/shared/assets/icons/eye-closed.svg'
 
 defineOptions({ inheritAttrs: false })
 

@@ -68,3 +68,11 @@ export function readServiceDraft(key: string): ServiceSelectionDraftTypes | unde
     return
   }
 }
+
+export function writeServiceDraft(key: string, draft: ServiceSelectionDraftTypes) {
+  localStorage.setItem(key, JSON.stringify(draft))
+}
+
+export function removeServiceDraft(key: string) {
+  localStorage.removeItem(key)
+}
