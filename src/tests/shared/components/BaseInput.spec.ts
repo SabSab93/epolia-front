@@ -404,6 +404,61 @@ describe('BaseInput', () => {
     expect(input.attributes('aria-describedby')).toBe('updated-help name-help')
     expect(input.attributes('aria-invalid')).toBe('true')
   })
+
+  it('counts the characters when the counter is enabled', async () => {
+    const wrapper = mount(BaseInput, {
+      props: {
+        modelValue: 'Bonjour',
+        type: 'textarea',
+        id: 'bio',
+        label: 'Présentation',
+        help: 'Visible sur votre profil',
+        maxlength: 350,
+        showCharacterCount: true,
+      },
+    })
+    const textarea = wrapper.get('textarea')
+    const counter = wrapper.get('[data-testid="character-count"]')
+    expect(textarea.attributes('maxlength')).toBe('350')
+    expect(counter.text()).toBe('7 / 350')
+    expect(counter.attributes('aria-hidden')).toBe('true')
+    expect(wrapper.get('#bio-limit').text()).toBe('350 caractères maximum.')
+    expect(textarea.attributes('aria-describedby')).toBe('bio-help bio-limit')
+    await wrapper.setProps({ modelValue: 'Bonjour !' })
+    expect(counter.text()).toBe('9 / 350')
+  })
+
+  it('only limits the field when a maximum length is given without the counter', () => {
+    const wrapper = mount(BaseInput, {
+      props: {
+        modelValue: 'Bonjour',
+        id: 'school',
+        label: 'Établissement',
+        help: 'Nom complet',
+        maxlength: 150,
+      },
+    })
+    const input = wrapper.get('input')
+    expect(input.attributes('maxlength')).toBe('150')
+    expect(input.attributes('aria-describedby')).toBe('school-help')
+    expect(wrapper.find('[data-testid="character-count"]').exists()).toBe(false)
+    expect(wrapper.find('#school-limit').exists()).toBe(false)
+  })
+
+  it('shows no counter without a maximum length', () => {
+    const wrapper = mount(BaseInput, {
+      props: {
+        modelValue: 'Bonjour',
+        type: 'textarea',
+        id: 'bio',
+        label: 'Présentation',
+        showCharacterCount: true,
+      },
+    })
+    expect(wrapper.get('textarea').attributes('maxlength')).toBeUndefined()
+    expect(wrapper.find('[data-testid="character-count"]').exists()).toBe(false)
+    expect(wrapper.find('#bio-limit').exists()).toBe(false)
+  })
 })
 
 describe('BaseInput password', () => {

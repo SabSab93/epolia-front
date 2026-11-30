@@ -88,12 +88,27 @@
     >
       {{ stateDescription }}
     </p>
-    <p
-      v-if="help"
-      :id="`${inputId}-help`"
-      class="text-epolia-body-small break-words text-epolia-text-secondary"
-    >
-      {{ help }}
+    <div v-if="help || hasCharacterCount" class="flex flex-wrap items-start gap-x-epolia-sm">
+      <p
+        v-if="help"
+        :id="`${inputId}-help`"
+        class="min-w-0 flex-1 text-epolia-body-small break-words text-epolia-text-secondary"
+      >
+        {{ help }}
+      </p>
+      <!-- Hidden from screen readers, which would reread it on every keystroke:
+           they get the fixed limit below instead. -->
+      <p
+        v-if="hasCharacterCount"
+        data-testid="character-count"
+        aria-hidden="true"
+        class="ms-auto text-epolia-body-small text-epolia-text-secondary tabular-nums"
+      >
+        {{ model.length }} / {{ maxlength }}
+      </p>
+    </div>
+    <p v-if="hasCharacterCount" :id="`${inputId}-limit`" class="sr-only">
+      {{ maxlength }} caractères maximum.
     </p>
     <p
       v-if="error"
@@ -131,6 +146,8 @@ const props = withDefaults(
     id?: string
     type?: 'text' | 'email' | 'date' | 'textarea' | 'password'
     rows?: number
+    maxlength?: number
+    showCharacterCount?: boolean
     name?: string
     autocomplete?: string
     placeholder?: string
@@ -149,6 +166,8 @@ const props = withDefaults(
     id: undefined,
     type: 'text',
     rows: 4,
+    maxlength: undefined,
+    showCharacterCount: false,
     name: undefined,
     autocomplete: undefined,
     placeholder: undefined,
@@ -165,6 +184,8 @@ const model = defineModel<string>({ required: true })
 const generatedId = useId()
 const inputId = computed(() => props.id ?? generatedId)
 const attrs = useAttrs()
+// maxlength alone only limits the input; the counter is opt-in so existing fields keep their rendering.
+const hasCharacterCount = computed(() => props.showCharacterCount && props.maxlength !== undefined)
 const isInvalid = computed(() => Boolean(props.error) || attrs['aria-invalid'] === true)
 const stateDescription = computed(() =>
   props.disabled ? 'Champ désactivé.' : props.readonly ? 'Lecture seule.' : undefined,
@@ -251,6 +272,7 @@ function controlAttributes() {
       : {}),
     id: inputId.value,
     name: props.name,
+    maxlength: props.maxlength,
     autocomplete: props.autocomplete,
     placeholder: props.placeholder,
     inputmode: props.variant === 'amount' ? 'decimal' : props.inputmode,
@@ -271,6 +293,7 @@ function describedBy() {
       attrs['aria-describedby'],
       stateDescription.value ? `${inputId.value}-state` : undefined,
       props.help ? `${inputId.value}-help` : undefined,
+      hasCharacterCount.value ? `${inputId.value}-limit` : undefined,
       props.error ? `${inputId.value}-error` : undefined,
     ]
       .filter(Boolean)
