@@ -1,9 +1,17 @@
 import type { InjectionKey, Ref } from 'vue'
 import type { LocationQuery } from 'vue-router'
+import { loadStudentPresentation } from '@/domains/profile/api/studentPresentationApi'
 import { hasSavedSelection, loadServiceSelection } from '@/domains/services/api/serviceSelectionApi'
 import { hasSavedEducation } from '@/domains/studies/api/studiesApi'
 
 export const studentSteps = [
+  {
+    id: 'identity',
+    title: 'Présentez-vous',
+    component: () => import('@/domains/profile/views/StudentIdentity.vue'),
+    hasSavedData: async (signal: AbortSignal) =>
+      Boolean((await loadStudentPresentation(signal)).description),
+  },
   {
     id: 'studies',
     title: 'Vos études',
