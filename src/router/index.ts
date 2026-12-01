@@ -66,6 +66,12 @@ export function createAppRouter(history: RouterHistory, pinia?: Pinia) {
       },
       { path: '/compte/etudes', redirect: { name: 'student-studies' } },
       {
+        path: '/compte/disponibilites',
+        name: 'student-availabilities',
+        meta: { title: 'Mes disponibilités', requiresAuth: true, studentOnly: true },
+        component: () => import('@/domains/availability/views/StudentAvailabilities.vue'),
+      },
+      {
         path: '/connexion',
         name: 'login',
         meta: { title: 'Se connecter' },
