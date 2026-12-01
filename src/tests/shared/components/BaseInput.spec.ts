@@ -162,6 +162,20 @@ describe('BaseInput', () => {
     },
   )
 
+  it('emits a 24-hour time and lets the native input reject an invalid one', async () => {
+    const wrapper = mount(BaseInput, {
+      props: { modelValue: '', type: 'time', label: 'De', id: 'start', required: true },
+    })
+    const input = wrapper.get('input')
+    expect(input.element.type).toBe('time')
+    expect(input.element.validity.valueMissing).toBe(true)
+    await input.setValue('14:30')
+    expect(wrapper.emitted('update:modelValue')).toEqual([['14:30']])
+    await input.setValue('25:00')
+    expect(input.element.value).toBe('')
+    expect(wrapper.emitted('update:modelValue')).toEqual([['14:30'], ['']])
+  })
+
   it.each(['2023-02-29', '1900-02-29', '2024-02-30', '2024-13-01', 'invalid'])(
     'lets the native date input reject %s instead of emitting an invalid date',
     async (date) => {

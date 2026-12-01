@@ -144,7 +144,7 @@ const props = withDefaults(
     variant?: 'amount'
     clearable?: boolean
     id?: string
-    type?: 'text' | 'email' | 'date' | 'textarea' | 'password'
+    type?: 'text' | 'email' | 'date' | 'time' | 'textarea' | 'password'
     rows?: number
     maxlength?: number
     showCharacterCount?: boolean
