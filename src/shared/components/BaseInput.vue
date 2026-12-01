@@ -30,7 +30,7 @@
         ref="control"
         v-model="model"
         :rows="rows"
-        :class="[controlClasses, 'resize-y']"
+        :class="[controlClasses, 'resize-y text-epolia-text']"
       />
       <input
         v-else-if="variant === 'amount'"
@@ -38,7 +38,7 @@
         ref="control"
         :value="model"
         type="text"
-        :class="[controlClasses, 'amount-control']"
+        :class="[controlClasses, 'amount-control text-epolia-text']"
         @beforeinput="preventInvalidAmountEdit"
         @input="updateAmount"
       />
@@ -48,7 +48,11 @@
         ref="control"
         v-model="model"
         :type="nativeType"
-        :class="[controlClasses, type === 'password' && 'password-control']"
+        :class="[
+          controlClasses,
+          showsEmptyFormat ? 'text-epolia-placeholder' : 'text-epolia-text',
+          type === 'password' && 'password-control',
+        ]"
       />
       <span
         v-if="variant === 'amount'"
@@ -201,7 +205,12 @@ const fieldName = computed(
   () => props.label || props.ariaLabel || attrs['aria-label'] || 'le mot de passe',
 )
 const controlClasses =
-  'min-h-12 min-w-0 flex-1 rounded-lg bg-transparent px-epolia-sm py-epolia-sm text-epolia-body text-epolia-text placeholder:text-epolia-text-secondary focus:outline-none disabled:cursor-not-allowed'
+  'min-h-12 min-w-0 flex-1 rounded-lg bg-transparent px-epolia-sm py-epolia-sm text-epolia-body placeholder:text-epolia-placeholder focus:outline-none disabled:cursor-not-allowed'
+// An empty date or time field shows the browser's format (jj/mm/aaaa, --:--),
+// not a placeholder: it gets the placeholder color so it does not look filled.
+const showsEmptyFormat = computed(
+  () => (props.type === 'date' || props.type === 'time') && !model.value,
+)
 const amountDraft = /^[0-9]*(?:[.,][0-9]{0,2})?$/
 
 function preventInvalidAmountEdit(event: globalThis.InputEvent) {

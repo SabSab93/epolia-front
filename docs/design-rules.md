@@ -63,7 +63,8 @@ Un header de page est une structure de mise en page, pas une autre typographie.
 
 Utiliser `bg-epolia-page` pour l'écran, `bg-epolia-surface` pour une carte,
 `text-epolia-text` pour le texte et `text-epolia-text-secondary` pour une information
-secondaire. Les couleurs d'action utilisent aussi le préfixe `epolia-`, par
+secondaire. Le texte d'exemple d'un champ vide utilise `epolia-placeholder`, plus clair
+que le texte saisi mais au-dessus de 4,5:1. Les couleurs d'action utilisent aussi le préfixe `epolia-`, par
 exemple `bg-epolia-primary` et `text-epolia-primary-text` pour son libellé.
 Les valeurs et états sont centralisés dans `main.css` (`--color-epolia-*`),
 sans alias de couleur générique ni valeur couleur dans les vues.
