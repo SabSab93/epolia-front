@@ -30,7 +30,7 @@ const meta = {
     error: 'Vérifiez votre saisie.',
   },
   argTypes: {
-    type: { control: 'select', options: ['text', 'email', 'date', 'textarea', 'password'] },
+    type: { control: 'select', options: ['text', 'email', 'date', 'time', 'textarea', 'password'] },
     showLabel: { name: 'Afficher le label', control: 'boolean' },
     showHelp: { name: 'Afficher l’aide', control: 'boolean' },
     showError: { name: 'Afficher l’erreur', control: 'boolean' },
@@ -172,6 +172,29 @@ export const Date: Story = {
 export const DateError: Story = {
   name: 'Date en erreur',
   args: { ...Date.args, modelValue: '1996-02-29', showError: true },
+}
+
+export const Time: Story = {
+  name: 'Heure',
+  args: {
+    label: 'De',
+    ariaLabel: 'De',
+    type: 'time',
+    placeholder: undefined,
+    name: 'startTime',
+    clearable: false,
+    required: true,
+    help: undefined,
+    error: 'Indiquez une heure de début.',
+  },
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Le sélecteur d’heure natif du système s’ouvre au toucher. v-model contient une chaîne HH:MM (24 h) ou une chaîne vide, sans date ni fuseau : c’est le formulaire qui la combine avec le jour choisi. `<BaseInput v-model="startTime" type="time" label="De" :clearable="false" />`. Vérifier le sélecteur dans les WebViews Android/iOS ; Storybook sur ordinateur ne reproduit pas leur comportement.',
+      },
+    },
+  },
 }
 
 export const Password: Story = {

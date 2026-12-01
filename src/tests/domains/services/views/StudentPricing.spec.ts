@@ -9,6 +9,11 @@ import BaseAlert from '@/shared/components/BaseAlert.vue'
 import BaseChoiceButtons from '@/shared/components/BaseChoiceButtons.vue'
 import BaseToggleChoice from '@/shared/components/BaseToggleChoice.vue'
 
+// The calendar has its own tests: here it would add API calls to the pricing ones.
+vi.mock('@/domains/availability/components/StudentAvailabilityCalendar.vue', () => ({
+  default: { template: '<div />' },
+}))
+
 enableAutoUnmount(afterEach)
 
 const photo: IServicePriceDto = {
@@ -225,7 +230,7 @@ it('restores the draft, requires every editable price for final save and preserv
   expect(confirmation.text()).toBe('')
   const final = () => wrapper.get<HTMLButtonElement>('button[type="submit"]')
   const draft = () =>
-    wrapper.findAll('button').find((button) => button.text() === 'Enregistrer en brouillon')!
+    wrapper.findAll('button').find((button) => button.text() === 'Enregistrer et finir plus tard')!
   expect(wrapper.text()).not.toMatch(/Il reste \d+ tarifs? à compléter/)
   expect(final().element.disabled).toBe(true)
   expect(draft().element.disabled).toBe(true)
@@ -265,7 +270,7 @@ it('restores the draft, requires every editable price for final save and preserv
   expect(reopened.get<HTMLButtonElement>('button[type="submit"]').element.disabled).toBe(true)
   await reopened.get('#price-hors-cesu-159').setValue('40')
   expect(reopened.get<HTMLButtonElement>('button[type="submit"]').element.disabled).toBe(false)
-  expect(reopened.text()).not.toContain('Enregistrer en brouillon')
+  expect(reopened.text()).toContain('Enregistrer et finir plus tard')
   await reopened.get('form').trigger('submit')
   await flushPromises()
 
@@ -296,7 +301,7 @@ it('marks pricing complete when another tab has saved the remaining rate', async
   await wrapper.get('#price-hors-cesu-192').setValue('25')
   const draft = wrapper
     .findAll('button')
-    .find((button) => button.text() === 'Enregistrer en brouillon')!
+    .find((button) => button.text() === 'Enregistrer et finir plus tard')!
   await draft.trigger('click')
   await flushPromises()
 
@@ -305,4 +310,22 @@ it('marks pricing complete when another tab has saved the remaining rate', async
   expect(pricing.emitted('saved')).toBeUndefined()
   expect(wrapper.get<HTMLInputElement>('#price-hors-cesu-159').element.value).toBe('40')
   expect(wrapper.getComponent(BaseAlert).text()).toContain('Brouillon enregistré.')
+})
+
+it('continues without a new save when every price is already saved', async () => {
+  const { fetch, open } = await setupPricing()
+  fetch.mockResolvedValueOnce(
+    Response.json([{ ...photo, pricingType: 'HOURLY', priceCents: 2500 }]),
+  )
+
+  const wrapper = open()
+  await flushPromises()
+  const continueButton = wrapper.get<HTMLButtonElement>('button[type="submit"]')
+  expect(continueButton.text()).toBe('Continuer')
+  expect(continueButton.element.disabled).toBe(false)
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+
+  expect(fetch).toHaveBeenCalledTimes(1)
+  expect(wrapper.getComponent(StudentPricing).emitted('saved')).toHaveLength(1)
 })

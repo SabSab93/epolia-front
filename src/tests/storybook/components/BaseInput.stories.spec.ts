@@ -30,6 +30,14 @@ describe('BaseInput stories', () => {
     expect(counter.text()).toBe('7 / 350')
   })
 
+  it('renders a native time field in the time story', () => {
+    const wrapper = renderStory({ ...stories.Time.args, modelValue: '09:00' })
+    const input = wrapper.get('input')
+    expect(input.element.type).toBe('time')
+    expect(input.element.value).toBe('09:00')
+    expect(wrapper.get('label').text()).toContain('De')
+  })
+
   it('shows no counter in the plain textarea story', () => {
     const wrapper = renderStory(stories.Textarea.args)
 

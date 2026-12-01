@@ -91,12 +91,11 @@ export function useStudentPricing(emit: {
       (item) => (item.priceCents !== null && !dirty(item)) || validDraftPrice(item) !== null,
     ),
   )
-  const canSavePrices = computed(() => hasChanges.value && allPricesReady.value)
+  // Continue only needs complete prices: a student coming back without
+  // changes moves on without a new save.
+  const canSavePrices = computed(() => allPricesReady.value)
   const canSaveDraft = computed(
-    () =>
-      hasChanges.value &&
-      !allPricesReady.value &&
-      changedItems.value.every((item) => validDraftPrice(item) !== null),
+    () => hasChanges.value && changedItems.value.every((item) => validDraftPrice(item) !== null),
   )
   const example = computed(() => {
     const service = items.value[0]
@@ -208,6 +207,11 @@ export function useStudentPricing(emit: {
 
   async function submit(mode: PriceSaveModeTypes) {
     if (saving.value || !(mode === 'draft' ? canSaveDraft.value : canSavePrices.value)) return
+    if (mode === 'final' && !hasChanges.value) {
+      savedMode.value = 'final'
+      emit('saved')
+      return
+    }
     const changes: IServicePriceUpdateDto[] = []
     for (const item of changedItems.value) {
       const draft = drafts.value[item.id]

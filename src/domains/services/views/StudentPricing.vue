@@ -17,117 +17,134 @@
       Retour à mes prestations
     </RouterLink>
   </div>
-  <form v-else class="flex min-w-0 flex-col gap-epolia-md" @submit.prevent="submit('final')">
-    <p class="text-epolia-body-small text-epolia-text-secondary">
-      Fixez le prix de chaque prestation, à l’heure ou au forfait.
-    </p>
-    <BaseCard role="region" aria-labelledby="pricing-list-title">
-      <template #header>
-        <BaseTitle id="pricing-list-title">Votre tarif par prestation</BaseTitle>
-      </template>
-      <ul class="divide-y divide-epolia-border">
-        <li
-          v-for="item in items"
-          :key="item.id"
-          class="flex min-w-0 flex-col gap-epolia-xs py-epolia-sm first:pt-0 last:pb-0"
-        >
-          <p class="text-epolia-body-small wrap-anywhere">
-            {{ item.label }}
-          </p>
-          <p v-if="!item.eligible" class="text-epolia-body-small text-epolia-text-secondary">
-            Cette prestation n’est plus disponible pour vos études.
-          </p>
-          <p
-            v-else-if="!item.guides.length"
-            class="text-epolia-body-small text-epolia-text-secondary"
+  <div v-else class="flex min-w-0 flex-col gap-epolia-md">
+    <!-- The availability calendar has its own forms, and a form cannot hold
+         another one: the price form ends before it and Continuer points to it. -->
+    <form
+      :id="pricingFormId"
+      class="flex min-w-0 flex-col gap-epolia-md"
+      @submit.prevent="submit('final')"
+    >
+      <p class="text-epolia-body-small text-epolia-text-secondary">
+        Fixez le prix de chaque prestation, à l’heure ou au forfait, et indiquez quand vous êtes
+        disponible, autour de vos cours.
+      </p>
+      <BaseCard role="region" aria-labelledby="pricing-list-title">
+        <template #header>
+          <BaseTitle id="pricing-list-title">Votre tarif par prestation</BaseTitle>
+        </template>
+        <ul class="divide-y divide-epolia-border">
+          <li
+            v-for="item in items"
+            :key="item.id"
+            class="flex min-w-0 flex-col gap-epolia-xs py-epolia-sm first:pt-0 last:pb-0"
           >
-            Aucun tarif ne peut être défini pour cette prestation pour le moment.
-          </p>
-          <template v-else-if="drafts[item.id]">
-            <div class="pricing-row grid items-start gap-epolia-xs">
-              <BaseInput
-                :id="inputId(item)"
-                :model-value="drafts[item.id]!.amount"
-                :aria-label="'Montant en euros — ' + item.label"
-                :aria-describedby="inputId(item) + '-hint'"
-                :aria-invalid="drafts[item.id]!.error ? true : undefined"
-                :disabled="saving || !guide(item)"
-                :clearable="false"
-                variant="amount"
-                @update:model-value="updateAmount(item, $event)"
-                @blur="validateAmount(item)"
-              />
-              <BaseToggleChoice
-                v-if="hasBothPricingModes(item)"
-                :model-value="guide(item) ? drafts[item.id]!.pricingType : undefined"
-                :label="'Type de tarif — ' + item.label"
-                :options="pricingOptions(item)"
-                :disabled="saving"
-                @update:model-value="updateType(item, $event)"
-              />
-              <BaseChoiceButtons
-                v-else
-                :model-value="guide(item) ? drafts[item.id]!.pricingType : undefined"
-                :legend="'Type de tarif — ' + item.label"
-                :options="pricingOptions(item)"
-                :disabled="saving"
-                :aria-describedby="item.guides.length === 1 ? inputId(item) + '-mode' : undefined"
-                class="[&>legend]:sr-only"
-                @update:model-value="updateType(item, $event)"
-              />
-            </div>
-            <p
-              :id="inputId(item) + '-hint'"
-              role="status"
-              aria-atomic="true"
-              class="text-epolia-body-small"
-              :class="drafts[item.id]!.error ? 'text-epolia-error' : 'text-epolia-text-secondary'"
-            >
-              <strong
-                v-if="item.guides.length === 1"
-                :id="inputId(item) + '-mode'"
-                class="font-semibold text-epolia-text"
-              >
-                {{ pricingLabels[item.guides[0]!.pricingType] }} uniquement.
-              </strong>
-              {{ drafts[item.id]!.error || rangeText(item) || 'Choisissez un type de tarif.' }}
+            <p class="text-epolia-body-small wrap-anywhere">
+              {{ item.label }}
             </p>
-          </template>
-          <p
-            v-if="item.priceCents !== null && item.pricingType && (!item.eligible || !guide(item))"
-            class="text-epolia-body-small text-epolia-text-secondary"
-          >
-            Tarif enregistré · {{ amountText(item.priceCents) }}
-            {{ pricingLabels[item.pricingType].toLowerCase() }}
-          </p>
-        </li>
-      </ul>
-      <section
-        v-if="example"
-        aria-labelledby="pricing-example-title"
-        class="mt-epolia-xs grid gap-epolia-xs text-epolia-body-small"
-      >
-        <div class="flex flex-wrap items-center gap-x-epolia-xs gap-y-epolia-2xs">
-          <p id="pricing-example-title" class="min-w-0 flex-1 basis-28">
-            Exemple {{ example.label }}
-          </p>
-          <BaseTag variant="warning" :label="`Taux de ${exampleCommissionPercent} % à valider`" />
-        </div>
-        <dl class="grid gap-epolia-2xs">
-          <div class="flex justify-between gap-epolia-xs text-epolia-text-secondary">
-            <dt>Prix affiché au client</dt>
-            <dd class="shrink-0 text-end tabular-nums">{{ example.price }}</dd>
+            <p v-if="!item.eligible" class="text-epolia-body-small text-epolia-text-secondary">
+              Cette prestation n’est plus disponible pour vos études.
+            </p>
+            <p
+              v-else-if="!item.guides.length"
+              class="text-epolia-body-small text-epolia-text-secondary"
+            >
+              Aucun tarif ne peut être défini pour cette prestation pour le moment.
+            </p>
+            <template v-else-if="drafts[item.id]">
+              <div class="pricing-row grid items-start gap-epolia-xs">
+                <BaseInput
+                  :id="inputId(item)"
+                  :model-value="drafts[item.id]!.amount"
+                  :aria-label="'Montant en euros — ' + item.label"
+                  :aria-describedby="inputId(item) + '-hint'"
+                  :aria-invalid="drafts[item.id]!.error ? true : undefined"
+                  :disabled="saving || !guide(item)"
+                  :clearable="false"
+                  variant="amount"
+                  @update:model-value="updateAmount(item, $event)"
+                  @blur="validateAmount(item)"
+                />
+                <BaseToggleChoice
+                  v-if="hasBothPricingModes(item)"
+                  :model-value="guide(item) ? drafts[item.id]!.pricingType : undefined"
+                  :label="'Type de tarif — ' + item.label"
+                  :options="pricingOptions(item)"
+                  :disabled="saving"
+                  @update:model-value="updateType(item, $event)"
+                />
+                <BaseChoiceButtons
+                  v-else
+                  :model-value="guide(item) ? drafts[item.id]!.pricingType : undefined"
+                  :legend="'Type de tarif — ' + item.label"
+                  :options="pricingOptions(item)"
+                  :disabled="saving"
+                  :aria-describedby="item.guides.length === 1 ? inputId(item) + '-mode' : undefined"
+                  class="[&>legend]:sr-only"
+                  @update:model-value="updateType(item, $event)"
+                />
+              </div>
+              <p
+                :id="inputId(item) + '-hint'"
+                role="status"
+                aria-atomic="true"
+                class="text-epolia-body-small"
+                :class="drafts[item.id]!.error ? 'text-epolia-error' : 'text-epolia-text-secondary'"
+              >
+                <strong
+                  v-if="item.guides.length === 1"
+                  :id="inputId(item) + '-mode'"
+                  class="font-semibold text-epolia-text"
+                >
+                  {{ pricingLabels[item.guides[0]!.pricingType] }} uniquement.
+                </strong>
+                {{ drafts[item.id]!.error || rangeText(item) || 'Choisissez un type de tarif.' }}
+              </p>
+            </template>
+            <p
+              v-if="
+                item.priceCents !== null && item.pricingType && (!item.eligible || !guide(item))
+              "
+              class="text-epolia-body-small text-epolia-text-secondary"
+            >
+              Tarif enregistré · {{ amountText(item.priceCents) }}
+              {{ pricingLabels[item.pricingType].toLowerCase() }}
+            </p>
+          </li>
+        </ul>
+        <section
+          v-if="example"
+          aria-labelledby="pricing-example-title"
+          class="mt-epolia-xs grid gap-epolia-xs text-epolia-body-small"
+        >
+          <div class="flex flex-wrap items-center gap-x-epolia-xs gap-y-epolia-2xs">
+            <p id="pricing-example-title" class="min-w-0 flex-1 basis-28">
+              Exemple {{ example.label }}
+            </p>
+            <BaseTag variant="warning" :label="`Taux de ${exampleCommissionPercent} % à valider`" />
           </div>
-          <div class="flex justify-between gap-epolia-xs text-epolia-text-secondary">
-            <dt>Commission Epolia ({{ exampleCommissionPercent }} %)</dt>
-            <dd class="shrink-0 text-end tabular-nums">{{ example.commission }}</dd>
-          </div>
-          <div class="flex justify-between gap-epolia-xs font-semibold">
-            <dt>Vous recevez</dt>
-            <dd class="shrink-0 text-end tabular-nums">{{ example.estimatedPayout }}</dd>
-          </div>
-        </dl>
-      </section>
+          <dl class="grid gap-epolia-2xs">
+            <div class="flex justify-between gap-epolia-xs text-epolia-text-secondary">
+              <dt>Prix affiché au client</dt>
+              <dd class="shrink-0 text-end tabular-nums">{{ example.price }}</dd>
+            </div>
+            <div class="flex justify-between gap-epolia-xs text-epolia-text-secondary">
+              <dt>Commission Epolia ({{ exampleCommissionPercent }} %)</dt>
+              <dd class="shrink-0 text-end tabular-nums">{{ example.commission }}</dd>
+            </div>
+            <div class="flex justify-between gap-epolia-xs font-semibold">
+              <dt>Vous recevez</dt>
+              <dd class="shrink-0 text-end tabular-nums">{{ example.estimatedPayout }}</dd>
+            </div>
+          </dl>
+        </section>
+      </BaseCard>
+    </form>
+    <BaseCard role="region" aria-labelledby="availability-title">
+      <template #header>
+        <BaseTitle id="availability-title">Vos disponibilités</BaseTitle>
+      </template>
+      <StudentAvailabilityCalendar />
     </BaseCard>
     <BaseAlert v-if="message" variant="error" announcement="assertive" :message="message" />
     <BaseAlert
@@ -145,24 +162,26 @@
     <div v-if="editableItems.length" class="grid gap-epolia-xs">
       <BaseButton
         type="submit"
-        label="Enregistrer mes tarifs"
+        :form="pricingFormId"
+        label="Continuer"
         :loading="savingMode === 'final'"
         :disabled="saving || !canSavePrices"
       />
       <BaseButton
-        v-if="!allPricesReady"
         variant="secondary"
-        label="Enregistrer en brouillon"
+        label="Enregistrer et finir plus tard"
         :loading="savingMode === 'draft'"
         :disabled="saving || !canSaveDraft"
         @click="submit('draft')"
       />
     </div>
-  </form>
+  </div>
 </template>
 
 <script setup lang="ts">
+import { useId } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
+import StudentAvailabilityCalendar from '@/domains/availability/components/StudentAvailabilityCalendar.vue'
 import { useStudentPricing } from '@/domains/services/composables/useStudentPricing'
 import BaseAlert from '@/shared/components/BaseAlert.vue'
 import BaseButton from '@/shared/components/BaseButton.vue'
@@ -176,6 +195,7 @@ import BaseToggleChoice from '@/shared/components/BaseToggleChoice.vue'
 
 const emit = defineEmits<{ saved: []; restored: [saved: boolean] }>()
 const route = useRoute()
+const pricingFormId = useId()
 const {
   items,
   drafts,
@@ -185,7 +205,6 @@ const {
   message,
   savedMode,
   editableItems,
-  allPricesReady,
   canSavePrices,
   canSaveDraft,
   exampleCommissionPercent,
