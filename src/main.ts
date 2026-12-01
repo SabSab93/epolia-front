@@ -1,9 +1,12 @@
+// First import: main.css declares the order of the CSS layers (theme, base,
+// components, utilities). A component style loaded before it would put
+// "components" first, and Tailwind's reset (base) would then override it.
+import '@/assets/main.css'
 import { createPinia } from 'pinia'
 import { createApp } from 'vue'
 import App from '@/App.vue'
 import { createWebHistory } from 'vue-router'
 import { createAppRouter } from '@/router'
-import '@/assets/main.css'
 
 const themeColor = getComputedStyle(document.documentElement)
   .getPropertyValue('--color-epolia-page')
