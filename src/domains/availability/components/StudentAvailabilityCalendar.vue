@@ -37,8 +37,9 @@
       :day="selected"
       :today="today"
       :slots="selectedSlots"
-      @saved="keep"
-      @removed="forget"
+      :on-saved="keep"
+      :on-removed="forget"
+      :track-save="trackSave"
     />
   </div>
 </template>
@@ -56,8 +57,9 @@ import BaseAlert from '@/shared/components/BaseAlert.vue'
 import BaseButton from '@/shared/components/BaseButton.vue'
 import BaseLoader from '@/shared/components/BaseLoader.vue'
 
-const today = new Date()
-const selected = ref(today)
+// Read again when a day is chosen: the app can stay open past midnight.
+const today = ref(new Date())
+const selected = ref(today.value)
 const monday = computed(() => startOfWeek(selected.value))
 const slots = ref<IStudentAvailabilityDto[]>([])
 const status = ref<'loading' | 'ready' | 'no-profile' | 'error'>('loading')
@@ -75,11 +77,22 @@ const selectedSlots = computed(() =>
   slots.value.filter((slot) => startDay(slot) === dayKey(selected.value)),
 )
 
+// Saves started by leaving a field, possibly from a day no longer on screen.
+const pendingSaves = new Set<Promise<void>>()
+
+function trackSave(save: Promise<void>) {
+  pendingSaves.add(save)
+  void save.finally(() => pendingSaves.delete(save))
+}
+
 async function load() {
   request?.abort()
   const controller = new globalThis.AbortController()
   request = controller
   status.value = 'loading'
+  // A week read before a save ends would show the old times.
+  await Promise.allSettled([...pendingSaves])
+  if (controller.signal.aborted) return
   try {
     const week = await loadAvailabilities(monday.value, addDays(monday.value, 7), controller.signal)
     if (controller.signal.aborted) return
@@ -110,6 +123,7 @@ function forget(id: string) {
 }
 
 function select(day: Date) {
+  today.value = new Date()
   selected.value = day
 }
 

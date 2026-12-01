@@ -95,7 +95,7 @@
           class="self-start"
           variant="tertiary"
           label="Réessayer"
-          @click="saveRow(row)"
+          @click="startSave(row)"
         />
       </fieldset>
 
@@ -185,15 +185,18 @@ interface ISlotRow {
   error: string
 }
 
+// The callbacks are props, not emits: a save started by leaving a field can
+// end after the student opened another day, and Vue drops the emits of an
+// editor that is no longer on screen.
 const props = defineProps<{
   day: Date
   today: Date
   /** The saved slots that start on `day`, in order. Read when the editor opens. */
   slots: readonly IStudentAvailabilityDto[]
-}>()
-const emit = defineEmits<{
-  saved: [slot: IStudentAvailabilityDto]
-  removed: [id: string]
+  onSaved: (slot: IStudentAvailabilityDto) => void
+  onRemoved: (id: string) => void
+  /** Lets the calendar wait for the saves in progress before loading a week. */
+  trackSave: (save: Promise<void>) => void
 }>()
 
 const titleId = useId()
@@ -253,7 +256,11 @@ function leaveRow(row: ISlotRow, event: globalThis.FocusEvent) {
   if (event.relatedTarget instanceof globalThis.Node && fieldset.contains(event.relatedTarget)) {
     return
   }
-  if (row.start && row.end && changed(row)) saveRow(row)
+  if (row.start && row.end && changed(row)) startSave(row)
+}
+
+function startSave(row: ISlotRow) {
+  props.trackSave(saveRow(row))
 }
 
 // Names the slot it overlaps when it is on screen.
@@ -271,7 +278,7 @@ function overlapMessage(row: ISlotRow, times: IAvailabilityTimes) {
 function errorMessage(error: unknown) {
   if (error instanceof ApiError) {
     if (error.code === 'AVAILABILITY_LIMIT_REACHED') {
-      return 'Pas enregistré : vous avez atteint 200 créneaux à venir. Supprimez-en avant d’en ajouter.'
+      return 'Pas enregistré : vous avez atteint le nombre maximum de créneaux à venir. Supprimez-en avant d’en ajouter.'
     }
     if (error.status === 403) {
       return 'Pas enregistré : votre compte ne permet pas de gérer des disponibilités.'
@@ -298,7 +305,7 @@ async function saveRow(row: ISlotRow) {
     const slot = row.id ? await updateAvailability(row.id, times) : await createAvailability(times)
     const { id, savedStart, savedEnd } = savedRow(slot)
     Object.assign(row, { id, savedStart, savedEnd })
-    emit('saved', slot)
+    props.onSaved(slot)
     row.status = 'saved'
     announcement.value = `Créneau de ${savedStart} à ${savedEnd} enregistré.`
     // The student changed the times during the request: save them too.
@@ -306,8 +313,8 @@ async function saveRow(row: ISlotRow) {
   } catch (error) {
     if (row.id && isNotFound(error)) {
       // Deleted on another device: the next save creates it again.
-      emit('removed', row.id)
-      Object.assign(row, { id: undefined, savedStart: '', savedEnd: '' })
+      props.onRemoved(row.id)
+      Object.assign(row, { id: undefined, savedStart: '', savedEnd: '', status: 'idle' })
       return saveRow(row)
     }
     row.status = 'error'
@@ -347,7 +354,7 @@ async function remove() {
       return
     }
   }
-  emit('removed', row.id)
+  props.onRemoved(row.id)
   rows.value = rows.value.filter((other) => other !== row)
   removal.value = undefined
   removing.value = false
@@ -382,7 +389,8 @@ async function copy() {
   copying.value = true
   try {
     const slot = await createAvailability(times, request.signal)
-    emit('saved', slot)
+    props.onSaved(slot)
+    if (dayKey(new Date(slot.startsAt)) === dayKey(props.day)) rows.value.push(savedRow(slot))
     copySource.value = undefined
     message.value = `Créneau copié le ${dayLabel(day)}.`
   } catch (error) {

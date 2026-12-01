@@ -346,3 +346,83 @@ it('offers to retry when loading fails', async () => {
   await click('Réessayer')
   expect(timeInputs()).toHaveLength(2)
 })
+
+it('creates again a slot deleted on another device', async () => {
+  vi.mocked(api.updateAvailability).mockRejectedValue(
+    new ApiError(404, 'Not Found', 'AVAILABILITY_NOT_FOUND'),
+  )
+  vi.mocked(api.createAvailability).mockResolvedValue({
+    id: 'again',
+    startsAt: '2026-12-02T13:00:00.000Z',
+    endsAt: '2026-12-02T17:00:00.000Z',
+  })
+  await open()
+  await timeInputs()[1]!.setValue('18:00')
+  await leaveRow(0)
+
+  expect(api.createAvailability).toHaveBeenCalledTimes(1)
+  expect(rowStatus(0).attributes('aria-label')).toBe('Enregistré')
+})
+
+it('keeps a slot saved while the student already opened another day', async () => {
+  let finish!: (slot: IStudentAvailabilityDto) => void
+  vi.mocked(api.createAvailability).mockReturnValue(
+    new Promise((resolve) => {
+      finish = resolve
+    }),
+  )
+  await open()
+  await click('jeudi 3 décembre')
+  await click('Ajouter un créneau')
+  await timeInputs()[0]!.setValue('18:00')
+  await timeInputs()[1]!.setValue('20:00')
+  await leaveRow(0)
+  await click('vendredi 4 décembre')
+
+  finish({
+    id: 'evening',
+    startsAt: '2026-12-03T17:00:00.000Z',
+    endsAt: '2026-12-03T19:00:00.000Z',
+  })
+  await flushPromises()
+  expect(button('jeudi 3 décembre, avec des créneaux')).toBeDefined()
+  await click('jeudi 3 décembre, avec des créneaux')
+  expect(timeInputs().map((input) => (input.element as HTMLInputElement).value)).toEqual([
+    '18:00',
+    '20:00',
+  ])
+})
+
+it('waits for a save in progress before loading another week', async () => {
+  let finish!: (slot: IStudentAvailabilityDto) => void
+  vi.mocked(api.updateAvailability).mockReturnValue(
+    new Promise((resolve) => {
+      finish = resolve
+    }),
+  )
+  await open()
+  await timeInputs()[1]!.setValue('18:00')
+  await leaveRow(0)
+  await click('Semaine suivante')
+  expect(api.loadAvailabilities).toHaveBeenCalledTimes(1)
+
+  finish({ ...morning, endsAt: '2026-12-02T17:00:00.000Z' })
+  await flushPromises()
+  expect(api.loadAvailabilities).toHaveBeenCalledTimes(2)
+})
+
+it('shows a slot copied to the day already open', async () => {
+  vi.mocked(api.createAvailability).mockResolvedValue({
+    id: 'copy',
+    startsAt: '2026-12-02T18:00:00.000Z',
+    endsAt: '2026-12-02T21:00:00.000Z',
+  })
+  await open()
+  await click('Copier le créneau 1 vers un autre jour')
+  const date = document.body.querySelector<HTMLInputElement>('input[type="date"]')!
+  date.value = '2026-12-02'
+  date.dispatchEvent(new Event('input'))
+  await click('Copier')
+
+  expect(timeInputs()).toHaveLength(4)
+})
