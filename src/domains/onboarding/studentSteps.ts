@@ -27,7 +27,7 @@ export const studentSteps = [
   },
   {
     id: 'pricing',
-    title: 'Vos tarifs',
+    title: 'Tarif et disponibilités',
     component: () => import('@/domains/services/views/StudentPricing.vue'),
   },
 ] as const

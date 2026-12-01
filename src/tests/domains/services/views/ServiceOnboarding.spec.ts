@@ -7,6 +7,11 @@ import { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
 import { createAppRouter } from '@/router'
 import { ApiError } from '@/shared/api/apiClient'
 
+// The calendar has its own tests: here it would add API calls to the pricing ones.
+vi.mock('@/domains/availability/components/StudentAvailabilityCalendar.vue', () => ({
+  default: { template: '<div />' },
+}))
+
 enableAutoUnmount(afterEach)
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -84,7 +89,7 @@ it('opens services as the second step after saving studies and lets the student 
     expect.stringContaining('Présentez-vous'),
     expect.stringContaining('Vos études'),
     expect.stringContaining('Que proposez-vous ?'),
-    expect.stringContaining('Vos tarifs'),
+    expect.stringContaining('Tarif et disponibilités'),
   ])
   expect(wrapper.get('[role="group"] [aria-live="polite"]').text()).toBe('3/4')
   expect(router.currentRoute.value.name).toBe('student-services')
@@ -126,7 +131,7 @@ it('opens services as the second step after saving studies and lets the student 
   expect(refreshed.text()).not.toContain('Autre cursus')
 })
 
-it('opens Vos tarifs after confirming the saved account selection', async () => {
+it('opens Tarif et disponibilités after confirming the saved account selection', async () => {
   const pinia = createPinia()
   const auth = useAuthStore(pinia)
   auth.user = { id: 'student', roles: [AccountRoleEnum.Student], email: null, emailVerified: true }
@@ -185,7 +190,7 @@ it('opens Vos tarifs after confirming the saved account selection', async () => 
   await wrapper.get('form').trigger('submit')
   await vi.waitFor(() => expect(wrapper.text()).toContain('Montant autorisé'))
   expect(router.currentRoute.value.name).toBe('student-pricing')
-  expect(wrapper.get('h1').text()).toBe('Vos tarifs')
+  expect(wrapper.get('h1').text()).toBe('Tarif et disponibilités')
   expect(fetch).toHaveBeenCalledWith(
     '/api/student-service-selection/me',
     expect.objectContaining({
