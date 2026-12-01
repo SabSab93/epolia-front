@@ -1,6 +1,8 @@
 <template>
   <AuthLayout
-    :title="showTerms ? 'Conditions d’utilisation' : 'Créer un compte'"
+    :title="
+      showTerms ? 'Conditions d’utilisation' : isStudent ? 'Devenir prestataire' : 'Créer un compte'
+    "
     :back-to="{ name: 'choose-role', query: { role } }"
     :back-label="showTerms ? 'Revenir au formulaire' : 'Retour au choix du compte'"
     :back-action="showTerms ? closeTerms : undefined"
@@ -16,15 +18,23 @@
       @submit.prevent="submit"
     >
       <div class="flex flex-col gap-epolia-xs">
-        <BaseTitle>Créez votre compte</BaseTitle>
+        <BaseTitle>{{ isStudent ? 'Proposez vos services' : 'Créez votre compte' }}</BaseTitle>
         <p class="text-epolia-text-secondary">
           {{
-            role === AccountRoleEnum.Student
-              ? 'Compte étudiant, gratuit et sans engagement.'
+            isStudent
+              ? 'Créez votre compte, puis complétez votre profil étape par étape. Vous pourrez reprendre à tout moment.'
               : 'Gratuit et sans engagement.'
           }}
         </p>
       </div>
+      <BaseAlert
+        v-if="isStudent"
+        title="Réservé aux étudiants majeurs"
+        message="Vous devez avoir 18 ans ou plus et fournir un certificat de scolarité ou une carte étudiante de l’année en cours. Ils sont vérifiés par notre équipe et jamais visibles par les clients."
+      />
+      <p class="text-epolia-body-small text-epolia-text-secondary">
+        Tous les champs marqués d’un * sont obligatoires.
+      </p>
       <div class="register-names">
         <BaseInput
           v-model="firstName"
@@ -64,7 +74,7 @@
         label="Date de naissance"
         type="date"
         autocomplete="bday"
-        :help="errors.birthDate ? undefined : 'Vous devez avoir au moins 18 ans pour vous inscrire.'"
+        :help="errors.birthDate ? undefined : birthDateHelp"
         :clearable="false"
         required
         :disabled="submitting"
@@ -115,7 +125,7 @@
       </div>
       <BaseAlert :message="errorMessage" variant="error" announcement="assertive" />
       <BaseButton
-        label="Créer mon compte"
+        :label="isStudent ? 'Créer mon compte et continuer' : 'Créer mon compte'"
         type="submit"
         :loading="submitting"
         :disabled="!termsAvailable || termsVersionRejected"
@@ -126,27 +136,34 @@
         <span>Vous avez déjà un compte ?</span>
         <AuthLink :to="{ name: 'login' }">Se connecter</AuthLink>
       </p>
-      <template v-if="role === AccountRoleEnum.Customer">
-        <hr class="border-epolia-border" />
-        <RouterLink
-          :to="{ name: 'register', query: { role: AccountRoleEnum.Student } }"
-          class="register-student-link border border-epolia-border"
-        >
-          <span class="register-student-icon">
-            <BaseIcon :icon="IconSchool" :size="20" />
-          </span>
-          <span class="flex min-w-0 flex-1 flex-col text-epolia-body-small font-semibold">
-            <span class="text-epolia-text">Vous êtes étudiant ?</span>
-            <span class="text-epolia-primary">Proposer mes services sur Epolia</span>
-          </span>
-          <BaseIcon :icon="IconArrowForward" :size="20" class="text-epolia-primary" />
-        </RouterLink>
-      </template>
+      <hr class="border-epolia-border" />
+      <RouterLink
+        :to="{
+          name: 'register',
+          query: { role: isStudent ? AccountRoleEnum.Customer : AccountRoleEnum.Student },
+        }"
+        class="register-role-link border border-epolia-border"
+      >
+        <span class="register-role-icon">
+          <BaseIcon :icon="isStudent ? IconGroup : IconSchool" :size="20" />
+        </span>
+        <span class="flex min-w-0 flex-1 flex-col text-epolia-body-small font-semibold">
+          <span class="text-epolia-text">{{
+            isStudent ? 'Vous cherchez de l’aide ?' : 'Vous êtes étudiant ?'
+          }}</span>
+          <span class="text-epolia-primary">{{
+            isStudent ? 'Créer un compte particulier' : 'Proposer mes services sur Epolia'
+          }}</span>
+        </span>
+        <BaseIcon :icon="IconArrowForward" :size="20" class="text-epolia-primary" />
+      </RouterLink>
       <p class="flex items-start gap-epolia-xs text-epolia-body-small text-epolia-text-secondary">
         <BaseIcon :icon="IconLock" :size="20" class="shrink-0" />
-        <span
-          >Votre nom de famille et votre adresse e-mail ne sont jamais affichés publiquement.</span
-        >
+        <span>{{
+          isStudent
+            ? 'Seuls votre prénom et l’initiale de votre nom sont affichés sur votre profil public.'
+            : 'Votre nom de famille et votre adresse e-mail ne sont jamais affichés publiquement.'
+        }}</span>
       </p>
     </form>
   </AuthLayout>
@@ -156,6 +173,7 @@
 import { computed, nextTick, reactive, ref, useTemplateRef, watch } from 'vue'
 import { onBeforeRouteUpdate, RouterLink, useRoute, useRouter } from 'vue-router'
 import IconArrowForward from '~icons/material-symbols/arrow-forward'
+import IconGroup from '~icons/material-symbols/group'
 import IconLock from '~icons/material-symbols/lock'
 import IconSchool from '~icons/material-symbols/school'
 import { parseAccountRole } from '@/domains/auth/accountRole'
@@ -178,6 +196,13 @@ const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 const role = computed(() => parseAccountRole(route.query.role))
+// The student variant follows the Figma screen « Proposez vos services ».
+const isStudent = computed(() => role.value === AccountRoleEnum.Student)
+const birthDateHelp = computed(() =>
+  isStudent.value
+    ? '18 ans minimum. Votre date de naissance est contrôlée par Epolia et n’est jamais affichée.'
+    : 'Vous devez avoir au moins 18 ans pour vous inscrire.',
+)
 const demoTermsVersion = terms.version
 const termsAvailable =
   import.meta.env.DEV || import.meta.env.VITE_REGISTRATION_TERMS_VERSION === demoTermsVersion
@@ -357,7 +382,7 @@ async function focusField(name: string) {
     gap: var(--spacing-epolia-sm);
   }
 
-  .register-student-link {
+  .register-role-link {
     display: flex;
     align-items: center;
     gap: var(--spacing-epolia-sm);
@@ -367,12 +392,12 @@ async function focusField(name: string) {
     background-color: var(--color-epolia-surface);
   }
 
-  .register-student-link:focus-visible {
+  .register-role-link:focus-visible {
     outline: 2px solid var(--color-epolia-focus);
     outline-offset: 2px;
   }
 
-  .register-student-icon {
+  .register-role-icon {
     display: flex;
     flex-shrink: 0;
     align-items: center;

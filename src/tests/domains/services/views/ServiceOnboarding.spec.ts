@@ -46,7 +46,7 @@ it('opens services as the second step after saving studies and lets the student 
       case '/api/student-service-selection/me':
         throw new ApiError(404, 'Missing route', 'NOT_FOUND')
       case '/api/student-profiles/me':
-        return Response.json({ domainId: null })
+        return Response.json({ domainId: null, description: null })
       case '/api/student-specialties/me':
       case '/api/student-specialties/eligible':
         return Response.json([])
@@ -74,18 +74,19 @@ it('opens services as the second step after saving studies and lets the student 
   await flushPromises()
   expect(router.hasRoute('student-justificatif')).toBe(false)
   expect(reads.mock.calls.some(([path]) => path.includes('/student-specialties/'))).toBe(false)
-  expect(wrapper.get('[role="group"] [aria-live="polite"]').text()).toBe('1/3')
+  expect(wrapper.get('[role="group"] [aria-live="polite"]').text()).toBe('2/4')
   enteringServices = true
   await wrapper.get('form').trigger('submit')
   await vi.waitFor(() => expect(wrapper.text()).toContain('Aperçu du parcours'))
   expect(wrapper.get('header a').attributes('href')).toBe('/compte/parcours-etudiant/studies')
   const progress = wrapper.get('[role="group"]').findAll('li')
   expect(progress.map((step) => step.text())).toEqual([
+    expect.stringContaining('Présentez-vous'),
     expect.stringContaining('Vos études'),
     expect.stringContaining('Que proposez-vous ?'),
     expect.stringContaining('Vos tarifs'),
   ])
-  expect(wrapper.get('[role="group"] [aria-live="polite"]').text()).toBe('2/3')
+  expect(wrapper.get('[role="group"] [aria-live="polite"]').text()).toBe('3/4')
   expect(router.currentRoute.value.name).toBe('student-services')
   expect(wrapper.get('h1').text()).toBe('Que proposez-vous ?')
   expect(

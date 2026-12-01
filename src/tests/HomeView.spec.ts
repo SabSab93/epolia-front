@@ -81,9 +81,9 @@ it('navigates through the public auth screens and restores focus on return to th
 
   expect(continueButton.attributes('disabled')).toBeUndefined()
   await continueButton.trigger('click')
-  await vi.waitFor(() => expect(wrapper.get('h1').text()).toBe('Créer un compte'))
+  await vi.waitFor(() => expect(wrapper.get('h1').text()).toBe('Devenir prestataire'))
   expect(testRouter.currentRoute.value.query.role).toBe(AccountRoleEnum.Student)
-  expect(wrapper.text()).toContain('Compte étudiant')
+  expect(wrapper.text()).toContain('Proposez vos services')
 
   await wrapper.get('button').trigger('click')
   await vi.waitFor(() => expect(wrapper.get('h1').text()).toBe('Qui êtes-vous ?'))

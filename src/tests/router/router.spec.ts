@@ -324,7 +324,11 @@ describe('adding a role to the current account', () => {
     }
     const fetchMock = vi.fn<typeof fetch>(async (url) =>
       Response.json(
-        new URL(String(url)).pathname === '/api/student-educations/me' ? [education] : user,
+        new URL(String(url)).pathname === '/api/student-educations/me'
+          ? [education]
+          : new URL(String(url)).pathname === '/api/student-profiles/me'
+            ? { description: null }
+            : user,
       ),
     )
     vi.stubGlobal('fetch', fetchMock)
@@ -350,9 +354,8 @@ describe('adding a role to the current account', () => {
     await openMenuLink('Refaire le parcours étudiant (dev)')
     await vi.waitFor(() => expect(wrapper.find('form').exists()).toBe(true))
     expect(router.currentRoute.value.name).toBe('student-' + studentSteps[0].id)
-    expect(wrapper.get<HTMLInputElement>('input[role="combobox"]').element.value).toBe('')
+    expect(wrapper.get('textarea').element.value).toBe('')
     expect(wrapper.get('[aria-current="step"]').text()).not.toContain('Terminée')
-    expect(wrapper.get<HTMLButtonElement>('button[type="submit"]').element.disabled).toBe(true)
     expect(fetchMock.mock.calls.every(([, init]) => !init?.method || init.method === 'GET')).toBe(
       true,
     )
