@@ -1,8 +1,18 @@
-import { computed, nextTick, onScopeDispose, ref, useTemplateRef, watch, type Ref } from 'vue'
+import {
+  computed,
+  nextTick,
+  onMounted,
+  onScopeDispose,
+  ref,
+  useTemplateRef,
+  watch,
+  type Ref,
+} from 'vue'
 import { submitStudentVerification } from '@/domains/verification/api/studentVerificationApi'
 import type { IStudentVerificationDto } from '@/domains/verification/models/dtos/studentVerification.dto'
 import { ApiError } from '@/shared/api/apiClient'
 import type { StepperStep } from '@/shared/components/BaseStepper.vue'
+import type BaseTitle from '@/shared/components/BaseTitle.vue'
 import { formatFileSize } from '@/shared/lib/formatFileSize'
 
 const formats = [
@@ -65,6 +75,7 @@ export function useStudentVerificationForm(
   onSubmitted: (verification: IStudentVerificationDto) => void,
 ) {
   const form = useTemplateRef<HTMLFormElement>('form')
+  const heading = useTemplateRef<InstanceType<typeof BaseTitle>>('heading')
   const uploadOptions = useTemplateRef<HTMLDivElement>('uploadOptions')
   const selectedDocument = useTemplateRef<HTMLDivElement>('selectedDocument')
   const validFrom = ref('')
@@ -74,6 +85,7 @@ export function useStudentVerificationForm(
   const error = ref('')
   const expiredError = ref(false)
   let request: AbortController | undefined
+  onMounted(() => heading.value?.$el.focus())
   onScopeDispose(() => request?.abort())
 
   const currentStepId = 'verification'

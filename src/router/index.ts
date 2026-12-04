@@ -47,6 +47,18 @@ export function createAppRouter(history: RouterHistory, pinia?: Pinia) {
         component: () => import('@/domains/auth/views/AdditionalRoleRegistration.vue'),
       },
       {
+        path: '/compte/tableau-de-bord',
+        name: 'student-dashboard',
+        meta: { title: 'Tableau de bord', requiresAuth: true, studentOnly: true },
+        component: () => import('@/domains/profile/views/StudentDashboard.vue'),
+      },
+      {
+        path: '/compte/justificatif',
+        name: 'student-verification-status',
+        meta: { title: 'Justificatif étudiant', requiresAuth: true, studentOnly: true },
+        component: () => import('@/domains/verification/views/StudentVerificationStatus.vue'),
+      },
+      {
         path: '/compte/parcours-etudiant',
         component: () => import('@/domains/onboarding/views/StudentOnboarding.vue'),
         meta: { requiresAuth: true, studentOnly: true },
