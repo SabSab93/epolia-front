@@ -1,19 +1,32 @@
 <template>
   <StudentVerificationForm
-    v-if="replacing && educationId"
+    v-if="showReplacementForm"
     :education-id="educationId"
     :steps="[]"
     @back="replacing = false"
     @submitted="finishReplacement"
-  />
-  <main v-else class="min-h-dvh bg-epolia-page text-epolia-text">
-    <header class="grid min-h-16 place-items-center px-epolia-md">
+  >
+    <template v-if="educationOptions.length" #education>
+      <BaseSelect
+        v-model="selectedEducationId"
+        label="Formation concernée"
+        placeholder="Choisissez la formation concernée"
+        :options="educationOptions"
+        required
+      />
+    </template>
+  </StudentVerificationForm>
+  <main
+    v-else
+    class="epolia-screen-padding min-h-dvh bg-epolia-page text-epolia-text [--epolia-screen-block:0px]"
+  >
+    <header class="grid min-h-16 place-items-center">
       <p class="text-epolia-body font-semibold">Votre profil</p>
     </header>
     <div
       v-if="verification && !replacing"
       ref="content"
-      class="epolia-screen-padding mx-auto flex max-w-md flex-col gap-epolia-lg [--epolia-screen-block:var(--spacing-epolia-md)]"
+      class="mx-auto flex max-w-md flex-col gap-epolia-lg py-epolia-md"
     >
       <StudentVerificationPending v-if="verification.status === 'PENDING'" @back="goToDashboard" />
       <StudentVerificationDecision
@@ -25,22 +38,41 @@
         @replace="replacing = true"
       />
     </div>
-    <div v-else class="epolia-screen-padding mx-auto grid max-w-md gap-epolia-lg">
+    <div v-else ref="content" class="mx-auto grid max-w-md gap-epolia-lg py-epolia-lg">
       <BaseLoader v-if="loading" label="Chargement du justificatif…" />
       <template v-else-if="error">
         <BaseAlert :message="error" variant="error" announcement="assertive" />
         <BaseButton label="Réessayer" variant="secondary" @click="reload" />
       </template>
       <template v-else-if="replacing">
-        <BaseTitle level="h1">Votre justificatif d’étudiant</BaseTitle>
-        <BaseAlert
-          message="Ce justificatif n’est plus associé à une formation. Consultez vos études avant de déposer un nouveau document."
-          variant="info"
-        />
-        <BaseButton label="Revenir à l’étape Études" variant="secondary" @click="goToStudies" />
+        <BaseTitle level="h1" data-verification-heading tabindex="-1" class="outline-none">
+          Votre justificatif d’étudiant
+        </BaseTitle>
+        <BaseLoader v-if="educationState === 'loading'" label="Chargement de vos formations…" />
+        <template v-else-if="educationState === 'error'">
+          <BaseAlert
+            message="Impossible de charger vos formations. Réessayez."
+            variant="error"
+            announcement="assertive"
+          />
+          <BaseButton label="Réessayer" variant="secondary" @click="retryEducations" />
+        </template>
+        <template v-else>
+          <BaseAlert
+            message="Ajoutez une formation dans vos études pour déposer un nouveau justificatif."
+            variant="info"
+          />
+          <BaseButton label="Ajouter une formation" variant="secondary" @click="goToStudies" />
+        </template>
+        <BaseButton label="Retour au justificatif" variant="tertiary" @click="replacing = false" />
       </template>
       <p v-else>Aucun justificatif déposé.</p>
-      <BaseButton label="Retour au tableau de bord" variant="tertiary" @click="goToDashboard" />
+      <BaseButton
+        v-if="!replacing"
+        label="Retour au tableau de bord"
+        variant="tertiary"
+        @click="goToDashboard"
+      />
     </div>
   </main>
 </template>
@@ -53,6 +85,7 @@ import { useStudentVerificationStatus } from '@/domains/verification/composables
 import BaseAlert from '@/shared/components/BaseAlert.vue'
 import BaseButton from '@/shared/components/BaseButton.vue'
 import BaseLoader from '@/shared/components/BaseLoader.vue'
+import BaseSelect from '@/shared/components/BaseSelect.vue'
 import BaseTitle from '@/shared/components/BaseTitle.vue'
 
 const {
@@ -64,6 +97,11 @@ const {
   reload,
   replacing,
   educationId,
+  educationOptions,
+  educationState,
+  selectedEducationId,
+  showReplacementForm,
+  retryEducations,
   finishReplacement,
   goToDashboard,
   goToStudies,

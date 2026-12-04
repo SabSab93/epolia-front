@@ -34,6 +34,8 @@
           </p>
         </div>
 
+        <slot name="education" />
+
         <BaseCard>
           <BaseTitle level="h2">Documents acceptés</BaseTitle>
           <BaseTag

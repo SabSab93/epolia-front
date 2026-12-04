@@ -70,15 +70,23 @@
       </ul>
     </BaseCard>
 
-    <BaseButton
-      label="Envoyer un nouveau document"
-      class="relative w-full"
-      @click="emit('replace')"
-    >
-      <template #icon-left>
-        <img :src="uploadIcon" alt="" width="15" height="15" class="absolute start-epolia-md" />
-      </template>
-    </BaseButton>
+    <div class="grid gap-epolia-xs">
+      <BaseButton
+        label="Envoyer un nouveau document"
+        class="relative w-full px-epolia-2xl"
+        @click="emit('replace')"
+      >
+        <template #icon-left>
+          <img :src="uploadIcon" alt="" width="15" height="15" class="absolute start-epolia-md" />
+        </template>
+      </BaseButton>
+      <BaseButton
+        label="Retour au tableau de bord"
+        variant="secondary"
+        class="w-full"
+        @click="emit('back')"
+      />
+    </div>
   </template>
 </template>
 

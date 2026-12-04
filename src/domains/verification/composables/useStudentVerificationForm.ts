@@ -137,7 +137,7 @@ export function useStudentVerificationForm(
       !endError.value,
   )
 
-  watch([file, validFrom, validUntil], () => {
+  watch([file, validFrom, validUntil, () => props.educationId], () => {
     error.value = ''
   })
   watch(validUntil, () => {
@@ -162,10 +162,11 @@ export function useStudentVerificationForm(
     const document = file.value
     if (!document || !canSubmit.value) {
       if (!props.educationId) {
-        error.value = 'Revenez à l’étape Études pour enregistrer la formation concernée.'
+        error.value = 'Choisissez la formation concernée.'
       }
       await nextTick()
-      if (!document || fileError.value) uploadOptions.value?.querySelector('button')?.focus()
+      if (!props.educationId) form.value?.querySelector<HTMLElement>('[role="combobox"]')?.focus()
+      else if (!document || fileError.value) uploadOptions.value?.querySelector('button')?.focus()
       else form.value?.querySelector<HTMLInputElement>('input[aria-invalid="true"]')?.focus()
       return
     }

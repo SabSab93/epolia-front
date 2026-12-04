@@ -44,10 +44,18 @@ export function useStudentOnboarding() {
     const destination = stepDestination(id)
     return replay.value ? { ...destination, query: { recommencer: '1' } } : destination
   }
-  const backTo = computed(() => (previous.value ? destinationForStep(previous.value.id) : null))
-  const backLabel = computed(() =>
-    previous.value ? 'Retour à ' + previous.value.title : undefined,
+  const returnToVerification = computed(
+    () => active.value?.id === 'studies' && route.query.retour === 'justificatif',
   )
+  const verificationDestination = { name: 'student-verification-status' }
+  const backTo = computed(() => {
+    if (returnToVerification.value) return verificationDestination
+    return previous.value ? destinationForStep(previous.value.id) : null
+  })
+  const backLabel = computed(() => {
+    if (returnToVerification.value) return 'Retour au justificatif'
+    return previous.value ? 'Retour à ' + previous.value.title : undefined
+  })
   const progress = computed(() =>
     studentSteps.map((step, position) => ({
       id: step.id,
@@ -104,6 +112,10 @@ export function useStudentOnboarding() {
       }
     }
     restoreStep(true)
+    if (returnToVerification.value) {
+      void router.replace(verificationDestination)
+      return
+    }
     const next = studentSteps[index.value + 1]
     if (next) void router.push(destinationForStep(next.id))
   }
