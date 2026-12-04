@@ -56,7 +56,7 @@ it('keeps keyboard focus when a slow studies request finishes and advances only 
   const draft = deferred<Response>()
   const { wrapper, router, requests } = await open('student-studies', () => draft.promise)
   expect(document.activeElement).toBe(wrapper.get('h1').element)
-  expect(wrapper.find('header a').exists()).toBe(false)
+  expect(wrapper.get('header a').attributes('href')).toBe('/compte/tableau-de-bord')
   expect(wrapper.find('summary').exists()).toBe(false)
   draft.resolve(Response.json([education]))
   await flushPromises()

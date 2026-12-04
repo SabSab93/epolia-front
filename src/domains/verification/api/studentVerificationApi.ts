@@ -70,12 +70,13 @@ export async function loadStudentVerificationHistory(
     !isRecord(value) ||
     !isCoverage(value.coverage) ||
     !Array.isArray(value.history) ||
-    !value.history.every(isVerification) ||
-    !(value.currentStatus === null || isVerificationStatus(value.currentStatus))
+    !value.history.every(isVerification)
   ) {
     throw new Error(unexpectedResponse)
   }
-  return { currentStatus: value.currentStatus, coverage: value.coverage, history: value.history }
+  const currentStatus = value.history[0]?.status ?? null
+  if (value.currentStatus !== currentStatus) throw new Error(unexpectedResponse)
+  return { currentStatus, coverage: value.coverage, history: value.history }
 }
 
 export async function submitStudentVerification(

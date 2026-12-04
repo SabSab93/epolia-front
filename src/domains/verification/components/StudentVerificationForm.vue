@@ -15,6 +15,7 @@
       </header>
 
       <BaseStepper
+        v-if="steps.length"
         class="text-center"
         :summary="stepCounter"
         :steps="steps"
@@ -24,12 +25,16 @@
 
       <form ref="form" class="flex flex-col gap-epolia-lg" novalidate @submit.prevent="submit">
         <div class="flex flex-col gap-epolia-xs">
-          <BaseTitle level="h1">Votre justificatif d'étudiant</BaseTitle>
+          <BaseTitle ref="heading" level="h1" tabindex="-1" class="outline-none">
+            Votre justificatif d'étudiant
+          </BaseTitle>
           <p class="text-epolia-body text-epolia-text-secondary">
             Il prouve que vous êtes inscrit(e) cette année. Seule l’équipe Epolia le consulte : il
             n’est jamais visible par les clients.
           </p>
         </div>
+
+        <slot name="education" />
 
         <BaseCard>
           <BaseTitle level="h2">Documents acceptés</BaseTitle>
