@@ -73,6 +73,7 @@ export function useStudentVerificationForm(
   file: Ref<File | null>,
   props: { educationId: string; steps: readonly StepperStep[] },
   onSubmitted: (verification: IStudentVerificationDto) => void,
+  onAlreadyPending: () => void,
 ) {
   const form = useTemplateRef<HTMLFormElement>('form')
   const heading = useTemplateRef<InstanceType<typeof BaseTitle>>('heading')
@@ -201,6 +202,9 @@ export function useStudentVerificationForm(
           await removeFile()
         }
         error.value = message ?? 'Impossible de déposer le justificatif. Réessayez.'
+        if (cause instanceof ApiError && cause.code === 'STUDENT_VERIFICATION_ALREADY_PENDING') {
+          onAlreadyPending()
+        }
       }
     } finally {
       if (!signal.aborted) submitting.value = false
