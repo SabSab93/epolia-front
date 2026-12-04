@@ -1,7 +1,10 @@
 <template>
-  <main class="epolia-screen-padding min-h-dvh bg-epolia-page text-epolia-text">
-    <div class="mx-auto flex w-full max-w-md flex-col gap-epolia-lg">
-      <header class="grid grid-cols-[1fr_auto_1fr] items-center">
+  <component
+    :is="embedded ? 'div' : 'main'"
+    :class="{ 'epolia-screen-padding min-h-dvh bg-epolia-page text-epolia-text': !embedded }"
+  >
+    <div :class="{ 'mx-auto flex w-full max-w-md flex-col gap-epolia-lg': !embedded }">
+      <header v-if="!embedded" class="grid grid-cols-[1fr_auto_1fr] items-center">
         <BaseButton
           label="Retour"
           variant="tertiary"
@@ -15,7 +18,7 @@
       </header>
 
       <BaseStepper
-        v-if="steps.length"
+        v-if="!embedded && steps.length"
         class="text-center"
         :summary="stepCounter"
         :steps="steps"
@@ -25,7 +28,7 @@
 
       <form ref="form" class="flex flex-col gap-epolia-lg" novalidate @submit.prevent="submit">
         <div class="flex flex-col gap-epolia-xs">
-          <BaseTitle ref="heading" level="h1" tabindex="-1" class="outline-none">
+          <BaseTitle v-if="!embedded" ref="heading" level="h1" tabindex="-1" class="outline-none">
             Votre justificatif d'étudiant
           </BaseTitle>
           <p class="text-epolia-body text-epolia-text-secondary">
@@ -133,11 +136,19 @@
         <BaseCard class="bg-epolia-secondary-hover">
           <div class="flex items-start gap-epolia-xs text-epolia-body-small">
             <BaseIcon :icon="IconLock" :size="20" class="text-epolia-primary" />
-            <p>
-              Un membre de l’équipe Epolia vérifie votre document. Si votre justificatif est accepté
-              et que votre adresse est vérifiée, vous recevrez un e-mail. Vous pouvez compléter la
-              suite de votre profil en attendant.
-            </p>
+            <div class="flex flex-col gap-epolia-xs">
+              <p>
+                Un membre de l’équipe Epolia vérifie votre document. Si votre justificatif est
+                accepté et que votre adresse est vérifiée, vous recevrez un e-mail. Vous pouvez
+                compléter la suite de votre profil en attendant.
+              </p>
+              <p>
+                Le fichier est supprimé après la décision, ou au bout de 30 jours sans décision. La
+                trace est conservée 90 jours à compter du refus, de la fin du délai sans décision
+                ou, en cas d’acceptation, de la fin de la période pendant laquelle le justificatif
+                couvre votre profil.
+              </p>
+            </div>
           </div>
         </BaseCard>
 
@@ -156,7 +167,7 @@
         />
       </form>
     </div>
-  </main>
+  </component>
 </template>
 
 <script setup lang="ts">
@@ -180,8 +191,16 @@ import BaseTag from '@/shared/components/BaseTag.vue'
 import BaseTitle from '@/shared/components/BaseTitle.vue'
 import BaseUpload from '@/shared/components/BaseUpload.vue'
 
-const props = defineProps<{ educationId: string; steps: readonly StepperStep[] }>()
-const emit = defineEmits<{ back: []; submitted: [verification: IStudentVerificationDto] }>()
+const props = defineProps<{
+  educationId: string
+  steps: readonly StepperStep[]
+  embedded?: boolean
+}>()
+const emit = defineEmits<{
+  back: []
+  submitted: [verification: IStudentVerificationDto]
+  alreadyPending: []
+}>()
 const file = defineModel<globalThis.File | null>({ default: null })
 const {
   currentStepId,
@@ -202,5 +221,10 @@ const {
   selectFile,
   removeFile,
   submit,
-} = useStudentVerificationForm(file, props, (verification) => emit('submitted', verification))
+} = useStudentVerificationForm(
+  file,
+  props,
+  (verification) => emit('submitted', verification),
+  () => emit('alreadyPending'),
+)
 </script>

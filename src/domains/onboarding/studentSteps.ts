@@ -3,6 +3,7 @@ import type { LocationQuery } from 'vue-router'
 import { loadStudentPresentation } from '@/domains/profile/api/studentPresentationApi'
 import { hasSavedSelection, loadServiceSelection } from '@/domains/services/api/serviceSelectionApi'
 import { hasSavedEducation } from '@/domains/studies/api/studiesApi'
+import { loadStudentVerificationHistory } from '@/domains/verification/api/studentVerificationApi'
 
 export const studentSteps = [
   {
@@ -17,6 +18,13 @@ export const studentSteps = [
     title: 'Vos études',
     component: () => import('@/domains/studies/views/StudentStudies.vue'),
     hasSavedData: hasSavedEducation,
+  },
+  {
+    id: 'verification',
+    title: "Votre justificatif d'étudiant",
+    component: () => import('@/domains/verification/views/StudentVerificationStep.vue'),
+    hasSavedData: async (signal: AbortSignal) =>
+      (await loadStudentVerificationHistory(signal)).currentStatus !== null,
   },
   {
     id: 'services',

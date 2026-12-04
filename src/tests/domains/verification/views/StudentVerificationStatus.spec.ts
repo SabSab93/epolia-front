@@ -22,6 +22,7 @@ vi.mock('@/domains/auth/stores/sessionStorage', () => ({
 
 enableAutoUnmount(afterEach)
 afterEach(() => {
+  sessionStorage.clear()
   vi.resetAllMocks()
   vi.unstubAllGlobals()
 })
@@ -67,11 +68,18 @@ async function openDashboard(
     entry = 'student-dashboard',
     educations = [],
     pendingStatusResponse,
+    pendingOnSubmit = false,
   }: {
     role?: 'STUDENT' | 'CUSTOMER'
-    entry?: 'student-dashboard' | 'student-verification-status' | 'login'
+    entry?:
+      | 'student-dashboard'
+      | 'student-verification-status'
+      | 'student-studies'
+      | 'student-verification'
+      | 'login'
     educations?: IEducationDto[]
     pendingStatusResponse?: Promise<void>
+    pendingOnSubmit?: boolean
   } = {},
 ) {
   vi.mocked(readAccessToken).mockResolvedValue(entry === 'login' ? null : 'session-fictive')
@@ -102,8 +110,14 @@ async function openDashboard(
         })
       case '/api/student-verifications': {
         submit(options?.method, url.searchParams.get('educationId'), options?.body)
-        const document = documentFor('PENDING')
+        const document = {
+          ...documentFor('PENDING'),
+          educationId: url.searchParams.get('educationId'),
+        }
         history.unshift(document)
+        if (pendingOnSubmit) {
+          return Response.json({ code: 'STUDENT_VERIFICATION_ALREADY_PENDING' }, { status: 409 })
+        }
         return Response.json(document, { status: 201 })
       }
       default:
@@ -126,7 +140,7 @@ async function openDashboard(
       expect(router.currentRoute.value.name).toBe('student-verification-status'),
     )
   }
-  async function fillReplacement() {
+  async function fillDeposit() {
     const file = new File(['%PDF'], 'certificat-fictif.pdf', { type: 'application/pdf' })
     wrapper.getComponent(BaseUpload).vm.$emit('select', file)
     await wrapper.get<HTMLInputElement>('input[name="validFrom"]').setValue('2099-09-01')
@@ -134,8 +148,78 @@ async function openDashboard(
     await wrapper.get<HTMLInputElement>('input[name="validUntil"]').setValue('2099-09-30')
     return file
   }
-  return { wrapper, router, submit, request, openStatus, button, fillReplacement }
+  return { wrapper, router, submit, request, openStatus, button, fillDeposit }
 }
+
+it('dépose un premier justificatif après Études et poursuit vers le choix des prestations', async () => {
+  const history: IStudentVerificationDto[] = []
+  const { wrapper, router, submit, fillDeposit, openStatus } = await openDashboard(history, {
+    entry: 'student-studies',
+    educations: [{ ...education, id: 'autre-formation' }, education],
+  })
+  await vi.waitFor(() => expect(wrapper.findComponent(StudentEducationForm).exists()).toBe(true))
+  wrapper.getComponent(StudentEducationForm).vm.$emit('saved', education)
+  await vi.waitFor(() => expect(wrapper.findComponent(BaseUpload).exists()).toBe(true))
+  expect(router.currentRoute.value.name).toBe('student-verification')
+  expect(wrapper.findAll('h1').map((heading) => heading.text())).toEqual([
+    "Votre justificatif d'étudiant",
+  ])
+  expect(wrapper.findAll('[aria-label="Progression du parcours étudiant"]')).toHaveLength(1)
+
+  const file = await fillDeposit()
+  await wrapper.get('form').trigger('submit')
+  await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-services'))
+  expect(submit).toHaveBeenCalledExactlyOnceWith('POST', education.id, file)
+
+  await router.push({ name: 'student-dashboard' })
+  await openStatus()
+  await vi.waitFor(() => expect(wrapper.get('h1').text()).toBe('Justificatif envoyé !'))
+})
+
+it('laisse reprendre les étapes sans renvoyer un justificatif déjà déposé', async () => {
+  const { wrapper, router, submit, button } = await openDashboard([documentFor('PENDING')], {
+    entry: 'student-verification',
+  })
+  await vi.waitFor(() => expect(wrapper.text()).toContain('Vous avez déjà déposé un justificatif.'))
+  expect(wrapper.findComponent(BaseUpload).exists()).toBe(false)
+  await button('Continuer').trigger('click')
+  await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-services'))
+  expect(submit).not.toHaveBeenCalled()
+})
+
+it('relit la demande si un premier dépôt a été effectué entre-temps', async () => {
+  const { wrapper, router, submit, fillDeposit, button } = await openDashboard([], {
+    entry: 'student-verification',
+    educations: [education],
+    pendingOnSubmit: true,
+  })
+  await vi.waitFor(() => expect(wrapper.findComponent(BaseUpload).exists()).toBe(true))
+  const file = await fillDeposit()
+  await wrapper.get('form').trigger('submit')
+
+  await vi.waitFor(() => expect(wrapper.text()).toContain('Vous avez déjà déposé un justificatif.'))
+  expect(wrapper.findComponent(BaseUpload).exists()).toBe(false)
+  expect(submit).toHaveBeenCalledExactlyOnceWith('POST', education.id, file)
+  await button('Voir le statut').trigger('click')
+  await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-verification-status'))
+  await vi.waitFor(() => expect(wrapper.get('h1').text()).toBe('Justificatif envoyé !'))
+})
+
+it('demande de repasser par Études si plusieurs formations existent sans sélection', async () => {
+  const { wrapper, router, submit } = await openDashboard([], {
+    entry: 'student-verification',
+    educations: [{ ...education, id: 'autre-formation' }, education],
+  })
+  await vi.waitFor(() =>
+    expect(wrapper.text()).toContain(
+      'Revenez à l’étape Études pour choisir la formation concernée.',
+    ),
+  )
+  expect(wrapper.findComponent(BaseUpload).exists()).toBe(false)
+  await wrapper.get('a[aria-label="Retour à Vos études"]').trigger('click')
+  await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-studies'))
+  expect(submit).not.toHaveBeenCalled()
+})
 
 it('affiche la date acceptée dans le fuseau du contrat et ramène au tableau de bord', async () => {
   const { wrapper, router, submit, openStatus } = await openDashboard([documentFor('APPROVED')])
@@ -153,14 +237,14 @@ it('revient au tableau de bord avec le statut en cours après un redépôt réus
   const previous = documentFor('REJECTED')
   const history = [previous]
   const pendingStatus = deferred<void>()
-  const { wrapper, router, submit, openStatus, button, fillReplacement } = await openDashboard(
+  const { wrapper, router, submit, openStatus, button, fillDeposit } = await openDashboard(
     history,
     { pendingStatusResponse: pendingStatus.promise },
   )
   await openStatus()
   await vi.waitFor(() => expect(wrapper.text()).toContain(rejectionReason))
   await button('Envoyer un nouveau document').trigger('click')
-  const file = await fillReplacement()
+  const file = await fillDeposit()
   await wrapper.get('form').trigger('submit')
 
   await vi.waitFor(() => {
@@ -213,7 +297,7 @@ it('permet de quitter un refus après lecture du motif ou abandon du redépôt',
 it('utilise la nouvelle formation choisie quand la formation du refus a été supprimée', async () => {
   const previous = { ...documentFor('REJECTED'), educationId: null }
   const history = [previous]
-  const { wrapper, router, submit, openStatus, button, fillReplacement } = await openDashboard(
+  const { wrapper, router, submit, openStatus, button, fillDeposit } = await openDashboard(
     history,
     { educations: [education] },
   )
@@ -221,7 +305,7 @@ it('utilise la nouvelle formation choisie quand la formation du refus a été su
   await vi.waitFor(() => expect(wrapper.text()).toContain(rejectionReason))
   await button('Envoyer un nouveau document').trigger('click')
   await vi.waitFor(() => expect(wrapper.findComponent(BaseSelect).exists()).toBe(true))
-  const file = await fillReplacement()
+  const file = await fillDeposit()
   expect(wrapper.get<HTMLButtonElement>('button[type="submit"]').element.disabled).toBe(true)
   wrapper.getComponent(BaseSelect).vm.$emit('update:modelValue', education.id)
   await wrapper.vm.$nextTick()

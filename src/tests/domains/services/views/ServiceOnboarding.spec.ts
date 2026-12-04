@@ -19,7 +19,7 @@ afterEach(() => {
   localStorage.clear()
 })
 
-it('opens services as the second step after saving studies and lets the student try suggestions for the saved education', async () => {
+it('keeps the saved education for service suggestions after the verification step', async () => {
   const pinia = createPinia()
   const auth = useAuthStore(pinia)
   auth.user = { id: 'student', roles: [AccountRoleEnum.Student], email: null, emailVerified: true }
@@ -36,6 +36,12 @@ it('opens services as the second step after saving studies and lets the student 
     catalogCampusId: 'campus',
     catalogOfferId: 'campus:full-stack',
   }
+  const certificateDates = {
+    validFrom: '2026-09-01',
+    validUntil: '2027-08-31',
+    reminderOn: '2027-07-31',
+    renewalDeadline: '2027-09-30',
+  }
   let enteringServices = false
   const reads = vi.spyOn(auth, 'authenticatedFetch').mockImplementation(async (path) => {
     switch (path) {
@@ -50,6 +56,24 @@ it('opens services as the second step after saving studies and lets the student 
         )
       case '/api/student-service-selection/me':
         throw new ApiError(404, 'Missing route', 'NOT_FOUND')
+      case '/api/student-verifications/me':
+        return Response.json({
+          currentStatus: 'PENDING',
+          coverage: { ...certificateDates, validityStatus: null, allowsPublicProfile: false },
+          history: [
+            {
+              ...certificateDates,
+              id: 'existing-document',
+              status: 'PENDING',
+              scanStatus: 'CLEAN',
+              rejectionReason: null,
+              educationId: education.id,
+              replacedOn: null,
+              createdAt: '2026-12-01T10:00:00Z',
+              reviewedAt: null,
+            },
+          ],
+        })
       case '/api/student-profiles/me':
         return Response.json({ domainId: null, description: null })
       case '/api/student-specialties/me':
@@ -77,21 +101,27 @@ it('opens services as the second step after saving studies and lets the student 
   await router.push({ name: 'student-studies' })
   const wrapper = mount(RouterView, { global: { plugins: [pinia, router] } })
   await flushPromises()
-  expect(router.hasRoute('student-justificatif')).toBe(false)
   expect(reads.mock.calls.some(([path]) => path.includes('/student-specialties/'))).toBe(false)
-  expect(wrapper.get('[role="group"] [aria-live="polite"]').text()).toBe('2/4')
+  expect(wrapper.get('[role="group"] [aria-live="polite"]').text()).toBe('2/5')
   enteringServices = true
   await wrapper.get('form').trigger('submit')
+  await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-verification'))
+  await vi.waitFor(() => expect(wrapper.text()).toContain('Vous avez déjà déposé un justificatif.'))
+  await wrapper
+    .findAll('button')
+    .find((button) => button.text() === 'Continuer')!
+    .trigger('click')
   await vi.waitFor(() => expect(wrapper.text()).toContain('Aperçu du parcours'))
-  expect(wrapper.get('header a').attributes('href')).toBe('/compte/parcours-etudiant/studies')
+  expect(wrapper.get('header a').attributes('href')).toBe('/compte/parcours-etudiant/verification')
   const progress = wrapper.get('[role="group"]').findAll('li')
   expect(progress.map((step) => step.text())).toEqual([
     expect.stringContaining('Présentez-vous'),
     expect.stringContaining('Vos études'),
+    expect.stringContaining('Votre justificatif'),
     expect.stringContaining('Que proposez-vous ?'),
     expect.stringContaining('Tarif et disponibilités'),
   ])
-  expect(wrapper.get('[role="group"] [aria-live="polite"]').text()).toBe('3/4')
+  expect(wrapper.get('[role="group"] [aria-live="polite"]').text()).toBe('4/5')
   expect(router.currentRoute.value.name).toBe('student-services')
   expect(wrapper.get('h1').text()).toBe('Que proposez-vous ?')
   expect(
