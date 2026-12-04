@@ -177,8 +177,9 @@ export function useStudentVerificationForm(
       if (signal.aborted) return
       if (cause instanceof ApiError && cause.code === 'STUDENT_DOCUMENT_ALREADY_EXPIRED') {
         expiredError.value = true
+        submitting.value = false
         await nextTick()
-        form.value?.querySelector<HTMLInputElement>('input[aria-invalid="true"]')?.focus()
+        form.value?.querySelector<HTMLInputElement>('input[name="validUntil"]')?.focus()
       } else {
         const message = cause instanceof ApiError ? serverMessages.get(cause.code ?? '') : undefined
         if (cause instanceof ApiError && cause.code === 'STUDENT_DOCUMENT_DETECTED') {

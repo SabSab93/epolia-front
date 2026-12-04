@@ -1,7 +1,8 @@
-import { enableAutoUnmount, mount } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import StudentVerificationForm from '@/domains/verification/components/StudentVerificationForm.vue'
 import { submitStudentVerification } from '@/domains/verification/api/studentVerificationApi'
+import { ApiError } from '@/shared/api/apiClient'
 
 vi.mock('@/domains/verification/api/studentVerificationApi', () => ({
   submitStudentVerification: vi.fn(),
@@ -21,6 +22,7 @@ afterEach(() => {
 
 function renderForm() {
   const wrapper = mount(StudentVerificationForm, {
+    attachTo: document.body,
     props: {
       steps: [{ id: 'verification', label: 'Justificatif' }],
       educationId: 'education-test',
@@ -90,5 +92,24 @@ it('bloque une date échue selon la date à Paris et une pièce de type incorrec
   await wrapper.setProps({
     modelValue: new File(['notes'], 'notes.txt', { type: 'text/plain' }),
   })
+  expect(submit.element.disabled).toBe(true)
+})
+
+it('rend le focus à la date de fin après un refus du serveur pour une date échue', async () => {
+  vi.mocked(submitStudentVerification).mockRejectedValueOnce(
+    new ApiError(400, 'Bad Request', 'STUDENT_DOCUMENT_ALREADY_EXPIRED'),
+  )
+  const { wrapper, submit, start, end } = renderForm()
+  await wrapper.setProps({ modelValue: pdf() })
+  await start.setValue('2026-12-01')
+  await end.setValue('2026-12-04')
+  expect(submit.element.disabled).toBe(false)
+
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+
+  expect(wrapper.text()).toContain('La date de fin de validité est passée.')
+  expect(end.element.disabled).toBe(false)
+  expect(document.activeElement).toBe(end.element)
   expect(submit.element.disabled).toBe(true)
 })

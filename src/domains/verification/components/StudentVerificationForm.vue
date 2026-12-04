@@ -129,8 +129,9 @@
           <div class="flex items-start gap-epolia-xs text-epolia-body-small">
             <BaseIcon :icon="IconLock" :size="20" class="text-epolia-primary" />
             <p>
-              Un membre de l’équipe Epolia vérifie votre document. Vous êtes prévenu(e) par e-mail
-              dès que c’est fait. Vous pouvez compléter la suite de votre profil en attendant.
+              Un membre de l’équipe Epolia vérifie votre document. Si votre justificatif est accepté
+              et que votre adresse est vérifiée, vous recevrez un e-mail. Vous pouvez compléter la
+              suite de votre profil en attendant.
             </p>
           </div>
         </BaseCard>
