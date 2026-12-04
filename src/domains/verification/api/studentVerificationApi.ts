@@ -1,0 +1,98 @@
+import { useAuthStore } from '@/domains/auth/stores/authStore'
+import type {
+  ICertificateCoverageDto,
+  IStudentVerificationDto,
+  IStudentVerificationHistoryDto,
+  IStudentVerificationSubmissionDto,
+} from '@/domains/verification/models/dtos/studentVerification.dto'
+
+const path = '/api/student-verifications'
+const unexpectedResponse = 'Réponse inattendue du service de vérification.'
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isNullableString(value: unknown): value is string | null {
+  return value === null || typeof value === 'string'
+}
+
+function isVerificationStatus(value: unknown) {
+  return value === 'PENDING' || value === 'APPROVED' || value === 'REJECTED'
+}
+
+function hasCertificateDates(value: Record<string, unknown>): boolean {
+  return (
+    isNullableString(value.validFrom) &&
+    isNullableString(value.validUntil) &&
+    isNullableString(value.reminderOn) &&
+    isNullableString(value.renewalDeadline)
+  )
+}
+
+function isVerification(value: unknown): value is IStudentVerificationDto {
+  return (
+    isRecord(value) &&
+    typeof value.id === 'string' &&
+    isVerificationStatus(value.status) &&
+    (value.scanStatus === null ||
+      value.scanStatus === 'CLEAN' ||
+      value.scanStatus === 'DETECTED') &&
+    isNullableString(value.rejectionReason) &&
+    isNullableString(value.educationId) &&
+    isNullableString(value.replacedOn) &&
+    typeof value.createdAt === 'string' &&
+    isNullableString(value.reviewedAt) &&
+    hasCertificateDates(value)
+  )
+}
+
+function isCoverage(value: unknown): value is ICertificateCoverageDto {
+  if (!isRecord(value) || typeof value.allowsPublicProfile !== 'boolean') return false
+  const { validityStatus } = value
+  return (
+    (validityStatus === null ||
+      validityStatus === 'NOT_YET_VALID' ||
+      validityStatus === 'VALID' ||
+      validityStatus === 'EXPIRING_SOON' ||
+      validityStatus === 'GRACE_PERIOD' ||
+      validityStatus === 'EXPIRED') &&
+    hasCertificateDates(value)
+  )
+}
+
+export async function loadStudentVerificationHistory(
+  signal?: AbortSignal,
+): Promise<IStudentVerificationHistoryDto> {
+  const response = await useAuthStore().authenticatedFetch(`${path}/me`, { signal })
+  const value: unknown = await response.json()
+  if (
+    !isRecord(value) ||
+    !isCoverage(value.coverage) ||
+    !Array.isArray(value.history) ||
+    !value.history.every(isVerification) ||
+    !(value.currentStatus === null || isVerificationStatus(value.currentStatus))
+  ) {
+    throw new Error(unexpectedResponse)
+  }
+  return { currentStatus: value.currentStatus, coverage: value.coverage, history: value.history }
+}
+
+export async function submitStudentVerification(
+  file: File,
+  { educationId, validFrom, validUntil }: IStudentVerificationSubmissionDto,
+  signal?: AbortSignal,
+): Promise<IStudentVerificationDto> {
+  const parameters = new URLSearchParams({ educationId, validFrom, validUntil })
+  const response = await useAuthStore().authenticatedFetch(`${path}?${parameters}`, {
+    method: 'POST',
+    headers: { 'Content-Type': file.type },
+    body: file,
+    signal,
+  })
+  const value: unknown = await response.json()
+  if (!isVerification(value) || value.status !== 'PENDING' || value.scanStatus !== 'CLEAN') {
+    throw new Error(unexpectedResponse)
+  }
+  return value
+}

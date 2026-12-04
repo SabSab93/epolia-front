@@ -1,0 +1,217 @@
+import { computed, nextTick, onScopeDispose, ref, useTemplateRef, watch, type Ref } from 'vue'
+import { submitStudentVerification } from '@/domains/verification/api/studentVerificationApi'
+import type { IStudentVerificationDto } from '@/domains/verification/models/dtos/studentVerification.dto'
+import { ApiError } from '@/shared/api/apiClient'
+import type { StepperStep } from '@/shared/components/BaseStepper.vue'
+import { formatFileSize } from '@/shared/lib/formatFileSize'
+
+const formats = [
+  { mimeType: 'application/pdf', label: 'PDF' },
+  { mimeType: 'image/jpeg', label: 'JPG' },
+  { mimeType: 'image/png', label: 'PNG' },
+]
+const photoFormats = formats.filter(({ mimeType }) => mimeType.startsWith('image/'))
+const maxSizeBytes = 10_000_000
+const criteria = [
+  'Certificat de scolarité de l’année 2026-2027',
+  'ou carte étudiante 2026-2027',
+  'Votre nom, l’établissement et l’année doivent être lisibles',
+  `PDF, JPG ou PNG, ${formatFileSize(maxSizeBytes)} maximum`,
+]
+
+const parisDate = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'Europe/Paris',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+})
+
+function validDate(value: string) {
+  if (!/^20\d{2}-\d{2}-\d{2}$/.test(value)) return false
+  const date = new Date(`${value}T00:00:00.000Z`)
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value
+}
+
+const serverMessages = new Map([
+  [
+    'STUDENT_DOCUMENT_DETECTED',
+    'Ce fichier a été refusé par l’antivirus. Choisissez un autre document.',
+  ],
+  [
+    'STUDENT_DOCUMENT_SCAN_UNAVAILABLE',
+    'L’antivirus est indisponible. Réessayez dans quelques instants.',
+  ],
+  [
+    'STUDENT_DOCUMENT_STORAGE_UNAVAILABLE',
+    'Le dépôt est temporairement indisponible. Réessayez dans quelques instants.',
+  ],
+  ['STUDENT_DOCUMENT_TYPE_UNSUPPORTED', 'Choisissez un fichier PDF, JPG ou PNG valide.'],
+  ['PAYLOAD_TOO_LARGE', `Choisissez un fichier de ${formatFileSize(maxSizeBytes)} maximum.`],
+  ['STUDENT_VERIFICATION_ALREADY_PENDING', 'Un justificatif est déjà en cours de vérification.'],
+  [
+    'STUDENT_VERIFICATION_RENEWAL_TOO_EARLY',
+    'Il est encore trop tôt pour renouveler votre justificatif.',
+  ],
+  [
+    'STUDENT_VERIFICATION_NOT_EXTENDED',
+    'Le nouveau justificatif doit prolonger la date de validité.',
+  ],
+  ['STUDENT_EDUCATION_NOT_FOUND', 'La formation est introuvable. Revenez à l’étape Études.'],
+])
+
+export function useStudentVerificationForm(
+  file: Ref<File | null>,
+  props: { educationId: string; steps: readonly StepperStep[] },
+  onSubmitted: (verification: IStudentVerificationDto) => void,
+) {
+  const form = useTemplateRef<HTMLFormElement>('form')
+  const uploadOptions = useTemplateRef<HTMLDivElement>('uploadOptions')
+  const selectedDocument = useTemplateRef<HTMLDivElement>('selectedDocument')
+  const validFrom = ref('')
+  const validUntil = ref('')
+  const attempted = ref(false)
+  const submitting = ref(false)
+  const error = ref('')
+  const expiredError = ref(false)
+  let request: AbortController | undefined
+  onScopeDispose(() => request?.abort())
+
+  const currentStepId = 'verification'
+  const stepCounter = computed(() => {
+    const index = props.steps.findIndex(({ id }) => id === currentStepId)
+    return index < 0 ? undefined : `${index + 1}/${props.steps.length}`
+  })
+
+  const fileLabel = computed(() => {
+    if (!file.value) return ''
+    const type = formats.find(({ mimeType }) => mimeType === file.value?.type)?.label
+    return [type, formatFileSize(file.value.size)].filter(Boolean).join(' ')
+  })
+  const fileError = computed(() => {
+    const selected = file.value
+    if (!selected) return attempted.value ? 'Choisissez un justificatif.' : undefined
+    if (
+      selected.size === 0 ||
+      selected.size > maxSizeBytes ||
+      !formats.some(({ mimeType }) => mimeType === selected.type)
+    )
+      return `Choisissez un fichier PDF, JPG ou PNG non vide de ${formatFileSize(maxSizeBytes)} maximum.`
+    return undefined
+  })
+  const startDateValid = computed(() => validDate(validFrom.value))
+  const endDateValid = computed(() => validDate(validUntil.value))
+  const startError = computed(() =>
+    (attempted.value || validFrom.value) && !startDateValid.value
+      ? 'Saisissez une date de début valide.'
+      : undefined,
+  )
+  const endError = computed(() => {
+    if (!endDateValid.value) {
+      return attempted.value || validUntil.value ? 'Saisissez une date de fin valide.' : undefined
+    }
+    if (startDateValid.value && validUntil.value < validFrom.value)
+      return 'La date de fin doit être égale ou postérieure à la date de début.'
+    if (expiredError.value || validUntil.value < parisDate.format(new Date()))
+      return 'La date de fin de validité est passée.'
+    return undefined
+  })
+  const canSubmit = computed(
+    () =>
+      !!props.educationId &&
+      !!file.value &&
+      !fileError.value &&
+      startDateValid.value &&
+      endDateValid.value &&
+      !endError.value,
+  )
+
+  watch([file, validFrom, validUntil], () => {
+    error.value = ''
+  })
+  watch(validUntil, () => {
+    expiredError.value = false
+  })
+
+  async function selectFile(selection: File) {
+    file.value = selection
+    await nextTick()
+    selectedDocument.value?.focus()
+  }
+
+  async function removeFile() {
+    file.value = null
+    await nextTick()
+    uploadOptions.value?.querySelector('button')?.focus()
+  }
+
+  async function submit() {
+    if (submitting.value) return
+    attempted.value = true
+    const document = file.value
+    if (!document || !canSubmit.value) {
+      if (!props.educationId) {
+        error.value = 'Revenez à l’étape Études pour enregistrer la formation concernée.'
+      }
+      await nextTick()
+      if (!document || fileError.value) uploadOptions.value?.querySelector('button')?.focus()
+      else form.value?.querySelector<HTMLInputElement>('input[aria-invalid="true"]')?.focus()
+      return
+    }
+
+    request = new AbortController()
+    const { signal } = request
+    error.value = ''
+    submitting.value = true
+    try {
+      const verification = await submitStudentVerification(
+        document,
+        {
+          educationId: props.educationId,
+          validFrom: validFrom.value,
+          validUntil: validUntil.value,
+        },
+        signal,
+      )
+      if (!signal.aborted) onSubmitted(verification)
+    } catch (cause) {
+      if (signal.aborted) return
+      if (cause instanceof ApiError && cause.code === 'STUDENT_DOCUMENT_ALREADY_EXPIRED') {
+        expiredError.value = true
+        submitting.value = false
+        await nextTick()
+        form.value?.querySelector<HTMLInputElement>('input[name="validUntil"]')?.focus()
+      } else {
+        const message = cause instanceof ApiError ? serverMessages.get(cause.code ?? '') : undefined
+        if (cause instanceof ApiError && cause.code === 'STUDENT_DOCUMENT_DETECTED') {
+          attempted.value = false
+          submitting.value = false
+          await removeFile()
+        }
+        error.value = message ?? 'Impossible de déposer le justificatif. Réessayez.'
+      }
+    } finally {
+      if (!signal.aborted) submitting.value = false
+    }
+  }
+
+  return {
+    currentStepId,
+    stepCounter,
+    formats,
+    photoFormats,
+    maxSizeBytes,
+    criteria,
+    validFrom,
+    validUntil,
+    fileLabel,
+    fileError,
+    startError,
+    endError,
+    canSubmit,
+    submitting,
+    error,
+    selectFile,
+    removeFile,
+    submit,
+  }
+}
