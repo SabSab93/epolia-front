@@ -17,6 +17,11 @@ function isNullableString(value: unknown): value is string | null {
   return value === null || typeof value === 'string'
 }
 
+// The deposit date is formatted on screen: an unreadable one would break the page.
+function isDateTime(value: unknown): value is string {
+  return typeof value === 'string' && Number.isFinite(Date.parse(value))
+}
+
 function isVerificationStatus(value: unknown) {
   return value === 'PENDING' || value === 'APPROVED' || value === 'REJECTED'
 }
@@ -41,7 +46,7 @@ function isVerification(value: unknown): value is IStudentVerificationDto {
     isNullableString(value.rejectionReason) &&
     isNullableString(value.educationId) &&
     isNullableString(value.replacedOn) &&
-    typeof value.createdAt === 'string' &&
+    isDateTime(value.createdAt) &&
     isNullableString(value.reviewedAt) &&
     hasCertificateDates(value)
   )

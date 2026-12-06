@@ -6,8 +6,15 @@ import type { SelectOption } from '@/shared/models/types/selectOption.type'
 
 export function useStudentVerificationStatus() {
   const router = useRouter()
-  const { verification, validUntil, allowsPublicProfile, loading, error, reload } =
-    useStudentVerificationHistory()
+  const {
+    verification,
+    previousRequests,
+    validUntil,
+    allowsPublicProfile,
+    loading,
+    error,
+    reload,
+  } = useStudentVerificationHistory()
   const replacing = ref(false)
   const content = useTemplateRef<HTMLElement>('content')
   const educationOptions = ref<SelectOption[]>([])
@@ -60,6 +67,7 @@ export function useStudentVerificationStatus() {
 
   return {
     verification,
+    previousRequests,
     validUntil,
     allowsPublicProfile,
     loading,
