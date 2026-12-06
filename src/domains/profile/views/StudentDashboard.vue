@@ -39,18 +39,15 @@
               @click="reload"
             />
           </template>
-          <template v-else-if="verification">
-            <BaseButton
-              label="Voir le statut"
-              variant="tertiary"
-              class="justify-self-start px-0"
-              @click="$router.push({ name: 'student-verification-status' })"
-            />
-          </template>
-          <p v-else class="text-epolia-body-small text-epolia-text-secondary">
-            Aucun justificatif déposé.
-          </p>
+          <BaseButton
+            v-else
+            label="Voir le statut"
+            variant="tertiary"
+            class="justify-self-start px-0"
+            @click="$router.push({ name: 'student-verification-status' })"
+          />
         </BaseCard>
+        <StudentPublicationCard />
       </BaseCard>
     </div>
   </main>
@@ -59,6 +56,7 @@
 <script setup lang="ts">
 import { onMounted, useTemplateRef } from 'vue'
 import AppHeader from '@/AppHeader.vue'
+import StudentPublicationCard from '@/domains/profile/components/StudentPublicationCard.vue'
 import { useStudentVerificationHistory } from '@/domains/verification/composables/useStudentVerificationHistory'
 import BaseAlert from '@/shared/components/BaseAlert.vue'
 import BaseButton from '@/shared/components/BaseButton.vue'
