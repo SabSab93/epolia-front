@@ -37,7 +37,9 @@ export function useStudentVerificationHistory() {
     { immediate: true, flush: 'sync' },
   )
 
+  // The API sends the newest request first: it is the current one, the others are older.
   const verification = computed(() => result.value?.history[0] ?? null)
+  const previousRequests = computed(() => result.value?.history.slice(1) ?? [])
   const validUntil = computed(() => {
     const value = verification.value?.validUntil
     if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null
@@ -48,6 +50,7 @@ export function useStudentVerificationHistory() {
 
   return {
     verification,
+    previousRequests,
     validUntil,
     allowsPublicProfile: computed(() => result.value?.coverage.allowsPublicProfile ?? false),
     loading,

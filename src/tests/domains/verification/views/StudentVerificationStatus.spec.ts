@@ -263,9 +263,70 @@ it('revient au tableau de bord avec le statut en cours après un redépôt réus
 
   await openStatus()
   await vi.waitFor(() => expect(wrapper.get('h1').text()).toBe('Justificatif envoyé !'))
-  expect(wrapper.text()).not.toContain(rejectionReason)
+  expect(wrapper.get('h2').text()).toBe('Demandes précédentes')
+  expect(previousRequests(wrapper)).toEqual([
+    ['Refusé', 'Déposée le 1 décembre 2026', 'Motif : ' + rejectionReason],
+  ])
   expect(wrapper.text()).toContain('Vous pourrez choisir de publier votre profil après validation.')
   expect(wrapper.text()).not.toContain('En attendant')
+})
+
+function previousRequests(wrapper: Awaited<ReturnType<typeof openDashboard>>['wrapper']) {
+  return wrapper
+    .findAll('section li')
+    .map((item) => item.findAll('p').map((line) => line.text().replace(/\s+/g, ' ')))
+}
+
+it('hides previous requests when there are zero or one request', async () => {
+  const empty = await openDashboard([], { entry: 'student-verification-status' })
+  await vi.waitFor(() => expect(empty.wrapper.text()).toContain('Aucun justificatif déposé.'))
+  expect(empty.wrapper.text()).not.toContain('Demandes précédentes')
+  empty.wrapper.unmount()
+
+  const single = await openDashboard([documentFor('REJECTED')], {
+    entry: 'student-verification-status',
+  })
+  await vi.waitFor(() => expect(single.wrapper.text()).toContain(rejectionReason))
+  expect(single.wrapper.text()).not.toContain('Demandes précédentes')
+})
+
+it('lists previous requests from newest to oldest', async () => {
+  const { wrapper } = await openDashboard(
+    [
+      { ...documentFor('APPROVED'), id: 'actuelle', createdAt: '2026-12-05T09:00:00Z' },
+      // 23:30 UTC is already the next day in Paris.
+      { ...documentFor('REJECTED'), id: 'recente', createdAt: '2026-11-30T23:30:00Z' },
+      {
+        ...documentFor('REJECTED'),
+        id: 'ancienne',
+        createdAt: '2026-10-01T08:00:00Z',
+        rejectionReason: null,
+      },
+    ],
+    { entry: 'student-verification-status' },
+  )
+  await vi.waitFor(() => expect(wrapper.get('h1').text()).toBe('Justificatif accepté'))
+  expect(wrapper.get('time').text()).toBe('31 août 2027')
+  expect(wrapper.get('section').attributes('aria-labelledby')).toBe(
+    wrapper.get('h2').attributes('id'),
+  )
+  expect(previousRequests(wrapper)).toEqual([
+    ['Refusé', 'Déposée le 1 décembre 2026', 'Motif : ' + rejectionReason],
+    ['Refusé', 'Déposée le 1 octobre 2026'],
+  ])
+})
+
+it('shows a loading error instead of breaking on an unreadable deposit date', async () => {
+  const { wrapper } = await openDashboard(
+    [documentFor('PENDING'), { ...documentFor('REJECTED'), createdAt: 'pas une date' }],
+    { entry: 'student-verification-status' },
+  )
+  await vi.waitFor(() =>
+    expect(wrapper.text()).toContain(
+      'Impossible de charger le statut de votre justificatif. Réessayez.',
+    ),
+  )
+  expect(wrapper.text()).not.toContain('Demandes précédentes')
 })
 
 it('donne accès au suivi depuis une connexion étudiante normale', async () => {

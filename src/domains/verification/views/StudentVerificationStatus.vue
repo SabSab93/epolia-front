@@ -37,6 +37,10 @@
         @back="goToDashboard"
         @replace="replacing = true"
       />
+      <StudentVerificationPreviousRequests
+        v-if="previousRequests.length > 0"
+        :requests="previousRequests"
+      />
     </div>
     <div v-else ref="content" class="mx-auto grid max-w-md gap-epolia-lg py-epolia-lg">
       <BaseLoader v-if="loading" label="Chargement du justificatif…" />
@@ -81,6 +85,7 @@
 import StudentVerificationDecision from '@/domains/verification/components/StudentVerificationDecision.vue'
 import StudentVerificationForm from '@/domains/verification/components/StudentVerificationForm.vue'
 import StudentVerificationPending from '@/domains/verification/components/StudentVerificationPending.vue'
+import StudentVerificationPreviousRequests from '@/domains/verification/components/StudentVerificationPreviousRequests.vue'
 import { useStudentVerificationStatus } from '@/domains/verification/composables/useStudentVerificationStatus'
 import BaseAlert from '@/shared/components/BaseAlert.vue'
 import BaseButton from '@/shared/components/BaseButton.vue'
@@ -90,6 +95,7 @@ import BaseTitle from '@/shared/components/BaseTitle.vue'
 
 const {
   verification,
+  previousRequests,
   validUntil,
   allowsPublicProfile,
   loading,
