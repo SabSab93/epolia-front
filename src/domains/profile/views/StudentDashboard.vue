@@ -40,11 +40,18 @@
             />
           </template>
           <BaseButton
-            v-else
+            v-else-if="verification"
             label="Voir le statut"
             variant="tertiary"
             class="justify-self-start px-0"
             @click="$router.push({ name: 'student-verification-status' })"
+          />
+          <BaseButton
+            v-else
+            label="Déposer mon justificatif"
+            variant="secondary"
+            class="justify-self-start"
+            @click="$router.push({ name: 'student-verification' })"
           />
         </BaseCard>
         <StudentPublicationCard />

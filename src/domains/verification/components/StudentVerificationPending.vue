@@ -33,7 +33,6 @@
       </li>
     </ol>
   </BaseCard>
-  <BaseButton label="Aller à mon tableau de bord" class="w-full" @click="emit('back')" />
 </template>
 
 <script setup lang="ts">
@@ -41,11 +40,9 @@ import pendingIcon from '@/domains/verification/assets/pending.svg'
 import sentIcon from '@/domains/verification/assets/sent.svg'
 import reviewIcon from '@/domains/verification/assets/review.svg'
 import upcomingIcon from '@/domains/verification/assets/upcoming.svg'
-import BaseButton from '@/shared/components/BaseButton.vue'
 import BaseCard from '@/shared/components/BaseCard.vue'
 import BaseTitle from '@/shared/components/BaseTitle.vue'
 
-const emit = defineEmits<{ back: [] }>()
 const steps = [
   {
     title: 'Justificatif envoyé',

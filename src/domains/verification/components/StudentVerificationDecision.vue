@@ -14,12 +14,6 @@
         <time :datetime="verification.validUntil ?? undefined">{{ validUntil }}</time>
       </p>
     </div>
-    <BaseButton
-      label="Retour au tableau de bord"
-      variant="secondary"
-      class="w-full"
-      @click="emit('back')"
-    />
   </template>
 
   <template v-else-if="verification.status === 'REJECTED'">
@@ -80,12 +74,6 @@
           <img :src="uploadIcon" alt="" width="15" height="15" class="absolute start-epolia-md" />
         </template>
       </BaseButton>
-      <BaseButton
-        label="Retour au tableau de bord"
-        variant="secondary"
-        class="w-full"
-        @click="emit('back')"
-      />
     </div>
   </template>
 </template>
@@ -107,5 +95,5 @@ defineProps<{
   validUntil: string | null
   allowsPublicProfile: boolean
 }>()
-const emit = defineEmits<{ back: []; replace: [] }>()
+const emit = defineEmits<{ replace: [] }>()
 </script>
