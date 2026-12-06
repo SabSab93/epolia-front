@@ -29,13 +29,13 @@ describe('BaseStepper', () => {
 
   it('derives the visual progress from the current position only', async () => {
     const wrapper = mount(BaseStepper, { props: { steps, currentStepId: 'identity' } })
-    const fill = () => wrapper.get('.base-stepper-fill').attributes('style')
-    expect(fill()).toContain('25%')
+    const fill = () => wrapper.get('.base-progress-bar-fill').attributes('style')
+    expect(fill()).toContain('inline-size: 25%')
     await wrapper.setProps({ currentStepId: 'skills' })
-    expect(fill()).toContain('75%')
+    expect(fill()).toContain('inline-size: 75%')
     await wrapper.setProps({ currentStepId: 'recap' })
-    expect(fill()).toContain('100%')
-    expect(wrapper.get('.base-stepper-track').attributes('aria-hidden')).toBe('true')
+    expect(fill()).toContain('inline-size: 100%')
+    expect(wrapper.get('.base-progress-bar').attributes('aria-hidden')).toBe('true')
   })
 
   it('keeps real completeness separate from position and never invents it', () => {
@@ -69,10 +69,10 @@ describe('BaseStepper', () => {
   it('degrades safely when the current step is unknown or the list is empty', () => {
     const unknown = mount(BaseStepper, { props: { steps, currentStepId: 'missing' } })
     expect(unknown.find('[aria-current]').exists()).toBe(false)
-    expect(unknown.get('.base-stepper-fill').attributes('style')).toContain('0%')
+    expect(unknown.get('.base-progress-bar-fill').attributes('style')).toContain('inline-size: 0%')
     expect(unknown.get('p').text()).toBe('4 étapes')
     const none = mount(BaseStepper, { props: { steps: [] } })
-    expect(none.get('.base-stepper-fill').attributes('style')).toContain('0%')
+    expect(none.get('.base-progress-bar-fill').attributes('style')).toContain('inline-size: 0%')
     expect(none.findAll('li')).toHaveLength(0)
   })
 

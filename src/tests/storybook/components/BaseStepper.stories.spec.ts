@@ -18,7 +18,7 @@ it('keeps the summary and the progress synchronized with Controls', async () => 
   const args = reactive<StepperStoryArgs>({ ...meta.args })
   const wrapper = mount(meta.render(args))
   expect(wrapper.get('p').text()).toBe('Étape 4 sur 6 · Compétences')
-  expect(wrapper.get('.base-stepper-fill').attributes('style')).toContain('67%')
+  expect(wrapper.get('.base-progress-bar-fill').attributes('style')).toContain('inline-size: 67%')
   Object.assign(args, { currentStepId: 'studies' })
   await nextTick()
   expect(wrapper.get('p').text()).toBe('Étape 2 sur 6 · Études')
@@ -31,11 +31,15 @@ it('covers the start and the end of the journey', () => {
   const start = { ...meta.args, ...Start.args }
   const startWrapper = mount(meta.render(start))
   expect(startWrapper.get('p').text()).toBe('Étape 1 sur 6 · Identité')
-  expect(startWrapper.get('.base-stepper-fill').attributes('style')).toContain('17%')
+  expect(startWrapper.get('.base-progress-bar-fill').attributes('style')).toContain(
+    'inline-size: 17%',
+  )
   const end = { ...meta.args, ...End.args }
   const endWrapper = mount(meta.render(end))
   expect(endWrapper.get('p').text()).toBe('Étape 6 sur 6 · Récapitulatif')
-  expect(endWrapper.get('.base-stepper-fill').attributes('style')).toContain('100%')
+  expect(endWrapper.get('.base-progress-bar-fill').attributes('style')).toContain(
+    'inline-size: 100%',
+  )
 })
 
 it('preserves long labels', () => {
