@@ -20,7 +20,15 @@
     v-else
     class="epolia-screen-padding min-h-dvh bg-epolia-page text-epolia-text [--epolia-screen-block:0px]"
   >
-    <header class="grid min-h-16 place-items-center">
+    <header class="mx-auto grid min-h-16 max-w-md grid-cols-[1fr_auto_1fr] items-center">
+      <BaseButton
+        label="Retour au tableau de bord"
+        variant="tertiary"
+        class="size-12 p-0 [&>span]:sr-only"
+        @click="goToDashboard"
+      >
+        <template #icon-left><BaseIcon :icon="IconBack" /></template>
+      </BaseButton>
       <p class="text-epolia-body font-semibold">Votre profil</p>
     </header>
     <div
@@ -28,13 +36,12 @@
       ref="content"
       class="mx-auto flex max-w-md flex-col gap-epolia-lg py-epolia-md"
     >
-      <StudentVerificationPending v-if="verification.status === 'PENDING'" @back="goToDashboard" />
+      <StudentVerificationPending v-if="verification.status === 'PENDING'" />
       <StudentVerificationDecision
         v-else
         :verification="verification"
         :valid-until="validUntil"
         :allows-public-profile="allowsPublicProfile"
-        @back="goToDashboard"
         @replace="replacing = true"
       />
       <StudentVerificationPreviousRequests
@@ -71,17 +78,12 @@
         <BaseButton label="Retour au justificatif" variant="tertiary" @click="replacing = false" />
       </template>
       <p v-else>Aucun justificatif déposé.</p>
-      <BaseButton
-        v-if="!replacing"
-        label="Retour au tableau de bord"
-        variant="tertiary"
-        @click="goToDashboard"
-      />
     </div>
   </main>
 </template>
 
 <script setup lang="ts">
+import IconBack from '~icons/material-symbols/chevron-left'
 import StudentVerificationDecision from '@/domains/verification/components/StudentVerificationDecision.vue'
 import StudentVerificationForm from '@/domains/verification/components/StudentVerificationForm.vue'
 import StudentVerificationPending from '@/domains/verification/components/StudentVerificationPending.vue'
@@ -89,6 +91,7 @@ import StudentVerificationPreviousRequests from '@/domains/verification/componen
 import { useStudentVerificationStatus } from '@/domains/verification/composables/useStudentVerificationStatus'
 import BaseAlert from '@/shared/components/BaseAlert.vue'
 import BaseButton from '@/shared/components/BaseButton.vue'
+import BaseIcon from '@/shared/components/BaseIcon.vue'
 import BaseLoader from '@/shared/components/BaseLoader.vue'
 import BaseSelect from '@/shared/components/BaseSelect.vue'
 import BaseTitle from '@/shared/components/BaseTitle.vue'
