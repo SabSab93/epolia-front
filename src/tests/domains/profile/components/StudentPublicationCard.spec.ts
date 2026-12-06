@@ -148,15 +148,16 @@ it('does not mention the certificate on a suspended profile', async () => {
   expect(wrapper.text()).not.toContain('justificatif')
 })
 
-it('shows how complete the profile is, out of the 8 requirements of the API', async () => {
+it('shows how complete the profile is, out of the 7 requirements of the API', async () => {
   vi.mocked(loadStudentPublication).mockResolvedValue({
     status: 'DRAFT',
     missing: ['description'],
   })
   const wrapper = await mountCard()
   expect(wrapper.text()).toContain('Complétez-le pour pouvoir le publier')
-  expect(wrapper.text()).toContain('Profil complété à 88 %')
+  expect(wrapper.text()).toContain('Profil complété à 86 %')
   expect(wrapper.text()).toContain('Votre présentation')
+  expect(wrapper.get('.base-progress-bar-fill').attributes('style')).toContain('inline-size: 86%')
 })
 
 it('counts the certificate in the completion without listing it', async () => {
@@ -165,7 +166,7 @@ it('counts the certificate in the completion without listing it', async () => {
     missing: ['description', 'verification'],
   })
   const wrapper = await mountCard()
-  expect(wrapper.text()).toContain('Profil complété à 75 %')
+  expect(wrapper.text()).toContain('Profil complété à 71 %')
   expect(wrapper.findAll('li')).toHaveLength(1)
 })
 
@@ -174,4 +175,40 @@ it('hides the completion once nothing is missing', async () => {
   const wrapper = await mountCard()
   expect(wrapper.text()).toContain('Votre profil est complet')
   expect(wrapper.text()).not.toContain('Profil complété')
+})
+
+it('keeps the withdraw confirmation busy until the new state is loaded', async () => {
+  let finishReload: (value: { status: 'DRAFT'; missing: string[] }) => void = () => {}
+  vi.mocked(loadStudentPublication)
+    .mockResolvedValueOnce({ status: 'VISIBLE', missing: [] })
+    .mockReturnValueOnce(new Promise((resolve) => (finishReload = resolve)))
+  const wrapper = await mountCard()
+
+  await button(wrapper, 'Retirer mon profil')!.trigger('click')
+  const confirm = () =>
+    [...document.body.querySelectorAll('button')].find(
+      (item) => item.textContent?.trim() === 'Retirer',
+    )
+  confirm()!.click()
+  await flushPromises()
+  confirm()?.click()
+
+  expect(unpublishStudentProfile).toHaveBeenCalledOnce()
+  finishReload({ status: 'DRAFT', missing: [] })
+  await flushPromises()
+  expect(wrapper.text()).toContain('Profil non publié')
+})
+
+it('keeps the status region on the page while the state reloads', async () => {
+  vi.mocked(loadStudentPublication)
+    .mockResolvedValueOnce({ status: 'DRAFT', missing: [] })
+    .mockResolvedValueOnce({ status: 'VISIBLE', missing: [] })
+  const wrapper = await mountCard()
+  const region = wrapper.get('[role="status"]').element
+
+  await button(wrapper, 'Publier mon profil')!.trigger('click')
+  await flushPromises()
+
+  expect(wrapper.get('[role="status"]').element).toBe(region)
+  expect(region.textContent).toContain('Profil en ligne')
 })

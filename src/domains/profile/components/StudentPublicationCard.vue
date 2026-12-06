@@ -3,6 +3,13 @@
     <BaseTitle level="h3" class="font-epolia-body! text-epolia-body! font-semibold!">
       Visibilité du profil
     </BaseTitle>
+    <!-- Always on the page so that screen readers announce the new state after an action. -->
+    <div role="status" aria-atomic="true">
+      <template v-if="!loading && !error && publication">
+        <p class="text-epolia-body-small font-semibold">{{ state.label }}</p>
+        <p class="text-epolia-body-small text-epolia-text-secondary">{{ state.detail }}</p>
+      </template>
+    </div>
     <BaseLoader v-if="loading" label="Chargement de l’état du profil…" />
     <template v-else-if="error">
       <BaseAlert :message="error" variant="error" announcement="polite" />
@@ -17,10 +24,6 @@
       Terminez votre inscription pour pouvoir publier votre profil.
     </p>
     <template v-else>
-      <div role="status" aria-atomic="true">
-        <p class="text-epolia-body-small font-semibold">{{ state.label }}</p>
-        <p class="text-epolia-body-small text-epolia-text-secondary">{{ state.detail }}</p>
-      </div>
       <BaseAlert :message="actionError" variant="error" announcement="assertive" />
       <BaseButton
         v-if="publication.status === 'DRAFT' && publication.missing.length === 0"
@@ -46,13 +49,19 @@
       confirmation
     >
       <template #actions>
-        <BaseButton variant="danger" label="Retirer" :loading="saving" @click="confirmUnpublish" />
+        <BaseButton
+          variant="danger"
+          label="Retirer"
+          :loading="saving || loading"
+          @click="confirmUnpublish"
+        />
       </template>
     </BaseModal>
   </BaseCard>
 
   <BaseCard v-if="showCompletion">
     <p class="text-epolia-body-small font-semibold">Profil complété à {{ completion }} %</p>
+    <BaseProgressBar :value="completion" />
     <div v-if="missingLabels.length > 0">
       <p class="text-epolia-body-small">Il manque encore :</p>
       <ul class="list-disc ps-epolia-md text-epolia-body-small">
@@ -73,6 +82,7 @@ import BaseButton from '@/shared/components/BaseButton.vue'
 import BaseCard from '@/shared/components/BaseCard.vue'
 import BaseLoader from '@/shared/components/BaseLoader.vue'
 import BaseModal from '@/shared/components/BaseModal.vue'
+import BaseProgressBar from '@/shared/components/BaseProgressBar.vue'
 import BaseTitle from '@/shared/components/BaseTitle.vue'
 
 const { publication, loading, error, saving, actionError, reload, publish, unpublish } =
@@ -86,12 +96,11 @@ const gapLabels: Record<string, string> = {
   city: 'Votre ville',
   travelRadiusKm: 'Votre rayon de déplacement',
   description: 'Votre présentation',
-  domain: 'Votre domaine de prestations',
   specialty: 'Au moins une prestation avec son tarif',
   specialtyEligibility: 'Une prestation n’est plus couverte par vos études',
 }
 
-// The 8 requirements checked by the API. `specialty` and `specialtyEligibility`
+// The 7 requirements checked by the API. `specialty` and `specialtyEligibility`
 // are the same requirement (priced services allowed by a current education).
 const requirements = [
   'firstName',
@@ -99,7 +108,6 @@ const requirements = [
   'city',
   'travelRadiusKm',
   'description',
-  'domain',
   'specialty',
   'verification',
 ]
