@@ -4,9 +4,7 @@
     <p v-if="remainingSteps" class="base-stepper-summary">
       {{ remainingSteps }} {{ remainingSteps === 1 ? 'étape à compléter' : 'étapes à compléter' }}
     </p>
-    <div class="base-stepper-track" aria-hidden="true">
-      <div class="base-stepper-fill" :style="{ inlineSize: `${percent}%` }" />
-    </div>
+    <BaseProgressBar :value="percent" />
     <ol class="sr-only">
       <li
         v-for="item in items"
@@ -22,6 +20,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import BaseProgressBar from '@/shared/components/BaseProgressBar.vue'
 
 export type StepperStatus = 'completed' | 'current' | 'incomplete' | 'upcoming' | 'unknown'
 
@@ -110,37 +109,6 @@ const summaryText = computed(() => {
     font-size: var(--text-epolia-body-small);
     line-height: var(--text-epolia-body-small--line-height);
     overflow-wrap: anywhere;
-  }
-
-  .base-stepper-track {
-    block-size: 0.375rem;
-    overflow: hidden;
-    border-radius: 0.1875rem;
-    background: var(--color-epolia-border);
-  }
-
-  .base-stepper-fill {
-    block-size: 100%;
-    border-radius: inherit;
-    background: var(--color-epolia-primary);
-    transition: inline-size 200ms cubic-bezier(0.4, 0, 0.2, 1);
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .base-stepper-fill {
-      transition: none;
-    }
-  }
-
-  @media (forced-colors: active) {
-    .base-stepper-track {
-      border: 1px solid CanvasText;
-      background: Canvas;
-    }
-
-    .base-stepper-fill {
-      background: Highlight;
-    }
   }
 }
 </style>
