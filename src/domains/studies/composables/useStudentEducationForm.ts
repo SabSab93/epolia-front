@@ -1,3 +1,5 @@
+import { isDraftConflict } from '@/domains/onboarding/studentDraftRequest'
+import { useStepDraft } from '@/domains/onboarding/composables/useStudentDraft'
 import {
   nextTick,
   useId,
@@ -98,6 +100,7 @@ export function useStudentEducationForm(
   education: IEducationDto | undefined,
   emit: {
     (event: 'saved', row: IEducationDto): void
+    (event: 'draftCreated', row: IEducationDto): void
     (event: 'busy', value: boolean): void
     (event: 'dirty', value: boolean): void
   },
@@ -240,6 +243,7 @@ export function useStudentEducationForm(
       (startMissing.value ? 'Indiquez la date de début de vos études.' : ''),
   )
   const originalYear = selectedYear.value
+  const editing = ref(false)
   function changeEntryMode(nextMode: 'catalog' | 'manual') {
     fromCatalog.value = mode.value === 'catalog'
     mode.value = nextMode
@@ -309,13 +313,14 @@ export function useStudentEducationForm(
           school.value !== (education?.school ?? '') ||
           (addressEnabled && schoolAddress.value !== (education?.schoolAddress ?? '')))) ||
       start.value !== (education?.startDate ?? '') ||
-      end.value !== (education?.endDate ?? ''),
+      end.value !== (education?.endDate ?? '') ||
+      selectedYear.value !== originalYear,
   )
   watch(dirty, (value) => emit('dirty', value), { flush: 'sync' })
   watch([mode, offerId, title, school, schoolAddress, start, end, selectedYear], () => {
     error.value = ''
   })
-  async function save() {
+  async function save(advance = true, automatic = false) {
     if (saving.value) return
     today.value = todayForStudies()
     if (!canSave.value) {
@@ -381,20 +386,25 @@ export function useStudentEducationForm(
         row = await updateEducation(education.id, input)
       } else {
         creationKey ||= newCreationKey()
-        row = await createEducation(input, creationKey)
+        row = await createEducation(input, creationKey, automatic)
         if (!active) return
         // A retry may return the original creation after the student edited
         // their unsent draft. Bring that row up to date before confirming.
         if (!matchesEducation(row, input)) {
+          if (!advance) throw new Error('Education update requires confirmation')
           row = await updateEducation(row.id, input)
         }
       }
       if (input.schoolAddress !== undefined && (row.schoolAddress ?? null) !== input.schoolAddress)
         throw new Error('Adresse non confirmée par le serveur')
       verifyPreviousUpdate = false
-      if (active) emit('saved', row)
+      if (!active) return
+      if (advance) emit('saved', row)
+      else emit('draftCreated', row)
+      return true
     } catch (e) {
       if (!active) return
+      if (isDraftConflict(e)) throw e
       if (e instanceof ApiError && e.status === 404 && mode.value === 'catalog')
         error.value =
           'Cette formation ou votre brouillon n’est plus disponible. Vérifiez votre choix avant de réessayer.'
@@ -411,7 +421,32 @@ export function useStudentEducationForm(
       }
     }
   }
+  // Updating an existing course can remove no-longer-eligible services and prices.
+  const managed = useStepDraft({
+    changes: () =>
+      dirty.value
+        ? JSON.stringify([
+            mode.value,
+            campus.value?.id,
+            offerId.value,
+            query.value,
+            title.value,
+            titleDraft.value,
+            school.value,
+            schoolAddress.value,
+            start.value,
+            end.value,
+            selectedYear.value,
+          ])
+        : null,
+    busy: () => saving.value,
+    canSave: () => !education && canSave.value && (!selectedYear.value || !!end.value),
+    editing: () => editing.value,
+    save: async (automatic) => (await save(false, automatic)) === true,
+  })
   return {
+    managed,
+    editing,
     searchId,
     manualSchoolId,
     addressEnabled,
@@ -445,6 +480,6 @@ export function useStudentEducationForm(
     changeEntryMode,
     fromCatalog,
     restoreOriginal,
-    save,
+    save: () => save(),
   }
 }

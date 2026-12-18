@@ -322,17 +322,25 @@ describe('adding a role to the current account', () => {
       catalogOfferId: null,
       studyFieldId: null,
     }
-    const fetchMock = vi.fn<typeof fetch>(async (url) =>
-      Response.json(
-        new URL(String(url)).pathname === '/api/student-educations/me'
-          ? [education]
-          : new URL(String(url)).pathname === '/api/student-profiles/me'
-            ? { description: null, travelRadiusKm: null }
-            : new URL(String(url)).pathname === '/api/user-profiles/me'
-              ? { city: null }
-              : user,
-      ),
-    )
+    const responses: Record<string, unknown> = {
+      '/api/student-educations/me': [education],
+      '/api/student-profiles/me': { description: null, travelRadiusKm: null },
+      '/api/user-profiles/me': { city: null },
+      '/api/student-service-prices/me': [],
+      '/api/student-service-selection/me': {
+        revision: '0',
+        domainId: null,
+        domains: [],
+        eligible: [],
+        selected: [],
+      },
+    }
+    const fetchMock = vi.fn<typeof fetch>(async (url) => {
+      const path = new URL(String(url)).pathname
+      if (path === '/api/student-verifications/me')
+        return Response.json({ code: 'STUDENT_PROFILE_NOT_FOUND' }, { status: 404 })
+      return Response.json(responses[path] ?? user)
+    })
     vi.stubGlobal('fetch', fetchMock)
     const { pinia, router } = setup()
     await router.push('/')
@@ -351,6 +359,9 @@ describe('adding a role to the current account', () => {
     }
 
     await openMenuLink('Mon parcours étudiant')
+    await vi.waitFor(() => expect(wrapper.get('h1').text()).toBe('Reprendre votre inscription'))
+    expect(wrapper.text()).toContain('étape 1 sur 6 · Identité')
+    await wrapper.get('main button').trigger('click')
     await vi.waitFor(() => expect(wrapper.get('h1').text()).toBe(studentSteps[0].title))
     await router.push('/')
     await openMenuLink('Refaire le parcours étudiant (dev)')

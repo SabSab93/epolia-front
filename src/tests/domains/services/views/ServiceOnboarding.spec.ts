@@ -14,6 +14,7 @@ vi.mock('@/domains/availability/components/StudentAvailabilityCalendar.vue', () 
 
 enableAutoUnmount(afterEach)
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   sessionStorage.clear()
   localStorage.clear()
@@ -102,7 +103,7 @@ it('keeps the saved education for service suggestions after the verification ste
   const wrapper = mount(RouterView, { global: { plugins: [pinia, router] } })
   await flushPromises()
   expect(reads.mock.calls.some(([path]) => path.includes('/student-specialties/'))).toBe(false)
-  expect(wrapper.get('[role="group"] [aria-live="polite"]').text()).toBe('2/6')
+  expect(wrapper.get('[role="group"] [aria-live="polite"]').text()).toBe('Étape 2 sur 6 · Études')
   enteringServices = true
   await wrapper.get('form').trigger('submit')
   await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-verification'))
@@ -122,7 +123,9 @@ it('keeps the saved education for service suggestions after the verification ste
     expect.stringContaining('Tarif et disponibilités'),
     expect.stringContaining('Vérifiez votre profil'),
   ])
-  expect(wrapper.get('[role="group"] [aria-live="polite"]').text()).toBe('4/6')
+  expect(wrapper.get('[role="group"] [aria-live="polite"]').text()).toBe(
+    'Étape 4 sur 6 · Compétences',
+  )
   expect(router.currentRoute.value.name).toBe('student-services')
   expect(wrapper.get('h1').text()).toBe('Que proposez-vous ?')
   expect(
@@ -162,71 +165,139 @@ it('keeps the saved education for service suggestions after the verification ste
   expect(refreshed.text()).not.toContain('Autre cursus')
 })
 
-it('opens Tarif et disponibilités after confirming the saved account selection', async () => {
-  const pinia = createPinia()
-  const auth = useAuthStore(pinia)
-  auth.user = { id: 'student', roles: [AccountRoleEnum.Student], email: null, emailVerified: true }
-  vi.spyOn(auth, 'restore').mockResolvedValue()
-  const domain = { id: 'catalogue:Loisirs', label: 'Loisirs' }
-  const service = { id: 'hors-cesu-192', label: 'Cours de retouche photo', domainId: domain.id }
-  const snapshot = {
-    revision: '0',
-    domainId: null,
-    domains: [domain],
-    eligible: [service],
-    selected: [],
-  }
-  vi.stubGlobal(
-    'fetch',
-    vi
-      .fn()
-      .mockResolvedValue(Response.json([{ ...service, family: domain.label, description: '' }])),
-  )
-  const fetch = vi.spyOn(auth, 'authenticatedFetch').mockImplementation(async (path, options) => {
-    if (path === '/api/student-educations/me') return Response.json([])
-    if (path === '/api/student-service-selection/me') {
-      return Response.json(
-        options?.method === 'PUT' ? { ...snapshot, revision: '1', selected: [service] } : snapshot,
+it.each(['automatic', 'manual', 'lost response'])(
+  'opens pricing after confirming a selection (autosave %s)',
+  async (mode) => {
+    const autosave = mode !== 'manual'
+    let stored = false
+    let price = 2500
+    const pinia = createPinia()
+    const auth = useAuthStore(pinia)
+    auth.user = {
+      id: 'student',
+      roles: [AccountRoleEnum.Student],
+      email: null,
+      emailVerified: true,
+    }
+    vi.spyOn(auth, 'restore').mockResolvedValue()
+    const domain = { id: 'catalogue:Loisirs', label: 'Loisirs' }
+    const service = { id: 'hors-cesu-192', label: 'Cours de retouche photo', domainId: domain.id }
+    const snapshot = {
+      revision: '0',
+      domainId: null,
+      domains: [domain],
+      eligible: [service],
+      selected: [],
+    }
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValue(Response.json([{ ...service, family: domain.label, description: '' }])),
+    )
+    const fetch = vi.spyOn(auth, 'authenticatedFetch').mockImplementation(async (path, options) => {
+      if (path === '/api/student-profiles/me')
+        return Response.json({
+          status: 'DRAFT',
+          description: '',
+          travelRadiusKm: null,
+          missing: [],
+        })
+      if (path === '/api/student-educations/me') return Response.json([])
+      if (path === '/api/student-service-selection/me') {
+        if (options?.method === 'PUT') {
+          stored = true
+          if (mode === 'lost response') throw new Error('Lost selection response')
+        }
+        return Response.json(
+          stored ? { ...snapshot, revision: '1', selected: [service] } : snapshot,
+        )
+      }
+      if (path === '/api/student-service-prices/me') {
+        if (options?.method === 'PUT') {
+          price = JSON.parse(String(options.body)).prices[0].priceCents
+          if (mode === 'lost response' && price === 2600) throw new Error('Lost price response')
+        }
+        return Response.json([
+          {
+            ...service,
+            domainLabel: domain.label,
+            eligible: true,
+            pricingType: options?.method === 'PUT' || mode === 'lost response' ? 'HOURLY' : null,
+            priceCents: options?.method === 'PUT' || mode === 'lost response' ? price : null,
+            guides: [
+              {
+                pricingType: 'HOURLY',
+                baseCents: 3000,
+                minCents: 2400,
+                maxCents: 2700,
+                area: null,
+                qualification: null,
+                details: null,
+              },
+            ],
+          },
+        ])
+      }
+      throw new Error('Unexpected request ' + path)
+    })
+    const router = createAppRouter(createMemoryHistory(), pinia)
+    await router.push({ name: 'student-services' })
+    const wrapper = mount(RouterView, { global: { plugins: [pinia, router] } })
+    await vi.waitFor(() => expect(wrapper.find('input[type=checkbox]').exists()).toBe(true))
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    await wrapper.get('input[type=checkbox]').setValue(true)
+    if (autosave) {
+      await vi.advanceTimersByTimeAsync(1300)
+      await flushPromises()
+      expect(wrapper.text()).toContain('Enregistré à')
+      expect(router.currentRoute.value.name).toBe('student-services')
+      await wrapper.get('input[type=checkbox]').setValue(false)
+      await vi.advanceTimersByTimeAsync(1300)
+      expect(wrapper.text()).toContain('Ces informations ne sont pas encore enregistrées.')
+      await wrapper.get('input[type=checkbox]').setValue(true)
+    }
+    vi.useRealTimers()
+    await wrapper.get('form').trigger('submit')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Montant autorisé'))
+    expect(router.currentRoute.value.name).toBe('student-pricing')
+    expect(wrapper.get('h1').text()).toBe('Tarif et disponibilités')
+    expect(fetch.mock.calls.filter(([, opt]) => opt?.method === 'PUT')).toHaveLength(1)
+    if (autosave) {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      if (mode === 'lost response') {
+        await wrapper.get('input[id^=price-]').setValue('26')
+        await vi.advanceTimersByTimeAsync(1300)
+        await flushPromises()
+        expect(price).toBe(2600)
+        expect(wrapper.text()).toContain('Échec de l’enregistrement')
+      }
+      await wrapper.get('input[id^=price-]').setValue('25')
+      await vi.advanceTimersByTimeAsync(1300)
+      await flushPromises()
+      vi.useRealTimers()
+      expect(fetch).toHaveBeenCalledWith(
+        '/api/student-service-prices/me',
+        expect.objectContaining({
+          method: 'PUT',
+          body: JSON.stringify({
+            prices: [{ id: service.id, pricingType: 'HOURLY', priceCents: 2500 }],
+          }),
+        }),
       )
+      expect(wrapper.text()).toContain('Enregistré à')
+      expect(router.currentRoute.value.name).toBe('student-pricing')
+      expect(price).toBe(2500)
+      for (const [, options] of fetch.mock.calls.filter(([, opt]) => opt?.method === 'PUT')) {
+        expect(new Headers(options?.headers).get('If-Student-Draft')).toBe('true')
+      }
     }
-    if (path === '/api/student-service-prices/me') {
-      return Response.json([
-        {
-          ...service,
-          domainLabel: domain.label,
-          eligible: true,
-          pricingType: null,
-          priceCents: null,
-          guides: [
-            {
-              pricingType: 'HOURLY',
-              baseCents: 3000,
-              minCents: 2400,
-              maxCents: 2700,
-              area: null,
-              qualification: null,
-              details: null,
-            },
-          ],
-        },
-      ])
-    }
-    throw new Error('Unexpected request ' + path)
-  })
-  const router = createAppRouter(createMemoryHistory(), pinia)
-  await router.push({ name: 'student-services' })
-  const wrapper = mount(RouterView, { global: { plugins: [pinia, router] } })
-  await vi.waitFor(() => expect(wrapper.find('input[type=checkbox]').exists()).toBe(true))
-  await wrapper.get('input[type=checkbox]').setValue(true)
-  await wrapper.get('form').trigger('submit')
-  await vi.waitFor(() => expect(wrapper.text()).toContain('Montant autorisé'))
-  expect(router.currentRoute.value.name).toBe('student-pricing')
-  expect(wrapper.get('h1').text()).toBe('Tarif et disponibilités')
-  expect(fetch).toHaveBeenCalledWith(
-    '/api/student-service-selection/me',
-    expect.objectContaining({
-      method: 'PUT',
-      body: JSON.stringify({ revision: '0', specialtyIds: [service.id] }),
-    }),
-  )
-})
+    expect(fetch).toHaveBeenCalledWith(
+      '/api/student-service-selection/me',
+      expect.objectContaining({
+        method: 'PUT',
+        body: JSON.stringify({ revision: '0', specialtyIds: [service.id] }),
+      }),
+    )
+  },
+)

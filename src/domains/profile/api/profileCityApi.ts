@@ -1,3 +1,4 @@
+import { draftHeaders } from '@/domains/onboarding/studentDraftRequest'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
 
 const path = '/api/user-profiles/me'
@@ -19,10 +20,10 @@ export async function loadProfileCity(signal: AbortSignal) {
   return readCity(await response.json())
 }
 
-export async function saveProfileCity(city: string | null, signal: AbortSignal) {
+export async function saveProfileCity(city: string | null, signal: AbortSignal, automatic = false) {
   const response = await useAuthStore().authenticatedFetch(path, {
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { ...draftHeaders(automatic), 'Content-Type': 'application/json' },
     body: JSON.stringify({ city }),
     signal,
   })

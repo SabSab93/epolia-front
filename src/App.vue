@@ -14,7 +14,9 @@
       :key="
         currentRoute.name === 'register' || currentRoute.name === 'additional-role'
           ? currentRoute.path + String(currentRoute.query.role ?? '')
-          : undefined
+          : currentRoute.meta.studentStep || currentRoute.name === 'student-resume'
+            ? auth.user?.id
+            : undefined
       "
     />
   </RouterView>

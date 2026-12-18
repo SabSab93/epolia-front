@@ -23,6 +23,7 @@ it('reads the description of the own student profile', async () => {
   expect(await loadStudentPresentation(new AbortController().signal)).toEqual({
     description: 'Bonjour',
     travelRadiusKm: 8,
+    isDraft: false,
   })
   expect(read.mock.calls[0]![0]).toBe('/api/student-profiles/me')
 })
@@ -57,6 +58,7 @@ it('reads an empty presentation before the student profile exists', async () => 
   expect(await loadStudentPresentation(new AbortController().signal)).toEqual({
     description: null,
     travelRadiusKm: null,
+    isDraft: true,
   })
 })
 

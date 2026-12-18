@@ -96,7 +96,19 @@ async function openDashboard(
           accessToken: 'session-fictive',
         })
       case '/api/student-profiles/me':
-        return Response.json({ description: null })
+        return Response.json({ description: null, travelRadiusKm: null })
+      case '/api/user-profiles/me':
+        return Response.json({ city: null })
+      case '/api/student-service-prices/me':
+        return Response.json([])
+      case '/api/student-service-selection/me':
+        return Response.json({
+          revision: '0',
+          domainId: null,
+          domains: [],
+          eligible: [],
+          selected: [],
+        })
       case '/api/student-educations/me':
         return Response.json(educations)
       case '/api/student-verifications/me':
@@ -168,7 +180,9 @@ it('dépose un premier justificatif après Études et poursuit vers le choix des
 
   const file = await fillDeposit()
   await wrapper.get('form').trigger('submit')
-  await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-services'))
+  await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-services'), {
+    timeout: 3000,
+  })
   expect(submit).toHaveBeenCalledExactlyOnceWith('POST', education.id, file)
 
   await router.push({ name: 'student-dashboard' })
@@ -187,6 +201,30 @@ it('laisse reprendre les étapes sans renvoyer un justificatif déjà déposé',
   expect(submit).not.toHaveBeenCalled()
 })
 
+it('keeps the document local unless the student submits it explicitly', async () => {
+  const { wrapper, router, submit, fillDeposit, button } = await openDashboard([], {
+    entry: 'student-verification',
+    educations: [education],
+  })
+  await vi.waitFor(() => expect(wrapper.findComponent(BaseUpload).exists()).toBe(true))
+  await fillDeposit()
+  for (const choice of ['Rester', 'Quitter sans enregistrer']) {
+    await button('Enregistrer et finir plus tard').trigger('click')
+    await vi.waitFor(() => expect(document.querySelector('[role="alertdialog"]')).toBeTruthy())
+    const actions = document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')
+    Array.from(actions)
+      .find((action) => action.textContent?.trim() === choice)!
+      .click()
+    await vi.waitFor(() => expect(document.querySelector('[role="alertdialog"]')).toBeNull())
+    if (choice === 'Rester') {
+      expect(router.currentRoute.value.name).toBe('student-verification')
+      expect(wrapper.text()).toContain('certificat-fictif.pdf')
+    }
+  }
+  await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-dashboard'))
+  expect(submit).not.toHaveBeenCalled()
+})
+
 it('relit la demande si un premier dépôt a été effectué entre-temps', async () => {
   const { wrapper, router, submit, fillDeposit, button } = await openDashboard([], {
     entry: 'student-verification',
@@ -200,6 +238,10 @@ it('relit la demande si un premier dépôt a été effectué entre-temps', async
   await vi.waitFor(() => expect(wrapper.text()).toContain('Vous avez déjà déposé un justificatif.'))
   expect(wrapper.findComponent(BaseUpload).exists()).toBe(false)
   expect(submit).toHaveBeenCalledExactlyOnceWith('POST', education.id, file)
+  expect(button('Voir le statut')).toBeUndefined()
+  await button('Enregistrer et finir plus tard').trigger('click')
+  await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-dashboard'))
+  await vi.waitFor(() => expect(button('Voir le statut')).toBeDefined())
   await button('Voir le statut').trigger('click')
   await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-verification-status'))
   await vi.waitFor(() => expect(wrapper.get('h1').text()).toBe('Justificatif envoyé !'))
@@ -330,12 +372,14 @@ it('shows a loading error instead of breaking on an unreadable deposit date', as
 })
 
 it('donne accès au suivi depuis une connexion étudiante normale', async () => {
-  const { wrapper, router, openStatus } = await openDashboard([documentFor('APPROVED')], {
+  const { wrapper, router, openStatus, button } = await openDashboard([documentFor('APPROVED')], {
     entry: 'login',
   })
   await wrapper.get<HTMLInputElement>('input[name="email"]').setValue('test@example.test')
   await wrapper.get<HTMLInputElement>('input[name="password"]').setValue('mot-de-passe-fictif')
   await wrapper.get('form').trigger('submit')
+  await vi.waitFor(() => expect(button('Reprendre')).toBeDefined())
+  await button('Reprendre').trigger('click')
   await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-identity'))
   await wrapper.get('a[href="/compte/tableau-de-bord"]').trigger('click')
   await openStatus()

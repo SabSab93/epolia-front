@@ -1,5 +1,6 @@
 import { isCompleteCurrentEducation } from '@/domains/studies/currentEducation'
 import { onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
+import { useDraftGuard } from '@/domains/onboarding/composables/useStudentDraft'
 import { isStudentReplay } from '@/domains/onboarding/studentSteps'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute } from 'vue-router'
 import { getCampusOffers, listEducations } from '@/domains/studies/api/studiesApi'
@@ -8,7 +9,7 @@ import type { IEducationDto } from '@/domains/studies/models/dtos/education.dto'
 export function useStudentStudies(
   emit: {
     (event: 'saved', recordId: string): void
-    (event: 'restored', saved: boolean): void
+    (event: 'restored', saved: boolean, recordId?: string): void
   },
   resumeRecordId?: string,
 ) {
@@ -27,6 +28,12 @@ export function useStudentStudies(
     },
     { flush: 'post' },
   )
+  function onDraftCreated(record: IEducationDto) {
+    current.value = record
+    dirty.value = false
+    busy.value = false
+    emit('restored', isCompleteCurrentEducation(record), record.id)
+  }
   function canLeave() {
     return (
       !busy.value &&
@@ -34,10 +41,12 @@ export function useStudentStudies(
         window.confirm('Quitter sans enregistrer les modifications de cette formation ?'))
     )
   }
-  onBeforeRouteLeave(canLeave)
-  onBeforeRouteUpdate(
-    (to, from) => isStudentReplay(to.query) === isStudentReplay(from.query) || canLeave(),
-  )
+  const managed = useDraftGuard()
+  if (!managed) onBeforeRouteLeave(canLeave)
+  if (!managed)
+    onBeforeRouteUpdate(
+      (to, from) => isStudentReplay(to.query) === isStudentReplay(from.query) || canLeave(),
+    )
   function onSaved(record: IEducationDto) {
     busy.value = false
     dirty.value = false
@@ -76,5 +85,5 @@ export function useStudentStudies(
   }
   onMounted(load)
   onBeforeUnmount(() => request?.abort())
-  return { current, page, busy, dirty, offerDetail, onSaved, load }
+  return { current, page, busy, dirty, offerDetail, onSaved, onDraftCreated, load }
 }

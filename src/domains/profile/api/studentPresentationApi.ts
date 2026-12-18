@@ -1,3 +1,4 @@
+import { draftHeaders } from '@/domains/onboarding/studentDraftRequest'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
 import {
   maxTravelRadiusKm,
@@ -37,9 +38,12 @@ function missingProfile(error: unknown) {
 export async function loadStudentPresentation(signal: AbortSignal) {
   try {
     const response = await useAuthStore().authenticatedFetch(path, { signal })
-    return presentation(await response.json())
+    const data: unknown = await response.json()
+    const isDraft =
+      !!data && typeof data === 'object' && 'status' in data && data.status === 'DRAFT'
+    return { ...presentation(data), isDraft }
   } catch (error) {
-    if (missingProfile(error)) return { description: null, travelRadiusKm: null }
+    if (missingProfile(error)) return { description: null, travelRadiusKm: null, isDraft: true }
     throw error
   }
 }
@@ -47,6 +51,7 @@ export async function loadStudentPresentation(signal: AbortSignal) {
 export async function saveStudentPresentation(
   { description, travelRadiusKm }: IStudentPresentationDto,
   signal: AbortSignal,
+  automatic = false,
 ): Promise<IStudentPresentationDto> {
   const auth = useAuthStore()
   const text = description?.trim() || null
@@ -56,7 +61,11 @@ export async function saveStudentPresentation(
     signal,
   }
   async function update() {
-    const response = await auth.authenticatedFetch(path, { ...options, method: 'PATCH' })
+    const response = await auth.authenticatedFetch(path, {
+      ...options,
+      headers: { ...options.headers, ...draftHeaders(automatic) },
+      method: 'PATCH',
+    })
     return presentation(await response.json())
   }
   let saved: IStudentPresentationDto

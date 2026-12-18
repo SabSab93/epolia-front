@@ -15,7 +15,7 @@ export function useAppHeader() {
     const customer = user.roles.includes(AccountRoleEnum.Customer)
     if (student) {
       links.push({ label: 'Mon tableau de bord', to: { name: 'student-dashboard' } })
-      links.push({ label: 'Mon parcours étudiant', to: firstStudentStepDestination() })
+      links.push({ label: 'Mon parcours étudiant', to: { name: 'student-resume' } })
       if (import.meta.env.DEV) {
         links.push({
           label: 'Refaire le parcours étudiant (dev)',

@@ -77,7 +77,11 @@ const responses = {
   ],
 }
 
-async function setup(overrides: Record<string, unknown> = {}, role = AccountRoleEnum.Student) {
+async function setup(
+  overrides: Record<string, unknown> = {},
+  role = AccountRoleEnum.Student,
+  entry = 'student-summary',
+) {
   const pinia = createPinia()
   const auth = useAuthStore(pinia)
   auth.user = { id: 'owner', roles: [role], email: null, emailVerified: true }
@@ -93,7 +97,7 @@ async function setup(overrides: Record<string, unknown> = {}, role = AccountRole
     return Response.json(result)
   })
   const router = createAppRouter(createMemoryHistory(), pinia)
-  await router.push({ name: 'student-summary' })
+  await router.push({ name: entry })
   const wrapper = mount(RouterView, { global: { plugins: [pinia, router] } })
   await flushPromises()
   function action(label: string) {
@@ -101,6 +105,58 @@ async function setup(overrides: Record<string, unknown> = {}, role = AccountRole
   }
   return { wrapper, router, request, data, action }
 }
+
+it('resumes at the first missing step after retrying a failed read', async () => {
+  const { wrapper, router, action, data } = await setup(
+    {
+      '/api/student-educations/me': [],
+      '/api/student-service-prices/me': new Error('offline'),
+    },
+    AccountRoleEnum.Student,
+    'student-resume',
+  )
+  expect(wrapper.text()).not.toContain('Reprendre')
+  data['/api/student-service-prices/me'] = []
+  await action('Réessayer').trigger('click')
+  await flushPromises()
+  expect(wrapper.get('h1').text()).toBe('Reprendre votre inscription')
+  expect(wrapper.text()).toContain('étape 2 sur 6 · Études')
+  await action('Reprendre').trigger('click')
+  await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-studies'))
+})
+
+it.each([
+  [null, 'Études'],
+  ['deleted', 'Études'],
+  ['edu', 'Justificatif'],
+])(
+  'requires a confirmed education for multiple courses with remembered ID %s',
+  async (id, label) => {
+    if (id) sessionStorage.setItem('epolia:active-education:["owner",false]', id)
+    const { wrapper } = await setup(
+      {
+        '/api/student-educations/me': [education, { ...education, id: 'another' }],
+        '/api/student-verifications/me': {
+          ...responses['/api/student-verifications/me'],
+          currentStatus: null,
+          history: [],
+        },
+      },
+      AccountRoleEnum.Student,
+      'student-resume',
+    )
+    expect(wrapper.text()).toContain('· ' + label + '.')
+  },
+)
+
+it('opens the private summary when every saved step is complete', async () => {
+  const { wrapper, router, request } = await setup({}, AccountRoleEnum.Student, 'student-resume')
+  await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-summary'))
+  await vi.waitFor(() => expect(wrapper.get('h1').text()).toBe('Vérifiez votre profil'))
+  expect(
+    request.mock.calls.every(([, options]) => !options?.method || options.method === 'GET'),
+  ).toBe(true)
+})
 
 it('reads each saved step once and leaves the draft unpublished', async () => {
   const { wrapper, router, request, action } = await setup()

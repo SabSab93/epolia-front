@@ -6,7 +6,6 @@
   </div>
   <div v-else-if="verification" class="flex flex-col gap-epolia-sm">
     <BaseAlert message="Vous avez déjà déposé un justificatif." variant="info" />
-    <BaseButton label="Voir le statut" variant="secondary" @click="viewStatus" />
     <BaseButton label="Continuer" @click="$emit('saved')" />
   </div>
   <StudentVerificationForm
@@ -32,6 +31,6 @@ import BaseButton from '@/shared/components/BaseButton.vue'
 import BaseLoader from '@/shared/components/BaseLoader.vue'
 
 const emit = defineEmits<{ saved: []; restored: [saved: boolean] }>()
-const { verification, educationId, checking, stepError, retry, refreshVerification, viewStatus } =
+const { verification, educationId, checking, stepError, retry, refreshVerification } =
   useStudentVerificationStep((saved) => emit('restored', saved))
 </script>

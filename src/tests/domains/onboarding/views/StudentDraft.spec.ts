@@ -1,0 +1,207 @@
+import { createPinia } from 'pinia'
+import { createMemoryHistory, RouterView } from 'vue-router'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import { afterEach, expect, it, vi } from 'vitest'
+import { useAuthStore } from '@/domains/auth/stores/authStore'
+import { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
+import { createAppRouter } from '@/router'
+import { ApiError } from '@/shared/api/apiClient'
+import { deferred } from '@/tests/deferred'
+
+enableAutoUnmount(afterEach)
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+  sessionStorage.clear()
+})
+
+async function setup(status = 'DRAFT', step = 'identity') {
+  const pinia = createPinia()
+  const auth = useAuthStore(pinia)
+  auth.user = { id: 'student', roles: [AccountRoleEnum.Student], email: null, emailVerified: true }
+  vi.spyOn(auth, 'restore').mockResolvedValue()
+  const profile = { description: 'Initial', travelRadiusKm: null, status, missing: ['city'] }
+  const write = vi.fn(async (body: object) => Response.json(Object.assign(profile, body)))
+  const request = vi.spyOn(auth, 'authenticatedFetch').mockImplementation(async (path, options) => {
+    if (path === '/api/user-profiles/me') return Response.json({ city: null })
+    if (path === '/api/student-profiles/me') {
+      if (options?.method === 'PATCH') return write(JSON.parse(String(options.body)))
+      return Response.json(profile)
+    }
+    if (path === '/api/student-educations/me') return Response.json([])
+    if (path === '/api/student-educations' && options?.method === 'POST')
+      return Response.json({
+        ...JSON.parse(String(options.body)),
+        id: 'course',
+        source: 'MANUAL',
+        level: null,
+        studyFieldId: null,
+        catalogCampusId: null,
+      })
+    throw new Error('Unexpected request ' + path)
+  })
+  const router = createAppRouter(createMemoryHistory(), pinia)
+  await router.push({ name: 'student-' + step })
+  const wrapper = mount(RouterView, {
+    attachTo: document.body,
+    global: { plugins: [pinia, router] },
+  })
+  await flushPromises()
+  function action(label: string) {
+    return wrapper.findAll('button').find((button) => button.text() === label)!
+  }
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const tick = async () => {
+    await vi.advanceTimersByTimeAsync(1300)
+    await flushPromises()
+  }
+  const finish = async () => {
+    vi.useRealTimers()
+    await action('Enregistrer et finir plus tard').trigger('click')
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-dashboard'))
+  }
+  return { auth, profile, wrapper, router, request, write, tick, action, finish }
+}
+
+it('coalesces edits and records a partial draft without advancing or publishing', async () => {
+  const { wrapper, write, tick, router, finish } = await setup()
+  expect(wrapper.text()).toContain('Vos réponses sont aussi enregistrées automatiquement.')
+  const input = wrapper.get('textarea')
+  await input.setValue('Une')
+  await input.setValue('Une description')
+  expect(write).not.toHaveBeenCalled()
+  await tick()
+  expect(write).toHaveBeenCalledExactlyOnceWith({
+    description: 'Une description',
+    travelRadiusKm: null,
+  })
+  expect(wrapper.text()).toContain('Enregistré à')
+  expect(router.currentRoute.value.name).toBe('student-identity')
+  await finish()
+  expect(write).toHaveBeenCalledTimes(1)
+})
+
+it.each(['VISIBLE', 'SUSPENDED'])('requires deliberate saving for a %s profile', async (status) => {
+  const { wrapper, write, tick, finish } = await setup(status)
+  expect(wrapper.text()).not.toContain('automatiquement')
+  await wrapper.get('textarea').setValue('Changement')
+  await tick()
+  expect(write).not.toHaveBeenCalled()
+  expect(wrapper.text()).toContain('Ces informations ne sont pas encore enregistrées.')
+  await finish()
+  expect(write).toHaveBeenCalledExactlyOnceWith({ description: 'Changement', travelRadiusKm: null })
+})
+
+it('rechecks publication at save time and never changes a newly visible profile automatically', async () => {
+  const { profile, wrapper, write, tick } = await setup()
+  await wrapper.get('textarea').setValue('Changement')
+  profile.status = 'VISIBLE'
+  await tick()
+  expect(write).not.toHaveBeenCalled()
+  expect(wrapper.text()).toContain('Ces informations ne sont pas encore enregistrées.')
+  expect(wrapper.text()).not.toContain('automatiquement')
+})
+
+it('stops automatic saves when publication wins the race on the server', async () => {
+  const { wrapper, write, tick, request, finish } = await setup()
+  write.mockRejectedValueOnce(new ApiError(409, 'Not a draft', 'STUDENT_PROFILE_NOT_DRAFT'))
+  await wrapper.get('textarea').setValue('À confirmer')
+  await tick()
+  const sent = () => request.mock.calls.filter(([, opt]) => opt?.method === 'PATCH')
+  expect(new Headers(sent()[0]![1]?.headers).get('If-Student-Draft')).toBe('true')
+  expect(wrapper.text()).toContain('Ces informations ne sont pas encore enregistrées.')
+  await tick()
+  expect(write).toHaveBeenCalledTimes(1)
+  await finish()
+  expect(new Headers(sent()[1]![1]?.headers).has('If-Student-Draft')).toBe(false)
+})
+
+it('never saves pending edits under another account', async () => {
+  const { auth, wrapper, write, tick } = await setup()
+  await wrapper.get('textarea').setValue('Privé')
+  auth.user = { ...auth.user!, id: 'another' }
+  await tick()
+  expect(write).not.toHaveBeenCalled()
+})
+
+it('flushes a valid draft before leaving instead of waiting for the timer', async () => {
+  const { wrapper, write, finish } = await setup()
+  await wrapper.get('textarea').setValue('Dernière saisie')
+  await finish()
+  expect(write).toHaveBeenCalledExactlyOnceWith({
+    description: 'Dernière saisie',
+    travelRadiusKm: null,
+  })
+})
+
+it('retains the most recent text when a slow save completes', async () => {
+  const { wrapper, write, tick } = await setup()
+  const slow = deferred<Response>()
+  write.mockReturnValueOnce(slow.promise)
+  const input = wrapper.get('textarea')
+  await input.setValue('Ancien')
+  await tick()
+  expect(wrapper.text()).toContain('Enregistrement…')
+  await input.setValue('Dernier')
+  await tick()
+  slow.resolve(Response.json({ description: 'Ancien', travelRadiusKm: null }))
+  await flushPromises()
+  expect(input.element.value).toBe('Dernier')
+  expect(wrapper.text()).not.toContain('Enregistré à')
+  await tick()
+  expect(write).toHaveBeenCalledTimes(2)
+  expect(write).toHaveBeenLastCalledWith({ description: 'Dernier', travelRadiusKm: null })
+})
+
+it('keeps unsaved text after failure and retries only on request', async () => {
+  const { wrapper, write, tick, action } = await setup()
+  write.mockRejectedValueOnce(new Error('Unavailable'))
+  await wrapper.get('textarea').setValue('Conserver')
+  await tick()
+  expect(wrapper.text()).toContain('Échec de l’enregistrement')
+  await tick()
+  expect(write).toHaveBeenCalledTimes(1)
+  await action('Réessayer').trigger('click')
+  await flushPromises()
+  expect(write).toHaveBeenCalledTimes(2)
+  expect(wrapper.text()).toContain('Enregistré à')
+})
+
+it('waits for connectivity before saving', async () => {
+  const { wrapper, write, tick } = await setup()
+  const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  window.dispatchEvent(new Event('offline'))
+  await wrapper.get('textarea').setValue('Hors ligne')
+  await tick()
+  expect(wrapper.text()).toContain('Vous êtes hors connexion')
+  expect(write).not.toHaveBeenCalled()
+  online.mockReturnValue(true)
+  window.dispatchEvent(new Event('online'))
+  await tick()
+  expect(write).toHaveBeenCalledTimes(1)
+})
+
+it('creates a course once and retains its identifier for the proof step', async () => {
+  const { wrapper, action, request, tick, router } = await setup('DRAFT', 'studies')
+  await action('Saisir ma formation manuellement').trigger('click')
+  await action('Saisir le nom de ma formation').trigger('click')
+  const [school, title] = wrapper.findAll('input[type="text"][required]')
+  await school!.setValue('Université')
+  await title!.setValue('Master')
+  await tick()
+  expect(request.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false)
+  await wrapper.get('input[type=date]').setValue('2025-09-01')
+  await wrapper.get('form').trigger('focusin')
+  await tick()
+  expect(request.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false)
+  await wrapper.get('form').trigger('focusout')
+  await tick()
+  expect(request.mock.calls.filter(([, options]) => options?.method === 'POST')).toHaveLength(1)
+  expect(router.currentRoute.value.name).toBe('student-studies')
+  expect(wrapper.text()).toContain('Enregistré à')
+  vi.useRealTimers()
+  await wrapper.get('form').trigger('submit')
+  await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-verification'))
+  expect(request.mock.calls.filter(([, options]) => options?.method)).toHaveLength(1)
+  expect(sessionStorage.getItem('epolia:active-education:["student",false]')).toBe('course')
+})

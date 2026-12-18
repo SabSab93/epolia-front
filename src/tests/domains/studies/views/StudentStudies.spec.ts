@@ -126,6 +126,7 @@ it('saves the chosen offer without loading or displaying services', async () => 
   expect(api.createEducation).toHaveBeenCalledWith(
     { catalogOfferId: mba.id, startDate: '2026-06-10', endDate: null },
     expect.any(String),
+    false,
   )
   expect(api.updateEducation).not.toHaveBeenCalled()
   expect(wrapper.text()).toContain('Formation enregistrée')

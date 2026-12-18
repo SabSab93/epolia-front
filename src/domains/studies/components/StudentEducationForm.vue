@@ -1,5 +1,11 @@
 <template>
-  <form novalidate class="flex min-w-0 flex-col gap-epolia-lg" @submit.prevent="save">
+  <form
+    novalidate
+    class="flex min-w-0 flex-col gap-epolia-lg"
+    @focusin="editing = true"
+    @focusout="editing = false"
+    @submit.prevent="save"
+  >
     <fieldset :disabled="saving" class="flex min-w-0 flex-col gap-epolia-lg">
       <legend class="sr-only">Formation de l’étudiant</legend>
       <template v-if="mode === 'stored' && education">
@@ -172,7 +178,7 @@
     <BaseAlert :message="error" announcement="assertive" variant="error" />
     <BaseButton
       type="submit"
-      label="Enregistrer ma formation"
+      :label="managed ? 'Continuer' : 'Enregistrer ma formation'"
       :disabled="!canSave"
       :loading="saving"
     />
@@ -196,10 +202,13 @@ import BaseTitle from '@/shared/components/BaseTitle.vue'
 const props = defineProps<{ education?: IEducationDto; reference?: string; offerDetail?: string }>()
 const emit = defineEmits<{
   saved: [row: IEducationDto]
+  draftCreated: [row: IEducationDto]
   busy: [value: boolean]
   dirty: [value: boolean]
 }>()
 const {
+  managed,
+  editing,
   mode,
   schoolSearch,
   searchHint,

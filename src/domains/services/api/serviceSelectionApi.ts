@@ -1,3 +1,4 @@
+import { draftHeaders } from '@/domains/onboarding/studentDraftRequest'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
 import type {
   IServiceDomainDto,
@@ -94,10 +95,14 @@ export async function loadServiceSelection(signal: AbortSignal): Promise<IServic
   }
 }
 
-export async function saveServiceSelection(revision: string, specialtyIds: string[]) {
+export async function saveServiceSelection(
+  revision: string,
+  specialtyIds: string[],
+  automatic = false,
+) {
   const response = await useAuthStore().authenticatedFetch(path, {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { ...draftHeaders(automatic), 'Content-Type': 'application/json' },
     body: JSON.stringify({ revision, specialtyIds }),
   })
   const updated = selection(await response.json())

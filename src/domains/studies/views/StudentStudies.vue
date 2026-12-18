@@ -37,8 +37,10 @@
   </section>
   <StudentEducationForm
     v-else-if="page === 'form'"
+    :key="current?.id"
     :education="current"
     :offer-detail="offerDetail"
+    @draft-created="onDraftCreated"
     @saved="onSaved"
     @busy="busy = $event"
     @dirty="dirty = $event"
@@ -54,9 +56,10 @@ import BaseButton from '@/shared/components/BaseButton.vue'
 import BaseLoader from '@/shared/components/BaseLoader.vue'
 
 const props = defineProps<{ resumeRecordId?: string }>()
-const emit = defineEmits<{ saved: [recordId: string]; restored: [saved: boolean] }>()
-const { current, page, busy, dirty, offerDetail, onSaved, load } = useStudentStudies(
-  emit,
-  props.resumeRecordId,
-)
+const emit = defineEmits<{
+  saved: [recordId: string]
+  restored: [saved: boolean, recordId?: string]
+}>()
+const { current, page, busy, dirty, offerDetail, onSaved, onDraftCreated, load } =
+  useStudentStudies(emit, props.resumeRecordId)
 </script>

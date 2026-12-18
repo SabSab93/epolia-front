@@ -13,7 +13,12 @@ vi.mock('@/domains/onboarding/studentSteps', async (importOriginal) => {
     ...actual,
     studentSteps: [
       ...actual.studentSteps.filter((step) => step.id === 'studies'),
-      { id: 'example', title: 'Étape de test', component: { template: '<p>Deuxième écran</p>' } },
+      {
+        id: 'example',
+        label: 'Étape de test',
+        title: 'Étape de test',
+        component: { template: '<p>Deuxième écran</p>' },
+      },
     ],
   }
 })
@@ -74,7 +79,9 @@ it('keeps keyboard focus when a slow studies request finishes and advances only 
   save.resolve(Response.json(updated))
   await vi.waitFor(() => expect(wrapper.get('h1').text()).toBe('Étape de test'))
   expect(document.activeElement).toBe(wrapper.get('h1').element)
-  expect(wrapper.get('[role="group"] [aria-live="polite"]').text()).toBe('2/2')
+  expect(wrapper.get('[role="group"] [aria-live="polite"]').text()).toBe(
+    'Étape 2 sur 2 · Étape de test',
+  )
   expect(requests).toHaveBeenCalledTimes(2)
   requests.mockResolvedValueOnce(
     Response.json([{ ...updated, id: 'other', school: 'Autre école' }, updated]),
@@ -118,26 +125,26 @@ it('protects edits when switching to the dev replay, then reloads the saved reco
     Response.json([saved]),
   )
   await wrapper.get('input[type="date"]').setValue('2026-09-02')
-  const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
-  try {
-    const replay = { name: 'student-studies', query: { recommencer: '1' } }
-    await router.push(replay)
-    expect(router.currentRoute.value.query.recommencer).toBeUndefined()
-    expect(wrapper.get<HTMLInputElement>('input[type="date"]').element.value).toBe('2026-09-02')
-    await router.push(replay)
+  async function enterReplay(choice: string) {
+    const navigation = router.push({ name: 'student-studies', query: { recommencer: '1' } })
     await flushPromises()
-    expect(wrapper.get<HTMLInputElement>('input[type="date"]').element.value).toBe('')
-    expect(wrapper.get('[aria-current="step"]').text()).not.toContain('Terminée')
-    router.back()
-    await vi.waitFor(() =>
-      expect(wrapper.get<HTMLInputElement>('input[type="date"]').element.value).toBe(
-        saved.startDate,
-      ),
+    const buttons = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button'),
     )
-    expect(wrapper.get('[aria-current="step"]').text()).toContain('Terminée')
-    expect(confirm).toHaveBeenCalledTimes(2)
-    expect(requests).toHaveBeenCalledTimes(3)
-  } finally {
-    confirm.mockRestore()
+    buttons.find((button) => button.textContent?.trim() === choice)!.click()
+    await navigation
   }
+  await enterReplay('Rester')
+  expect(router.currentRoute.value.query.recommencer).toBeUndefined()
+  expect(wrapper.get<HTMLInputElement>('input[type="date"]').element.value).toBe('2026-09-02')
+  await enterReplay('Quitter sans enregistrer')
+  await flushPromises()
+  expect(wrapper.get<HTMLInputElement>('input[type="date"]').element.value).toBe('')
+  expect(wrapper.get('[aria-current="step"]').text()).not.toContain('Terminée')
+  router.back()
+  await vi.waitFor(() =>
+    expect(wrapper.get<HTMLInputElement>('input[type="date"]').element.value).toBe(saved.startDate),
+  )
+  expect(wrapper.get('[aria-current="step"]').text()).toContain('Terminée')
+  expect(requests).toHaveBeenCalledTimes(3)
 })

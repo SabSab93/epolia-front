@@ -1,3 +1,5 @@
+import { isDraftConflict } from '@/domains/onboarding/studentDraftRequest'
+import { useStepDraft } from '@/domains/onboarding/composables/useStudentDraft'
 import { amountText, formatServiceAmount } from '@/domains/services/formatServiceAmount'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
@@ -46,6 +48,8 @@ export function useStudentPricing(emit: {
   const status = ref<'loading' | 'ready' | 'error'>('loading')
   const savingMode = ref<PriceSaveModeTypes>()
   const saving = computed(() => savingMode.value !== undefined)
+  // The server may have applied a write even when its response was lost.
+  const unconfirmed = ref(new Set<string>())
   const message = ref('')
   const savedMode = ref<PriceSaveModeTypes>()
   const request = new AbortController()
@@ -58,6 +62,7 @@ export function useStudentPricing(emit: {
   function dirty(item: IServicePriceDto) {
     const draft = drafts.value[item.id]
     if (!draft || !item.eligible || !guide(item)) return false
+    if (unconfirmed.value.has(item.id)) return true
     if (item.priceCents === null) return draft.amount.trim() !== ''
     return draft.pricingType !== item.pricingType || parseCents(draft.amount) !== item.priceCents
   }
@@ -101,13 +106,14 @@ export function useStudentPricing(emit: {
     }
   })
 
-  function applyPrices(prices: IServicePriceDto[]) {
+  function applyPrices(prices: IServicePriceDto[], preserve: Record<string, IPriceDraft> = {}) {
+    unconfirmed.value.clear()
     items.value = prices
     const next: Record<string, IPriceDraft> = {}
     for (const item of prices) {
       const initial = item.pricingType ?? item.guides[0]?.pricingType
       if (initial) {
-        next[item.id] = {
+        next[item.id] = preserve[item.id] ?? {
           pricingType: initial,
           amount: item.priceCents === null ? '' : String(item.priceCents / 100).replace('.', ','),
         }
@@ -188,7 +194,7 @@ export function useStudentPricing(emit: {
       : 'Remplacez le tarif enregistré par un montant valide.'
   }
 
-  async function submit(mode: PriceSaveModeTypes) {
+  async function submit(mode: PriceSaveModeTypes, automatic = false) {
     if (saving.value || !(mode === 'draft' ? canSaveDraft.value : canSavePrices.value)) return
     if (mode === 'final' && !hasChanges.value) {
       savedMode.value = 'final'
@@ -202,13 +208,26 @@ export function useStudentPricing(emit: {
       if (!draft || priceCents === null) return
       changes.push({ id: item.id, pricingType: draft.pricingType, priceCents })
     }
+    const sent = new Map(Object.entries(drafts.value).map(([id, draft]) => [id, { ...draft }]))
     savingMode.value = mode
     message.value = ''
     savedMode.value = undefined
     try {
-      const saved = await saveServicePrices(changes, signal)
+      const saved = await saveServicePrices(changes, signal, automatic)
       if (signal.aborted) return
-      applyPrices(saved)
+      const preserve: Record<string, IPriceDraft> = {}
+      if (managed && mode === 'draft') {
+        for (const [id, draft] of Object.entries(drafts.value)) {
+          const previous = sent.get(id)
+          if (
+            previous?.amount !== draft.amount ||
+            previous.pricingType !== draft.pricingType ||
+            changes.some((change) => change.id === id)
+          )
+            preserve[id] = draft
+        }
+      }
+      applyPrices(saved, preserve)
       const allSaved = hasSavedPrices(saved)
       if (mode === 'final' && allSaved) {
         savedMode.value = 'final'
@@ -219,6 +238,8 @@ export function useStudentPricing(emit: {
       }
     } catch (error) {
       if (signal.aborted) return
+      if (isDraftConflict(error)) throw error
+      for (const { id } of changes) unconfirmed.value.add(id)
       message.value =
         error instanceof ApiError &&
         [
@@ -236,13 +257,34 @@ export function useStudentPricing(emit: {
 
   onMounted(load)
   onBeforeUnmount(() => request.abort())
-  onBeforeRouteLeave(
-    () =>
-      !saving.value &&
-      (!hasChanges.value || window.confirm('Quitter sans enregistrer vos tarifs ?')),
-  )
+  const managed = useStepDraft({
+    changes: () =>
+      hasChanges.value
+        ? JSON.stringify(
+            changedItems.value.map(({ id }) => [
+              id,
+              drafts.value[id]?.amount,
+              drafts.value[id]?.pricingType,
+            ]),
+          )
+        : null,
+    busy: () => saving.value,
+    canSave: () => canSaveDraft.value,
+    async save(automatic) {
+      await submit('draft', automatic)
+      return savedMode.value === 'draft'
+    },
+  })
+  if (!managed)
+    onBeforeRouteLeave(
+      () =>
+        !saving.value &&
+        (!hasChanges.value || window.confirm('Quitter sans enregistrer vos tarifs ?')),
+    )
 
   return {
+    lockInputs: computed(() => saving.value && (!managed || savingMode.value === 'final')),
+    managed,
     items,
     drafts,
     status,

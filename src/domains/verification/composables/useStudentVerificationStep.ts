@@ -1,11 +1,9 @@
 import { computed, inject, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
 import { savedStepRecordsKey } from '@/domains/onboarding/studentSteps'
 import { listEducations } from '@/domains/studies/api/studiesApi'
 import { useStudentVerificationHistory } from '@/domains/verification/composables/useStudentVerificationHistory'
 
 export function useStudentVerificationStep(onRestored: (saved: boolean) => void) {
-  const router = useRouter()
   const savedSteps = inject(savedStepRecordsKey)
   const { verification, loading, error, reload } = useStudentVerificationHistory()
   const educationId = ref('')
@@ -27,7 +25,7 @@ export function useStudentVerificationStep(onRestored: (saved: boolean) => void)
         const educations = await listEducations(request.signal)
         if (request.signal.aborted) return
         const onlyEducation = educations.length === 1 ? educations[0] : undefined
-        const selected = savedId ? educations.find(({ id }) => id === savedId) : onlyEducation
+        const selected = educations.find(({ id }) => id === savedId) ?? onlyEducation
         educationId.value = selected?.id ?? ''
         educationState.value = 'ready'
       } catch {
@@ -57,6 +55,5 @@ export function useStudentVerificationStep(onRestored: (saved: boolean) => void)
       else educationAttempt.value += 1
     },
     refreshVerification: reload,
-    viewStatus: () => router.push({ name: 'student-verification-status' }),
   }
 }

@@ -59,6 +59,12 @@ export function createAppRouter(history: RouterHistory, pinia?: Pinia) {
         component: () => import('@/domains/verification/views/StudentVerificationStatus.vue'),
       },
       {
+        path: '/compte/parcours-etudiant/reprendre',
+        name: 'student-resume',
+        meta: { title: 'Reprendre votre inscription', requiresAuth: true, studentOnly: true },
+        component: () => import('@/domains/onboarding/views/StudentResume.vue'),
+      },
+      {
         path: '/compte/parcours-etudiant',
         component: () => import('@/domains/onboarding/views/StudentOnboarding.vue'),
         meta: { requiresAuth: true, studentOnly: true },

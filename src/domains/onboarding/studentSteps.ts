@@ -10,6 +10,7 @@ import { loadStudentVerificationHistory } from '@/domains/verification/api/stude
 export const studentSteps = [
   {
     id: 'identity',
+    label: 'Identité',
     title: 'Présentez-vous',
     component: () => import('@/domains/profile/views/StudentIdentity.vue'),
     async hasSavedData(signal: AbortSignal) {
@@ -22,12 +23,14 @@ export const studentSteps = [
   },
   {
     id: 'studies',
+    label: 'Études',
     title: 'Vos études',
     component: () => import('@/domains/studies/views/StudentStudies.vue'),
     hasSavedData: hasSavedEducation,
   },
   {
     id: 'verification',
+    label: 'Justificatif',
     title: "Votre justificatif d'étudiant",
     component: () => import('@/domains/verification/views/StudentVerificationStep.vue'),
     hasSavedData: async (signal: AbortSignal) =>
@@ -35,6 +38,7 @@ export const studentSteps = [
   },
   {
     id: 'services',
+    label: 'Compétences',
     title: 'Que proposez-vous ?',
     component: () => import('@/domains/services/views/StudentServices.vue'),
     hasSavedData: async (signal: AbortSignal) =>
@@ -42,12 +46,14 @@ export const studentSteps = [
   },
   {
     id: 'pricing',
+    label: 'Tarifs et disponibilités',
     title: 'Tarif et disponibilités',
     component: () => import('@/domains/services/views/StudentPricing.vue'),
     hasSavedData: async (signal: AbortSignal) => hasSavedPrices(await loadServicePrices(signal)),
   },
   {
     id: 'summary',
+    label: 'Récapitulatif',
     title: 'Vérifiez votre profil',
     component: () => import('@/domains/onboarding/views/StudentSummary.vue'),
   },
@@ -63,6 +69,18 @@ export function firstStudentStepDestination() {
 
 export function isStudentReplay(query: LocationQuery) {
   return import.meta.env.DEV && query.recommencer === '1'
+}
+
+export function educationKey(owner: string, replay: boolean) {
+  return 'epolia:active-education:' + JSON.stringify([owner, replay])
+}
+
+export function readEducationId(owner: string | undefined, replay: boolean) {
+  try {
+    return owner ? (sessionStorage.getItem(educationKey(owner, replay)) ?? undefined) : undefined
+  } catch {
+    return undefined
+  }
 }
 
 export const savedStepRecordsKey: InjectionKey<Readonly<Ref<Record<string, string | undefined>>>> =
