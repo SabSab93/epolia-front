@@ -36,9 +36,9 @@
         label="Rechercher"
         class="gap-0 px-epolia-xs py-epolia-sm @min-[17rem]:[&>span]:sr-only"
       >
-        <template #icon-left
-          ><BaseIcon :icon="SearchIcon" :size="20" class="@max-[17rem]:hidden"
-        /></template>
+        <template #icon-left>
+          <BaseIcon :icon="SearchIcon" :size="20" class="@max-[17rem]:hidden" />
+        </template>
       </BaseButton>
     </form>
     <ul

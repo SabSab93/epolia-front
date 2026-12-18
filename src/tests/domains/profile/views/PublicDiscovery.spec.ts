@@ -161,16 +161,21 @@ it.each([true, false])(
     const { view } = await openHome()
     const account = 'nav a[href="/compte/particulier"]'
     expect(view.find(account).exists()).toBe(false)
+    const input = view.get<HTMLInputElement>('input[name="q"]')
+    await input.setValue('cours')
+    await view.get('form[role="search"]').trigger('submit')
+    await input.setValue('cours de')
     response.resolve(
       Response.json({ id: 'owner', roles: ['CUSTOMER'], email: null, emailVerified: verified }),
     )
     await vi.waitFor(() => expect(view.text()).toContain('Se déconnecter'))
     await vi.waitFor(() => expect(view.findAll('a[href^="/etudiants/"]')).toHaveLength(2))
     expect(view.find(account).exists()).toBe(verified)
-    expect(
-      vi
-        .mocked(fetch)
-        .mock.calls.filter(([url]) => new URL(String(url)).pathname === '/api/student-profiles'),
-    ).toHaveLength(2)
+    expect(input.element.value).toBe('cours de')
+    const pages = vi
+      .mocked(fetch)
+      .mock.calls.map(([url]) => new URL(String(url)))
+      .filter((url) => url.pathname === '/api/student-profiles')
+    expect(pages.map((url) => url.searchParams.get('q'))).toEqual([null, 'cours'])
   },
 )

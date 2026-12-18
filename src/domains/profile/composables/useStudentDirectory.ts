@@ -69,14 +69,17 @@ export function useStudentDirectory() {
     return load(request.signal)
   }
 
+  void reload()
   watch(
     () => auth.user?.id,
-    () => {
+    (id, previous) => {
+      // The public page can already be in use when startup authentication finishes.
+      if (!previous && id && auth.isRestoring) return
       activeQuery.value = ''
       searchText.value = ''
       reload()
     },
-    { immediate: true, flush: 'sync' },
+    { flush: 'sync' },
   )
   onScopeDispose(() => request?.abort())
   const rows = ref<HTMLUListElement | null>(null)
