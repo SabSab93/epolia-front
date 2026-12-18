@@ -1,3 +1,4 @@
+import { ApiError } from '@/shared/api/apiClient'
 import { nextTick, onScopeDispose, ref, watch } from 'vue'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
 import { loadStudentPage } from '@/domains/profile/api/studentDirectoryApi'
@@ -23,14 +24,18 @@ export function useStudentDirectory() {
     failed.value = false
     loading.value = true
     try {
-      const page = await loadStudentPage(signal, nextCursor.value)
+      const cursor = nextCursor.value
+      const page = await loadStudentPage(signal, cursor)
       if (signal.aborted) return
+      if (!cursor) students.value = []
       const seen = new Set(students.value.map((student) => student.userId))
       students.value.push(...page.items.filter((student) => !seen.has(student.userId)))
       nextCursor.value = page.nextCursor
       return true
-    } catch {
-      if (!signal.aborted) failed.value = true
+    } catch (error) {
+      if (signal.aborted) return
+      if (error instanceof ApiError && error.status === 400) nextCursor.value = null
+      failed.value = true
     } finally {
       if (!signal.aborted) loading.value = false
     }
@@ -50,7 +55,7 @@ export function useStudentDirectory() {
   async function continueReading(event: MouseEvent) {
     if (loading.value || continuing.value) return
     const control = event.currentTarget
-    const previous = students.value.length
+    const previous = nextCursor.value ? students.value.length : 0
     continuing.value = true
     const completed = await loadMore()
     await nextTick()
