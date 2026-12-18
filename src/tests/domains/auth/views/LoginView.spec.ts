@@ -81,7 +81,7 @@ it.each([
         : 'home'
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe(destination))
     await vi.waitFor(() =>
-      expect(wrapper.get('h1').text()).toBe(
+      expect(wrapper.get(destination === 'home' ? '#student-directory-title' : 'h1').text()).toBe(
         !emailVerified ? 'Vérification' : student ? studentSteps[0].title : 'Liste des étudiants',
       ),
     )

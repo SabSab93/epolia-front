@@ -34,10 +34,6 @@ export function useHomeView() {
     content.value?.focus()
   }
 
-  function openRegistration() {
-    return router.push({ name: 'choose-role' })
-  }
-
   function openLogin() {
     return router.push({ name: 'login' })
   }
@@ -50,7 +46,6 @@ export function useHomeView() {
     signedOut,
     retrySession,
     signOut,
-    openRegistration,
     openLogin,
   }
 }

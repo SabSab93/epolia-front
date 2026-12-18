@@ -62,7 +62,7 @@ it.each([true, false])(
     const view = mountDirectory()
     expect(view.get('[role="status"]').text()).toContain('Chargement…')
     await flushPromises()
-    expect(view.get('h1').text()).toBe('Liste des étudiants')
+    expect(view.get('#student-directory-title').text()).toBe('Liste des étudiants')
     const rows = view.findAll('section > ul > li')
     expect(rows).toHaveLength(2)
     expect(rows[0]!.get('a').attributes('href')).toBe('/etudiants/' + student(0).userId)
@@ -276,5 +276,77 @@ it('chooses a single rate using the submitted query, not the next draft', async 
   expect(card.text()).toContain('40\u00a0€')
   expect(card.text()).not.toContain('Aide')
   expect(card.text()).not.toContain('18,50')
+  view.unmount()
+})
+
+it('previews ten cards, reveals the cached remainder, then requests the next page', async () => {
+  const results = Array.from({ length: 20 }, (_, index) => ({
+    ...student(1),
+    userId: 'ade1710b-9fec-42c6-961c-be8bb1f6b2' + (10 + index),
+  }))
+  read.mockResolvedValueOnce(page(results, 'next')).mockResolvedValueOnce(page([student(0)]))
+  const view = mountDirectory()
+  await flushPromises()
+  const cards = () => view.findAll('[data-student-id]')
+  expect(cards()).toHaveLength(10)
+  expect(view.text()).toContain('20+ étudiants trouvés')
+  const more = view.get<HTMLButtonElement>('section > button')
+  more.element.focus()
+  await more.trigger('click')
+  await flushPromises()
+  expect(read).toHaveBeenCalledTimes(1)
+  expect(cards()).toHaveLength(20)
+  expect(document.activeElement).toBe(cards()[10]!.element)
+  await more.trigger('click')
+  await flushPromises()
+  expect(read).toHaveBeenCalledTimes(2)
+  expect(cards()).toHaveLength(21)
+  expect(view.text()).toContain('21 étudiants trouvés')
+  view.unmount()
+})
+
+it('removes the active search with the all-results button and restores input focus', async () => {
+  read
+    .mockResolvedValueOnce(page())
+    .mockResolvedValueOnce(page([student(1)]))
+    .mockResolvedValueOnce(page())
+  const view = mountDirectory()
+  await flushPromises()
+  await view.get('input').setValue('Dépannage')
+  await view.get('form').trigger('submit')
+  await flushPromises()
+  expect(view.text()).toContain('1 étudiant trouvé')
+  expect(view.get('#student-directory-title').text()).toBe('Résultat de la recherche')
+  const clear = view.findAll('button').find((button) => button.text() === 'Tout voir')!
+  await clear.trigger('click')
+  await flushPromises()
+  expect(document.activeElement).toBe(view.get('input').element)
+  expect(view.text()).not.toContain('Tout voir')
+  expect(view.text()).toContain('2 étudiants trouvés')
+  expect(new URL(String(read.mock.calls.at(-1)![0])).search).toBe('')
+  view.unmount()
+})
+
+it('shows and focuses the next result after exactly ten cards with a cursor', async () => {
+  read
+    .mockResolvedValueOnce(
+      page(
+        Array.from({ length: 10 }, (_, index) => student(index)),
+        'next',
+      ),
+    )
+    .mockResolvedValueOnce(
+      page([{ ...student(1), userId: 'ade1710b-9fec-42c6-961c-be8bb1f6b260' }]),
+    )
+  const view = mountDirectory()
+  await flushPromises()
+  const more = view.get<HTMLButtonElement>('section > button')
+  more.element.focus()
+  await more.trigger('click')
+  await flushPromises()
+  const cards = view.findAll('[data-student-id]')
+  expect(cards).toHaveLength(11)
+  expect(document.activeElement).toBe(cards[10]!.element)
+  expect(view.find('section > button').exists()).toBe(false)
   view.unmount()
 })

@@ -121,7 +121,7 @@ describe('private routes', () => {
     await router.push('/')
     const wrapper = mount(App, { attachTo: document.body, global: { plugins: [pinia, router] } })
 
-    expect(wrapper.get('h1').text()).toBe('Liste des étudiants')
+    expect(wrapper.get('h1').text()).toContain('Trouvez un')
     expect(wrapper.text()).toContain('Vérification de la session')
     expect(wrapper.findAll('button').map((button) => button.text())).toEqual(['Rechercher'])
     verification.resolve(new Response(null, { status: 503 }))

@@ -3,7 +3,7 @@ import { ref, watch } from 'vue'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
 
 function initialVisit() {
-  return { query: '', studentId: '', lastVisibleId: '', top: 0, pages: 1 }
+  return { query: '', expanded: false, studentId: '', lastVisibleId: '', top: 0, pages: 1 }
 }
 
 // Only keep a reading position in memory. Public results are always fetched again.
