@@ -10,7 +10,30 @@ export function useStudentDirectory() {
   const nextCursor = ref<string | null>(null)
   const loading = ref(false)
   const failed = ref(false)
+  const searchText = ref('')
+  const activeQuery = ref('')
+  const searchError = ref('')
   let request: AbortController | undefined
+
+  function submitSearch() {
+    const text = searchText.value.trim().replace(/\s+/g, ' ')
+    if (text && text.normalize('NFD').replace(/\p{M}/gu, '').length < 3) {
+      searchError.value = 'Saisissez au moins 3 caractères.'
+      return
+    }
+    if (loading.value && text === activeQuery.value) return
+    activeQuery.value = text
+    return reload()
+  }
+
+  watch(
+    searchText,
+    (value) => {
+      searchError.value = ''
+      if (!value.trim() && activeQuery.value) submitSearch()
+    },
+    { flush: 'sync' },
+  )
 
   function reload() {
     request?.abort()
@@ -25,7 +48,7 @@ export function useStudentDirectory() {
     loading.value = true
     try {
       const cursor = nextCursor.value
-      const page = await loadStudentPage(signal, cursor)
+      const page = await loadStudentPage(signal, cursor, activeQuery.value)
       if (signal.aborted) return
       if (!cursor) students.value = []
       const seen = new Set(students.value.map((student) => student.userId))
@@ -46,7 +69,15 @@ export function useStudentDirectory() {
     return load(request.signal)
   }
 
-  watch(() => auth.user?.id, reload, { immediate: true, flush: 'sync' })
+  watch(
+    () => auth.user?.id,
+    () => {
+      activeQuery.value = ''
+      searchText.value = ''
+      reload()
+    },
+    { immediate: true, flush: 'sync' },
+  )
   onScopeDispose(() => request?.abort())
   const rows = ref<HTMLUListElement | null>(null)
   const empty = ref<HTMLElement | null>(null)
@@ -68,5 +99,19 @@ export function useStudentDirectory() {
     }
     continuing.value = false
   }
-  return { students, nextCursor, loading, failed, reload, rows, empty, continuing, continueReading }
+  return {
+    students,
+    nextCursor,
+    loading,
+    failed,
+    reload,
+    rows,
+    empty,
+    continuing,
+    continueReading,
+    searchText,
+    activeQuery,
+    searchError,
+    submitSearch,
+  }
 }

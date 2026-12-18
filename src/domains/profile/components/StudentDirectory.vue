@@ -10,6 +10,37 @@
     >
       Liste des étudiants
     </BaseTitle>
+    <form
+      role="search"
+      aria-label="Rechercher une prestation"
+      class="grid grid-cols-1 items-start gap-epolia-xs @min-[17rem]:grid-cols-[1fr_auto]"
+      @submit.prevent="submitSearch"
+    >
+      <div
+        class="min-w-0 @min-[17rem]:[&_label]:sr-only @max-[17rem]:[&_input]:placeholder:text-transparent"
+        aria-live="polite"
+      >
+        <BaseInput
+          v-model="searchText"
+          name="q"
+          label="Rechercher une prestation"
+          placeholder="Rechercher une prestation"
+          autocomplete="off"
+          enterkeyhint="search"
+          :maxlength="100"
+          :error="searchError"
+        />
+      </div>
+      <BaseButton
+        type="submit"
+        label="Rechercher"
+        class="gap-0 px-epolia-xs py-epolia-sm @min-[17rem]:[&>span]:sr-only"
+      >
+        <template #icon-left
+          ><BaseIcon :icon="SearchIcon" :size="20" class="@max-[17rem]:hidden"
+        /></template>
+      </BaseButton>
+    </form>
     <ul
       v-if="students.length"
       ref="rows"
@@ -46,19 +77,34 @@
       tabindex="-1"
       role="status"
     >
-      Aucun étudiant pour le moment.
+      {{ activeQuery ? 'Aucune prestation trouvée.' : 'Aucun étudiant pour le moment.' }}
     </p>
   </section>
 </template>
 
 <script setup lang="ts">
+import SearchIcon from '~icons/material-symbols/search'
 import StudentResultCard from '@/domains/profile/components/StudentResultCard.vue'
 import { useStudentDirectory } from '@/domains/profile/composables/useStudentDirectory'
 import BaseAlert from '@/shared/components/BaseAlert.vue'
 import BaseButton from '@/shared/components/BaseButton.vue'
+import BaseIcon from '@/shared/components/BaseIcon.vue'
+import BaseInput from '@/shared/components/BaseInput.vue'
 import BaseLoader from '@/shared/components/BaseLoader.vue'
 import BaseTitle from '@/shared/components/BaseTitle.vue'
 
-const { students, nextCursor, loading, failed, rows, empty, continuing, continueReading } =
-  useStudentDirectory()
+const {
+  students,
+  nextCursor,
+  loading,
+  failed,
+  rows,
+  empty,
+  continuing,
+  continueReading,
+  searchText,
+  activeQuery,
+  searchError,
+  submitSearch,
+} = useStudentDirectory()
 </script>
