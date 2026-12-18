@@ -327,8 +327,10 @@ describe('adding a role to the current account', () => {
         new URL(String(url)).pathname === '/api/student-educations/me'
           ? [education]
           : new URL(String(url)).pathname === '/api/student-profiles/me'
-            ? { description: null }
-            : user,
+            ? { description: null, travelRadiusKm: null }
+            : new URL(String(url)).pathname === '/api/user-profiles/me'
+              ? { city: null }
+              : user,
       ),
     )
     vi.stubGlobal('fetch', fetchMock)

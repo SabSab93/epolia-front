@@ -1,6 +1,7 @@
 import type { InjectionKey, Ref } from 'vue'
 import type { LocationQuery } from 'vue-router'
 import { loadStudentPresentation } from '@/domains/profile/api/studentPresentationApi'
+import { loadProfileCity } from '@/domains/profile/api/profileCityApi'
 import { hasSavedSelection, loadServiceSelection } from '@/domains/services/api/serviceSelectionApi'
 import { hasSavedEducation } from '@/domains/studies/api/studiesApi'
 import { loadStudentVerificationHistory } from '@/domains/verification/api/studentVerificationApi'
@@ -10,8 +11,13 @@ export const studentSteps = [
     id: 'identity',
     title: 'Présentez-vous',
     component: () => import('@/domains/profile/views/StudentIdentity.vue'),
-    hasSavedData: async (signal: AbortSignal) =>
-      Boolean((await loadStudentPresentation(signal)).description),
+    async hasSavedData(signal: AbortSignal) {
+      const [profile, city] = await Promise.all([
+        loadStudentPresentation(signal),
+        loadProfileCity(signal),
+      ])
+      return Boolean(profile.description?.trim() && city?.trim() && profile.travelRadiusKm)
+    },
   },
   {
     id: 'studies',

@@ -1,7 +1,6 @@
 <template>
   <p class="text-epolia-body text-epolia-text-secondary">
-    Ces informations rassurent les particuliers. Seuls votre prénom, l’initiale de votre nom et
-    votre quartier sont publics.
+    Ces informations rassurent les particuliers.
   </p>
   <BaseLoader
     v-if="status === 'loading'"
@@ -18,8 +17,6 @@
     <BaseButton label="Réessayer" variant="secondary" @click="load" />
   </div>
   <form v-else class="flex min-w-0 flex-col gap-epolia-md" @submit.prevent="save">
-    <!-- Figma order: photo, presentation, address, travel radius. Only the
-         presentation belongs to this ticket; the other blocks come later. -->
     <div class="flex flex-col gap-epolia-xs">
       <BaseInput
         v-model="description"
@@ -34,62 +31,84 @@
         message="Citez votre formation et votre façon de travailler : c’est ce qui rassure le plus les clients."
       />
     </div>
+    <fieldset :disabled="saving" class="flex min-w-0 flex-col gap-epolia-md">
+      <BaseSearch
+        :id="cityId"
+        v-model="cityQuery"
+        v-model:open="cityOpen"
+        label="Ville"
+        placeholder="38000 Grenoble"
+        results-label="Ville"
+        :selected="city"
+        :has-options="cities.length > 0"
+        :message="cityError || cityMessage"
+        :message-type="cityError ? 'error' : 'info'"
+        :maxlength="100"
+        @reach-end="showMoreCities"
+      >
+        <BaseSearchOption
+          v-for="item in cities"
+          :key="item"
+          :value="item"
+          :label="item"
+          @select="chooseCity(item)"
+        />
+      </BaseSearch>
+      <BaseChoiceButtons
+        v-model="radiusChoice"
+        class="[&>div]:gap-epolia-2xs [&_label>span]:px-epolia-2xs"
+        legend="Jusqu’où pouvez-vous vous déplacer ?"
+        :options="radiusOptions"
+      />
+      <BaseInput
+        v-if="radiusChoice === 'other'"
+        :id="radiusId"
+        v-model="customRadius"
+        inputmode="numeric"
+        label="Autre distance (en km)"
+        :error="radiusError"
+      />
+    </fieldset>
     <BaseAlert :message="error" variant="error" announcement="assertive" />
     <BaseButton type="submit" label="Continuer" :loading="saving" />
   </form>
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, ref, watch } from 'vue'
-import {
-  loadStudentPresentation,
-  saveStudentPresentation,
-} from '@/domains/profile/api/studentPresentationApi'
+import { useStudentIdentity } from '@/domains/profile/composables/useStudentIdentity'
 import { studentPresentationMaxLength } from '@/domains/profile/models/dtos/studentPresentation.dto'
 import BaseAlert from '@/shared/components/BaseAlert.vue'
 import BaseButton from '@/shared/components/BaseButton.vue'
+import BaseChoiceButtons from '@/shared/components/BaseChoiceButtons.vue'
 import BaseInput from '@/shared/components/BaseInput.vue'
 import BaseLoader from '@/shared/components/BaseLoader.vue'
+import BaseSearch from '@/shared/components/BaseSearch.vue'
+import BaseSearchOption from '@/shared/components/BaseSearchOption.vue'
 
-const emit = defineEmits<{ saved: []; restored: [saved: boolean] }>()
-const status = ref<'loading' | 'ready' | 'error'>('loading')
-const description = ref('')
-const saving = ref(false)
-const error = ref('')
-const request = new globalThis.AbortController()
-
-async function load() {
-  status.value = 'loading'
-  try {
-    description.value = (await loadStudentPresentation(request.signal)).description ?? ''
-    status.value = 'ready'
-    emit('restored', description.value !== '')
-  } catch {
-    if (!request.signal.aborted) status.value = 'error'
-  }
-}
-
-async function save() {
-  if (saving.value) return
-  saving.value = true
-  error.value = ''
-  try {
-    await saveStudentPresentation(description.value, request.signal)
-    emit('saved')
-  } catch {
-    if (!request.signal.aborted) {
-      error.value =
-        'Votre présentation n’a pas pu être enregistrée. Votre saisie est conservée pour réessayer.'
-    }
-  } finally {
-    saving.value = false
-  }
-}
-
-// An edit makes the last error out of date.
-watch(description, () => {
-  error.value = ''
-})
-onBeforeUnmount(() => request.abort())
-load()
+const emit = defineEmits<{
+  saved: [recordId: undefined, complete: boolean]
+  restored: [saved: boolean]
+}>()
+const {
+  status,
+  description,
+  saving,
+  error,
+  load,
+  save,
+  cityId,
+  cityQuery,
+  cityOpen,
+  city,
+  cities,
+  cityMessage,
+  cityError,
+  chooseCity,
+  showMoreCities,
+  radiusId,
+  radiusChoice,
+  radiusOptions,
+  customRadius,
+  radiusError,
+} = useStudentIdentity(emit)
 </script>
