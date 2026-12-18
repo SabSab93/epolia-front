@@ -66,7 +66,12 @@ export async function loadStudentPage(
   ) {
     throw new Error('Invalid student page')
   }
-  const students = items.map(readStudent)
+  const students = items.map((item: unknown) => {
+    const student = readStudent(item)
+    const { education } = item as Record<string, unknown>
+    if (typeof education === 'string' && education.trim()) student.education = education.trim()
+    return student
+  })
   if (new Set(students.map((student) => student.userId)).size !== students.length)
     throw new Error('Duplicate student')
   return { items: students, nextCursor }

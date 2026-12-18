@@ -3,7 +3,7 @@ import { effectScope } from 'vue'
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
-import { loadStudentPage } from '@/domains/profile/api/studentDirectoryApi'
+import { loadPublicStudent, loadStudentPage } from '@/domains/profile/api/studentDirectoryApi'
 import { useStudentDirectory } from '@/domains/profile/composables/useStudentDirectory'
 
 const student = {
@@ -30,6 +30,32 @@ it('requests one public page and retains only public fields', async () => {
   expect(options).toMatchObject({ cache: 'no-store', credentials: 'omit' })
   expect(new Headers(options?.headers).has('Authorization')).toBe(false)
 })
+
+it('keeps only the public education title on directory cards', async () => {
+  const data = {
+    ...student,
+    education: '  BTS audiovisuel  ',
+    school: 'Private campus',
+    educationId: 'private',
+    verified: true,
+  }
+  read.mockResolvedValueOnce(Response.json({ ...page, items: [data] }))
+  const signal = new AbortController().signal
+  const results = await loadStudentPage(signal, null, 'Dépannage')
+  expect(results.items).toEqual([{ ...student, education: 'BTS audiovisuel' }])
+
+  const description = 'Présentation'
+  read.mockResolvedValueOnce(Response.json({ ...data, status: 'VISIBLE', description }))
+  expect(await loadPublicStudent(student.userId, signal)).toEqual({ ...student, description })
+})
+
+it.each([null, '   ', { title: 'Private title' }])(
+  'keeps the card available without a usable education title (%o)',
+  async (education) => {
+    read.mockResolvedValueOnce(Response.json({ ...page, items: [{ ...student, education }] }))
+    expect(await loadStudentPage(new AbortController().signal)).toEqual(page)
+  },
+)
 
 it.each([
   {},

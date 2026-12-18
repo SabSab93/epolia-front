@@ -20,6 +20,7 @@ const read = vi.fn<typeof fetch>()
 function student(index: number) {
   return {
     userId: 'ade1710b-9fec-42c6-961c-be8bb1f6b25' + index,
+    education: index ? undefined : 'BTS métiers de l’audiovisuel',
     publicIdentity: {
       firstName: index ? 'Léa' : 'Noé',
       lastNameInitial: 'D',
@@ -67,6 +68,9 @@ it.each([true, false])(
     expect(rows).toHaveLength(2)
     expect(rows[0]!.get('a').attributes('href')).toBe('/etudiants/' + student(0).userId)
     expect(rows[0]!.text()).toContain('Noé D.')
+    expect(rows[0]!.text()).toContain('BTS métiers de l’audiovisuel')
+    expect(rows[0]!.text()).not.toContain('Formation non renseignée')
+    expect(rows[1]!.text()).toContain('Formation non renseignée')
     expect(rows[0]!.text()).toContain('Installation')
     expect(rows[0]!.text()).not.toContain('Dépannage')
     expect(rows[1]!.text()).toContain('Dépannage')

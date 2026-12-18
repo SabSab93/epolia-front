@@ -15,8 +15,10 @@
             <img src="@/assets/svg/home/check.svg" alt="" class="size-3" />
           </template>
         </BaseAvatar>
-        <div class="grid min-w-0 flex-[1_1_6rem] grid-cols-1 gap-1.5 text-[0.8125rem]/[1.23]">
-          <div class="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+        <div
+          class="student-info grid min-w-0 flex-[1_1_6rem] grid-cols-1 gap-1.5 text-[0.8125rem]/[1.23]"
+        >
+          <div class="student-name flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
             <BaseTitle
               level="h2"
               class="min-w-0 max-w-full text-epolia-title-xs! leading-[1.1]! font-extrabold! [font-stretch:100%]!"
@@ -41,7 +43,7 @@
               >({{ student.reviews.count }} avis)</span
             >
           </div>
-          <p class="flex items-start gap-1.5 font-medium text-epolia-primary">
+          <p class="student-education flex items-start gap-1.5 font-medium text-epolia-primary">
             <img src="@/assets/svg/home/cap.svg" alt="" class="size-4 shrink-0" />
             <span class="min-w-0">{{ student.education || 'Formation non renseignée' }}</span>
           </p>
@@ -111,6 +113,19 @@ const { identity, initials, locationLabel, service, displayedServices } = useStu
 }
 
 @container (16rem <= width < 19rem) {
+  .student-info {
+    display: contents;
+  }
+
+  .student-name {
+    flex: 1 1 5rem;
+  }
+
+  .student-education {
+    order: 1;
+    flex-basis: 100%;
+  }
+
   .fixed-price {
     flex-direction: column;
     align-items: center;
