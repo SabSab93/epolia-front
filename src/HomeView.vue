@@ -1,5 +1,5 @@
 <template>
-  <div class="flex min-h-dvh flex-col">
+  <div class="flex min-h-dvh flex-col" :class="{ 'customer-home': showCustomerNavigation }">
     <main
       ref="content"
       tabindex="-1"
@@ -29,7 +29,7 @@
           <BaseButton
             label="Se déconnecter"
             variant="secondary"
-            class="self-end"
+            class="self-end @max-[14rem]:px-epolia-2xs"
             :loading="signingOut"
             @click="signOut"
           />
@@ -97,3 +97,17 @@ const {
   openLogin,
 } = useHomeView()
 </script>
+
+<style scoped>
+/* On short landscape screens let the whole page scroll, including the navigation. */
+@media (min-height: 30rem) {
+  .customer-home {
+    height: 100dvh;
+  }
+
+  .customer-home > main {
+    min-height: 0;
+    overflow-y: auto;
+  }
+}
+</style>
