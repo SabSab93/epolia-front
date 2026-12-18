@@ -102,3 +102,75 @@ it('allows a student to explore and sign out without displaying private account 
   await vi.waitFor(() => expect(view.text()).toContain('Se connecter'))
   expect(view.findAll('a[href^="/etudiants/"]')).toHaveLength(2)
 })
+
+it('connects verification to Explorer, account and back without reopening a verified code', async () => {
+  sessionStorage.setItem('epolia.access-token', 'customer-token')
+  const customer = {
+    id: 'customer',
+    email: 'qa@example.test',
+    roles: ['CUSTOMER'],
+    emailVerified: false,
+  }
+  const pinia = createPinia()
+  const router = createAppRouter(createMemoryHistory(), pinia)
+  const publicFetch = globalThis.fetch
+  vi.stubGlobal(
+    'fetch',
+    vi.fn<typeof fetch>(async (url, options) => {
+      const path = new URL(String(url)).pathname
+      if (path === '/api/auth/me') return Response.json(customer)
+      if (path === '/api/auth/email-verification/verify') {
+        customer.emailVerified = true
+        return Response.json({ emailVerified: true })
+      }
+      if (path === '/api/user-profiles/me') {
+        expect(customer.emailVerified).toBe(true)
+        return Response.json({ userId: customer.id, firstName: 'Nina', lastName: 'Martin' })
+      }
+      return publicFetch(url, options)
+    }),
+  )
+  await router.push('/')
+  await router.push('/compte/confirmer-e-mail')
+  const view = mount(App, { attachTo: document.body, global: { plugins: [pinia, router] } })
+  expect(view.find('nav[aria-label="Navigation principale"]').exists()).toBe(false)
+  await view.get('input[name="code"]').setValue('482917')
+  await view.get('form').trigger('submit')
+  await vi.waitFor(() => expect(view.get('h1').text()).toBe('Liste des étudiants'))
+  const account = 'nav a[href="/compte/particulier"]'
+  expect(view.get('nav a[href="/"]').attributes('aria-current')).toBe('page')
+  await view.get(account).trigger('click')
+  await vi.waitFor(() => expect(view.text()).toContain('Nina Martin'))
+  await view.get('nav a[href="/"]').trigger('click')
+  await vi.waitFor(() => expect(view.findAll('a[href^="/etudiants/"]')).toHaveLength(2))
+  expect(view.text()).not.toContain('Nina Martin')
+  expect(view.get(account).text()).toContain('Compte')
+  router.back()
+  await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('customer-account'))
+  router.back()
+  await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('home'))
+  expect(view.find('input[name="code"]').exists()).toBe(false)
+})
+
+it.each([true, false])(
+  'reveals account access only after a slow verified customer restoration (verified: %s)',
+  async (verified) => {
+    const response = deferred<Response>()
+    sessionStorage.setItem('epolia.access-token', 'session')
+    session.mockReturnValueOnce(response.promise)
+    const { view } = await openHome()
+    const account = 'nav a[href="/compte/particulier"]'
+    expect(view.find(account).exists()).toBe(false)
+    response.resolve(
+      Response.json({ id: 'owner', roles: ['CUSTOMER'], email: null, emailVerified: verified }),
+    )
+    await vi.waitFor(() => expect(view.text()).toContain('Se déconnecter'))
+    await vi.waitFor(() => expect(view.findAll('a[href^="/etudiants/"]')).toHaveLength(2))
+    expect(view.find(account).exists()).toBe(verified)
+    expect(
+      vi
+        .mocked(fetch)
+        .mock.calls.filter(([url]) => new URL(String(url)).pathname === '/api/student-profiles'),
+    ).toHaveLength(2)
+  },
+)
