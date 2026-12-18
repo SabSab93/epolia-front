@@ -253,3 +253,28 @@ it('ignores a late result and distinguishes an empty search from an empty direct
   expect(view.text()).toContain('Aucun étudiant pour le moment.')
   view.unmount()
 })
+
+it('chooses a single rate using the submitted query, not the next draft', async () => {
+  const result = student(0)
+  result.services.push({
+    id: 'hors-cesu-193',
+    label: 'Installation vidéo',
+    pricingType: 'FIXED',
+    priceCents: 4000,
+  })
+  result.services[0]!.label = 'Aide installation vidéo'
+  read.mockResolvedValueOnce(page([result])).mockResolvedValueOnce(page([result]))
+  const view = mountDirectory()
+  await flushPromises()
+  expect(view.text()).toContain('Aide installation vidéo')
+  await view.get('input').setValue('installation')
+  await view.get('form').trigger('submit')
+  await flushPromises()
+  await view.get('input').setValue('vidéo')
+  const card = view.get('[data-student-id]')
+  expect(card.text()).toContain('Installation vidéo')
+  expect(card.text()).toContain('40\u00a0€')
+  expect(card.text()).not.toContain('Aide')
+  expect(card.text()).not.toContain('18,50')
+  view.unmount()
+})

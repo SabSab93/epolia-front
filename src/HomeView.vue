@@ -3,7 +3,7 @@
     <main
       ref="content"
       tabindex="-1"
-      class="epolia-screen-padding flex flex-1 flex-col items-center gap-epolia-md bg-epolia-secondary-hover text-epolia-text outline-none [--epolia-screen-block:var(--spacing-epolia-xl)]"
+      class="epolia-screen-padding flex flex-1 flex-col items-center gap-epolia-md bg-epolia-page text-epolia-text outline-none [--epolia-screen-block:var(--spacing-epolia-xl)]"
     >
       <AppHeader class="max-w-4xl!" />
       <div class="@container flex w-full max-w-4xl flex-col gap-epolia-xs">
