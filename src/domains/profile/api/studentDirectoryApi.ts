@@ -45,10 +45,12 @@ function readStudent(value: unknown): IStudentResultDto {
 export async function loadStudentPage(
   signal: AbortSignal,
   cursor: string | null = null,
+  query = '',
 ): Promise<IStudentPageDto> {
-  const path = cursor
-    ? '/api/student-profiles?cursor=' + encodeURIComponent(cursor)
-    : '/api/student-profiles'
+  const params = new URLSearchParams()
+  if (query) params.set('q', query)
+  if (cursor) params.set('cursor', cursor)
+  const path = '/api/student-profiles' + (params.size ? '?' + params : '')
   const response = await apiFetch(path, {
     signal,
     cache: 'no-store',

@@ -123,7 +123,7 @@ describe('private routes', () => {
 
     expect(wrapper.get('h1').text()).toBe('Liste des étudiants')
     expect(wrapper.text()).toContain('Vérification de la session')
-    expect(wrapper.find('button').exists()).toBe(false)
+    expect(wrapper.findAll('button').map((button) => button.text())).toEqual(['Rechercher'])
     verification.resolve(new Response(null, { status: 503 }))
     await vi.waitFor(() => expect(wrapper.get('button').text()).toBe('Réessayer'))
 
@@ -386,7 +386,7 @@ describe('adding a role to the current account', () => {
     await vi.waitFor(() => expect(wrapper.get('h1').text()).toBe(studentSteps[0].title))
     await router.push('/')
     await openMenuLink('Refaire le parcours étudiant (dev)')
-    await vi.waitFor(() => expect(wrapper.find('form').exists()).toBe(true))
+    await vi.waitFor(() => expect(wrapper.find('form textarea').exists()).toBe(true))
     expect(router.currentRoute.value.name).toBe('student-' + studentSteps[0].id)
     expect(wrapper.get('textarea').element.value).toBe('')
     expect(wrapper.get('[aria-current="step"]').text()).not.toContain('Terminée')
