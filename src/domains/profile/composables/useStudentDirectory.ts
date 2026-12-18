@@ -115,11 +115,16 @@ export function useStudentDirectory() {
       '[data-student-id="' + saved.studentId + '"]',
     )
     const scroller = main.scrollHeight > main.clientHeight ? main : document.scrollingElement
-    if (scroller)
-      scroller.scrollTop = link
-        ? scroller.scrollTop + link.getBoundingClientRect().top - saved.top
-        : 0
-    link?.focus({ preventScroll: true })
+    if (!link) {
+      if (scroller) scroller.scrollTop = 0
+      return
+    }
+    if (scroller) scroller.scrollTop += link.getBoundingClientRect().top - saved.top
+    link.focus({ preventScroll: true })
+    // Rotation or a shorter card can put the old position outside the viewport.
+    const { top, bottom } = link.getBoundingClientRect()
+    const visibleBottom = Math.min(globalThis.innerHeight, main.getBoundingClientRect().bottom)
+    if (bottom <= 0 || top >= visibleBottom) link.scrollIntoView({ block: 'nearest' })
   }
 
   void reload(true)

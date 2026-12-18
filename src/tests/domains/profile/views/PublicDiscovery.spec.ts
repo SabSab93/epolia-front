@@ -241,6 +241,24 @@ it.each([
   },
 )
 
+it('brings the focused result back into view when the viewport becomes shorter', async () => {
+  const { view } = await openHome()
+  await view.get('a[href^="/etudiants/"]').trigger('click')
+  await vi.waitFor(() => expect(view.get('h1').text()).toBe('Alice S.'))
+  const bounds = vi
+    .spyOn(HTMLAnchorElement.prototype, 'getBoundingClientRect')
+    .mockReturnValue(new DOMRect(0, globalThis.innerHeight + 20, 320, 140))
+  const scroll = vi.spyOn(HTMLAnchorElement.prototype, 'scrollIntoView')
+  try {
+    await view.get('a[href="/"]').trigger('click')
+    await vi.waitFor(() => expect(scroll).toHaveBeenCalledWith({ block: 'nearest' }))
+    expect(document.activeElement).toBe(view.get('a[href^="/etudiants/"]').element)
+  } finally {
+    scroll.mockRestore()
+    bounds.mockRestore()
+  }
+})
+
 it.each(['logout', 'switch'])(
   'does not carry a previous account search through %s',
   async (action) => {
