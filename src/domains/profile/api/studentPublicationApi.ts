@@ -1,5 +1,5 @@
 import { useAuthStore } from '@/domains/auth/stores/authStore'
-import { maxTravelRadiusKm } from '@/domains/profile/models/dtos/studentPresentation.dto'
+import { readPublicIdentity } from '@/domains/profile/api/publicIdentity'
 import type {
   IPublicIdentityDto,
   IStudentPublicationDto,
@@ -10,26 +10,6 @@ const path = '/api/student-profiles/me'
 
 function isStatus(value: unknown) {
   return value === 'DRAFT' || value === 'VISIBLE' || value === 'SUSPENDED'
-}
-
-function readPreview(value: unknown): IPublicIdentityDto {
-  if (!value || typeof value !== 'object') throw new Error('Invalid public identity')
-  const { firstName, lastNameInitial, city, travelRadiusKm } = value as Record<string, unknown>
-  if (
-    typeof firstName !== 'string' ||
-    !firstName.trim() ||
-    typeof lastNameInitial !== 'string' ||
-    !/^\p{L}$/u.test(lastNameInitial) ||
-    typeof city !== 'string' ||
-    !city.trim() ||
-    typeof travelRadiusKm !== 'number' ||
-    !Number.isInteger(travelRadiusKm) ||
-    travelRadiusKm < 1 ||
-    travelRadiusKm > maxTravelRadiusKm
-  ) {
-    throw new Error('Invalid public identity')
-  }
-  return { firstName, lastNameInitial, city, travelRadiusKm }
 }
 
 function publication(value: unknown): IStudentPublicationDto {
@@ -49,7 +29,7 @@ function publication(value: unknown): IStudentPublicationDto {
     missing: value.missing,
   }
   if (result.status === 'DRAFT' && !result.missing.length && 'publicationPreview' in value) {
-    result.publicationPreview = readPreview(value.publicationPreview)
+    result.publicationPreview = readPublicIdentity(value.publicationPreview)
   }
   return result
 }
@@ -83,7 +63,7 @@ export async function publishStudentProfile(
     method: 'POST',
     signal,
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ publicIdentity: readPreview(preview) }),
+    body: JSON.stringify({ publicIdentity: readPublicIdentity(preview) }),
   })
 }
 
