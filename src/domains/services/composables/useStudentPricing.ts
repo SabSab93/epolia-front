@@ -1,6 +1,11 @@
+import { amountText, formatServiceAmount } from '@/domains/services/formatServiceAmount'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
-import { loadServicePrices, saveServicePrices } from '@/domains/services/api/servicePricingApi'
+import {
+  hasSavedPrices,
+  loadServicePrices,
+  saveServicePrices,
+} from '@/domains/services/api/servicePricingApi'
 import type {
   IServicePriceDto,
   IServicePriceGuideDto,
@@ -17,13 +22,6 @@ interface IPriceDraft {
 
 type PriceSaveModeTypes = 'draft' | 'final'
 
-const euro = new Intl.NumberFormat('fr-FR', {
-  style: 'currency',
-  currency: 'EUR',
-  minimumFractionDigits: 0,
-  maximumFractionDigits: 2,
-})
-const euroWithCents = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' })
 const exampleCommissionPercent = 10
 const pricingLabels = { HOURLY: 'À l’heure', FIXED: 'Au forfait' }
 
@@ -37,17 +35,6 @@ function parseCents(amount: string) {
 function parsePriceInRange(amount: string, { minCents, maxCents }: IServicePriceGuideDto) {
   const cents = parseCents(amount)
   return cents !== null && cents >= minCents && cents <= maxCents ? cents : null
-}
-
-function exampleAmountText(cents: number, pricingType: ServicePricingTypeTypes) {
-  const formatter = cents % 100 ? euroWithCents : euro
-  const amount = formatter.format(cents / 100)
-  return pricingType === 'HOURLY' ? `${amount}/h` : amount
-}
-
-function completed(items: IServicePriceDto[]) {
-  const editable = items.filter((item) => item.eligible && item.guides.length)
-  return editable.length > 0 && editable.every((item) => item.priceCents !== null)
 }
 
 export function useStudentPricing(emit: {
@@ -105,12 +92,12 @@ export function useStudentPricing(emit: {
     if (!draft || priceCents === null) return
 
     const commissionCents = Math.round((priceCents * exampleCommissionPercent) / 100)
-    const commissionAmount = exampleAmountText(commissionCents, draft.pricingType)
+    const commissionAmount = formatServiceAmount(commissionCents, draft.pricingType)
     return {
       label: service.label,
-      price: exampleAmountText(priceCents, draft.pricingType),
+      price: formatServiceAmount(priceCents, draft.pricingType),
       commission: commissionCents ? `− ${commissionAmount}` : commissionAmount,
-      estimatedPayout: exampleAmountText(priceCents - commissionCents, draft.pricingType),
+      estimatedPayout: formatServiceAmount(priceCents - commissionCents, draft.pricingType),
     }
   })
 
@@ -135,7 +122,7 @@ export function useStudentPricing(emit: {
       const prices = await loadServicePrices(signal)
       if (signal.aborted) return
       applyPrices(prices)
-      emit('restored', completed(prices))
+      emit('restored', hasSavedPrices(prices))
       status.value = 'ready'
     } catch {
       if (!signal.aborted) status.value = 'error'
@@ -181,10 +168,6 @@ export function useStudentPricing(emit: {
     return 'price-' + item.id
   }
 
-  function amountText(cents: number) {
-    return euro.format(cents / 100)
-  }
-
   function rangeText(item: IServicePriceDto) {
     const selected = guide(item)
     if (!selected) return
@@ -226,7 +209,7 @@ export function useStudentPricing(emit: {
       const saved = await saveServicePrices(changes, signal)
       if (signal.aborted) return
       applyPrices(saved)
-      const allSaved = completed(saved)
+      const allSaved = hasSavedPrices(saved)
       if (mode === 'final' && allSaved) {
         savedMode.value = 'final'
         emit('saved')

@@ -8,6 +8,7 @@
         <RouterLink
           v-if="backTo"
           :to="backTo"
+          :replace="editingFromSummary"
           :aria-label="backLabel"
           class="flex min-h-12 min-w-12 items-center justify-center justify-self-start rounded-epolia focus-visible:outline-2 focus-visible:outline-epolia-primary"
         >
@@ -40,8 +41,7 @@
           :is="Component"
           :key="replay ? active.id + '-dev' : active.id"
           v-bind="savedRecords[active.id] ? { resumeRecordId: savedRecords[active.id] } : {}"
-          @restored="restoreStep"
-          @saved="advanceAfterSave"
+          v-on="stepListeners"
         />
       </RouterView>
     </div>
@@ -64,7 +64,7 @@ const {
   progress,
   savedRecords,
   statusLabels,
-  restoreStep,
-  advanceAfterSave,
+  editingFromSummary,
+  stepListeners,
 } = useStudentOnboarding()
 </script>

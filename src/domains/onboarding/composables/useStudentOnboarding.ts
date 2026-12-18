@@ -2,6 +2,7 @@ import { computed, provide, ref, useTemplateRef, watch } from 'vue'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
 import type BaseTitle from '@/shared/components/BaseTitle.vue'
 import { useRoute, useRouter } from 'vue-router'
+import type { IStudentSummaryRow } from '@/domains/onboarding/models/types/studentSummary.type'
 import {
   savedStepRecordsKey,
   studentSteps,
@@ -48,12 +49,17 @@ export function useStudentOnboarding() {
     () => active.value?.id === 'studies' && route.query.retour === 'justificatif',
   )
   const verificationDestination = { name: 'student-verification-status' }
+  const editingFromSummary = computed(
+    () => active.value?.id !== 'summary' && route.query.returnTo === 'summary',
+  )
   const backTo = computed(() => {
     if (returnToVerification.value) return verificationDestination
+    if (editingFromSummary.value) return destinationForStep('summary')
     return previous.value ? destinationForStep(previous.value.id) : null
   })
   const backLabel = computed(() => {
     if (returnToVerification.value) return 'Retour au justificatif'
+    if (editingFromSummary.value) return 'Retour au récapitulatif'
     return previous.value ? 'Retour à ' + previous.value.title : undefined
   })
   const progress = computed(() =>
@@ -77,7 +83,8 @@ export function useStudentOnboarding() {
         completed.value = {}
         resumeEducation(restarting)
       }
-      if (restarting) return
+      // The summary reads all five steps together, including after an edit.
+      if (restarting || active.value?.id === 'summary') return
       const request = new AbortController()
       onCleanup(() => request.abort())
       for (const step of studentSteps.slice(0, Math.max(0, position))) {
@@ -98,6 +105,9 @@ export function useStudentOnboarding() {
   function restoreStep(saved: boolean) {
     if (active.value) completed.value[active.value.id] = saved
   }
+  function restoreSummary(rows: IStudentSummaryRow[]) {
+    for (const row of rows) completed.value[row.id] = row.complete
+  }
   function advanceAfterSave(recordId?: string, complete = true) {
     if (!active.value) return
     if (recordId) {
@@ -112,6 +122,10 @@ export function useStudentOnboarding() {
       }
     }
     restoreStep(complete)
+    if (editingFromSummary.value) {
+      void router.replace(destinationForStep('summary'))
+      return
+    }
     if (returnToVerification.value) {
       void router.replace(verificationDestination)
       return
@@ -119,7 +133,13 @@ export function useStudentOnboarding() {
     const next = studentSteps[index.value + 1]
     if (next) void router.push(destinationForStep(next.id))
   }
-  watch([active, replay, heading], () => heading.value?.$el.focus(), { flush: 'post' })
+  const focusHeading = () => heading.value?.$el.focus()
+  watch([active, replay, heading], focusHeading, { flush: 'post' })
+  const stepListeners = computed(() =>
+    active.value?.id === 'summary'
+      ? { summaryLoaded: restoreSummary, retry: focusHeading }
+      : { restored: restoreStep, saved: advanceAfterSave },
+  )
 
   return {
     active,
@@ -130,7 +150,7 @@ export function useStudentOnboarding() {
     progress,
     savedRecords,
     statusLabels,
-    restoreStep,
-    advanceAfterSave,
+    editingFromSummary,
+    stepListeners,
   }
 }

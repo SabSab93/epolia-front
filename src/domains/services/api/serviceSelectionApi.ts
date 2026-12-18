@@ -109,10 +109,12 @@ export async function saveServiceSelection(revision: string, specialtyIds: strin
   return updated
 }
 
+export function savedServiceChoices(data: IServiceSelectionDto) {
+  return data.selected.filter((item) => data.revision === null || item.id.startsWith('hors-cesu-'))
+}
+
 export function hasSavedSelection(data: IServiceSelectionDto) {
-  const selected = data.selected.filter(
-    (item) => data.revision === null || item.id.startsWith('hors-cesu-'),
-  )
+  const selected = savedServiceChoices(data)
   return (
     selected.length > 0 &&
     selected.every((item) =>
