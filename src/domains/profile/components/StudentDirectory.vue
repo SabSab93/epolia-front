@@ -50,6 +50,7 @@
       <li v-for="student in students" :key="student.userId" class="@container min-w-0">
         <RouterLink
           :to="{ name: 'public-student', params: { userId: student.userId } }"
+          :data-student-id="student.userId"
           class="block rounded-epolia hover:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-epolia-primary"
         >
           <StudentResultCard :student="student" class="@max-[14rem]:px-epolia-2xs" />
@@ -83,6 +84,8 @@
 </template>
 
 <script setup lang="ts">
+import { onBeforeUnmount } from 'vue'
+import { useRoute } from 'vue-router'
 import SearchIcon from '~icons/material-symbols/search'
 import StudentResultCard from '@/domains/profile/components/StudentResultCard.vue'
 import { useStudentDirectory } from '@/domains/profile/composables/useStudentDirectory'
@@ -106,5 +109,12 @@ const {
   activeQuery,
   searchError,
   submitSearch,
+  rememberPosition,
 } = useStudentDirectory()
+
+const route = useRoute()
+onBeforeUnmount(() => {
+  if (route.name === 'public-student') rememberPosition(String(route.params.userId))
+  if (route.name === 'customer-account') rememberPosition()
+})
 </script>

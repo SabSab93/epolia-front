@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createMemoryHistory } from 'vue-router'
 import App from '@/App.vue'
 import { createAppRouter } from '@/router'
+import { useAuthStore } from '@/domains/auth/stores/authStore'
 import { deferred } from '@/tests/deferred'
 
 const students = ['Alice', 'Basile'].map((firstName, index) => ({
@@ -42,7 +43,7 @@ async function openHome() {
   await router.push('/')
   const view = mount(App, { attachTo: document.body, global: { plugins: [pinia, router] } })
   await vi.waitFor(() => expect(view.findAll('a[href^="/etudiants/"]')).toHaveLength(2))
-  return { view, router }
+  return { view, router, pinia }
 }
 
 it('opens two different profiles from the home page and comes back without authenticating', async () => {
@@ -139,11 +140,15 @@ it('connects verification to Explorer, account and back without reopening a veri
   await vi.waitFor(() => expect(view.get('h1').text()).toBe('Liste des étudiants'))
   const account = 'nav a[href="/compte/particulier"]'
   expect(view.get('nav a[href="/"]').attributes('aria-current')).toBe('page')
+  await view.get('input[name="q"]').setValue('cours')
+  await view.get('form[role="search"]').trigger('submit')
+  await vi.waitFor(() => expect(view.findAll('a[href^="/etudiants/"]')).toHaveLength(2))
   await view.get(account).trigger('click')
   await vi.waitFor(() => expect(view.text()).toContain('Nina Martin'))
   await view.get('nav a[href="/"]').trigger('click')
   await vi.waitFor(() => expect(view.findAll('a[href^="/etudiants/"]')).toHaveLength(2))
   expect(view.text()).not.toContain('Nina Martin')
+  expect(view.get<HTMLInputElement>('input[name="q"]').element.value).toBe('cours')
   expect(view.get(account).text()).toContain('Compte')
   router.back()
   await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('customer-account'))
@@ -177,5 +182,87 @@ it.each([true, false])(
       .mock.calls.map(([url]) => new URL(String(url)))
       .filter((url) => url.pathname === '/api/student-profiles')
     expect(pages.map((url) => url.searchParams.get('q'))).toEqual([null, 'cours'])
+  },
+)
+
+it.each([
+  { index: 0, withdrawn: false },
+  { index: 1, withdrawn: false },
+  { index: 1, withdrawn: true },
+])(
+  'refreshes visible pages and restores result $index on back (withdrawn: $withdrawn)',
+  async ({ index, withdrawn }) => {
+    const { view, router } = await openHome()
+    const original = globalThis.fetch
+    const cursors: (string | null)[] = []
+    let returning = false
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>(async (url, options) => {
+        const target = new URL(String(url))
+        if (target.pathname !== '/api/student-profiles') return original(url, options)
+        expect(target.searchParams.get('q')).toBe('cours')
+        const cursor = target.searchParams.get('cursor')
+        cursors.push(cursor)
+        if (!cursor)
+          return Response.json({ items: [students[0]], nextCursor: returning ? 'fresh' : 'first' })
+        return Response.json({
+          items: returning && withdrawn ? [] : [students[1]],
+          nextCursor: null,
+        })
+      }),
+    )
+    await view.get('input[name="q"]').setValue('cours')
+    await view.get('form[role="search"]').trigger('submit')
+    await vi.waitFor(() => expect(view.get('section > button').text()).toBe('Voir plus'))
+    await view.get('section > button').trigger('click')
+    const target = 'a[href="/etudiants/' + students[index]!.userId + '"]'
+    await vi.waitFor(() => expect(view.findAll('a[href^="/etudiants/"]')).toHaveLength(2))
+    for (const [i, row] of view.findAll('a[href^="/etudiants/"]').entries()) {
+      vi.spyOn(row.element, 'getBoundingClientRect').mockReturnValue(
+        new DOMRect(0, i * 140, 320, 140),
+      )
+    }
+    await view.get(target).trigger('click')
+    await vi.waitFor(() =>
+      expect(view.get('h1').text()).toBe(students[index]!.publicIdentity.firstName + ' S.'),
+    )
+    returning = true
+    router.back()
+    await vi.waitFor(() => expect(cursors).toEqual([null, 'first', null, 'fresh']))
+    await vi.waitFor(() =>
+      expect(view.findAll('a[href^="/etudiants/"]')).toHaveLength(withdrawn ? 1 : 2),
+    )
+    expect(view.get<HTMLInputElement>('input[name="q"]').element.value).toBe('cours')
+    if (withdrawn) {
+      expect(view.text()).not.toContain('Basile')
+      expect(document.activeElement).toBe(view.get('main').element)
+    } else expect(document.activeElement).toBe(view.get(target).element)
+  },
+)
+
+it.each(['logout', 'switch'])(
+  'does not carry a previous account search through %s',
+  async (action) => {
+    sessionStorage.setItem('epolia.access-token', 'session')
+    session.mockResolvedValueOnce(
+      Response.json({ id: 'owner', email: null, emailVerified: true, roles: ['CUSTOMER'] }),
+    )
+    const { view, pinia } = await openHome()
+    await view.get('input[name="q"]').setValue('cours')
+    await view.get('form[role="search"]').trigger('submit')
+    await vi.waitFor(() => expect(view.find('a[href^="/etudiants/"]').exists()).toBe(true))
+    await view.get('a[href^="/etudiants/"]').trigger('click')
+    await vi.waitFor(() => expect(view.get('h1').text()).toBe('Alice S.'))
+    const auth = useAuthStore(pinia)
+    if (action === 'logout') await auth.logout()
+    else auth.user = { ...auth.user!, id: 'other' }
+    await view.get('a[href="/"]').trigger('click')
+    await vi.waitFor(() =>
+      expect(view.get<HTMLInputElement>('input[name="q"]').element.value).toBe(''),
+    )
+    expect(new URL(String(vi.mocked(fetch).mock.calls.at(-1)![0])).searchParams.has('q')).toBe(
+      false,
+    )
   },
 )
