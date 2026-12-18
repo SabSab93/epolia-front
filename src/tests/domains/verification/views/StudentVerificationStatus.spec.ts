@@ -88,6 +88,8 @@ async function openDashboard(
   const request = vi.fn<typeof fetch>(async (input, options) => {
     const url = new URL(String(input))
     switch (url.pathname) {
+      case '/api/student-profiles':
+        return Response.json({ items: [], nextCursor: null })
       case '/api/auth/me':
         return Response.json(user)
       case '/api/auth/login':
@@ -446,13 +448,13 @@ it('revient au refus après l’ajout d’une formation depuis le parcours de re
   ])
 })
 
-it('renvoie le particulier à l’accueil sans demander d’historique', async () => {
+it('redirects a customer to public results without requesting verification history', async () => {
   const { router, request, wrapper } = await openDashboard([], { role: 'CUSTOMER' })
   expect(router.currentRoute.value.name).toBe('home')
   await router.push({ name: 'student-verification-status' })
   expect(router.currentRoute.value.name).toBe('home')
   expect(wrapper.text()).not.toContain('Voir le statut')
-  expect(
-    request.mock.calls.every(([url]) => new URL(String(url)).pathname === '/api/auth/me'),
-  ).toBe(true)
+  expect(new Set(request.mock.calls.map(([url]) => new URL(String(url)).pathname))).toEqual(
+    new Set(['/api/auth/me', '/api/student-profiles']),
+  )
 })
