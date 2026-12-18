@@ -1,0 +1,192 @@
+import { createPinia } from 'pinia'
+import { createMemoryHistory, RouterView } from 'vue-router'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import { afterEach, expect, it, vi } from 'vitest'
+import { useAuthStore } from '@/domains/auth/stores/authStore'
+import { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
+import { createAppRouter } from '@/router'
+import { ApiError } from '@/shared/api/apiClient'
+
+enableAutoUnmount(afterEach)
+afterEach(() => {
+  vi.restoreAllMocks()
+  sessionStorage.clear()
+})
+
+const service = { id: 'hors-cesu-assistance', label: 'Dépannage', domainId: 'help' }
+const education = {
+  id: 'edu',
+  source: 'MANUAL',
+  title: 'Master informatique',
+  school: 'Grenoble INP',
+  startDate: '2021-09-01',
+  endDate: null,
+  level: null,
+  studyFieldId: null,
+  catalogCampusId: null,
+  catalogOfferId: null,
+}
+const dates = { validFrom: null, validUntil: null, reminderOn: null, renewalDeadline: null }
+const responses = {
+  '/api/user-profiles/me': { city: 'Grenoble (38)' },
+  '/api/student-profiles/me': { description: 'Étudiante', travelRadiusKm: 10, status: 'DRAFT' },
+  '/api/student-educations/me': [education],
+  '/api/student-verifications/me': {
+    currentStatus: 'PENDING',
+    coverage: { ...dates, validityStatus: null, allowsPublicProfile: false },
+    history: [
+      {
+        ...dates,
+        id: 'proof',
+        status: 'PENDING',
+        scanStatus: 'CLEAN',
+        rejectionReason: null,
+        educationId: 'edu',
+        replacedOn: null,
+        createdAt: '2026-12-01T00:00:00Z',
+        reviewedAt: null,
+      },
+    ],
+  },
+  '/api/student-service-selection/me': {
+    revision: 'current',
+    domainId: 'help',
+    domains: [{ id: 'help', label: 'Informatique' }],
+    eligible: [service],
+    selected: [service],
+  },
+  '/api/student-service-prices/me': [
+    {
+      ...service,
+      domainLabel: 'Informatique',
+      eligible: true,
+      priceCents: 1850,
+      pricingType: 'HOURLY',
+      guides: [
+        {
+          pricingType: 'HOURLY',
+          baseCents: 1800,
+          minCents: 1200,
+          maxCents: 3500,
+          area: null,
+          qualification: null,
+          details: null,
+        },
+      ],
+    },
+  ],
+}
+
+async function setup(overrides: Record<string, unknown> = {}, role = AccountRoleEnum.Student) {
+  const pinia = createPinia()
+  const auth = useAuthStore(pinia)
+  auth.user = { id: 'owner', roles: [role], email: null, emailVerified: true }
+  vi.spyOn(auth, 'restore').mockResolvedValue()
+  const data: Record<string, unknown> = { ...responses, ...overrides }
+  const request = vi.spyOn(auth, 'authenticatedFetch').mockImplementation(async (path, options) => {
+    if (options?.method === 'PATCH' && path === '/api/student-profiles/me') {
+      data[path] = JSON.parse(String(options.body))
+    }
+    const result = data[path]
+    if (result instanceof Error) throw result
+    if (!result) throw new Error('Unexpected request ' + path)
+    return Response.json(result)
+  })
+  const router = createAppRouter(createMemoryHistory(), pinia)
+  await router.push({ name: 'student-summary' })
+  const wrapper = mount(RouterView, { global: { plugins: [pinia, router] } })
+  await flushPromises()
+  function action(label: string) {
+    return wrapper.findAll('button').find((button) => button.text() === label)!
+  }
+  return { wrapper, router, request, data, action }
+}
+
+it('reads each saved step once and leaves the draft unpublished', async () => {
+  const { wrapper, router, request, action } = await setup()
+  expect(wrapper.get('h1').text()).toBe('Vérifiez votre profil')
+  expect(wrapper.text()).toContain('Grenoble (38) · se déplace jusqu’à 10 km')
+  expect(wrapper.text()).toContain('Master informatique · Grenoble INP')
+  expect(wrapper.text()).toContain('Envoyé')
+  expect(wrapper.text()).not.toContain('Vérification en cours')
+  expect(wrapper.text()).toContain('Domaine Informatique · 1 prestation')
+  expect(wrapper.text()).toMatch(/Dépannage 18,50\s€\/h/)
+  expect(wrapper.find('[type="checkbox"]').exists()).toBe(false)
+  expect(request).toHaveBeenCalledTimes(6)
+  expect(action('Terminer mon inscription').attributes('disabled')).toBeUndefined()
+  await action('Terminer mon inscription').trigger('click')
+  await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-dashboard'))
+  expect(
+    request.mock.calls.every(([, options]) => !options?.method || options.method === 'GET'),
+  ).toBe(true)
+})
+
+it('offers one accessible edit link per step and reloads the updated radius on return', async () => {
+  const { wrapper, router, action } = await setup()
+  const links = wrapper.findAll('a[aria-label^="Modifier "]')
+  expect(links.map((link) => link.attributes('href'))).toEqual(
+    ['identity', 'studies', 'verification', 'services', 'pricing'].map(
+      (step) => '/compte/parcours-etudiant/' + step + '?returnTo=summary',
+    ),
+  )
+  await links[0]!.trigger('click')
+  await vi.waitFor(() => expect(wrapper.find('input[value="15"]').exists()).toBe(true))
+  expect(wrapper.get('header a').attributes('href')).toBe('/compte/parcours-etudiant/summary')
+  await wrapper.get('input[value="15"]').setValue()
+  await wrapper.get('form').trigger('submit')
+  await vi.waitFor(() => expect(wrapper.text()).toContain('se déplace jusqu’à 15 km'))
+  expect(router.currentRoute.value.name).toBe('student-summary')
+  expect(action('Terminer mon inscription').attributes('disabled')).toBeUndefined()
+})
+
+it('allows leaving an incomplete draft, including before profile creation', async () => {
+  const missing = new ApiError(404, 'Missing draft', 'STUDENT_PROFILE_NOT_FOUND')
+  const { wrapper, router, action } = await setup({
+    '/api/student-profiles/me': missing,
+    '/api/student-educations/me': missing,
+    '/api/student-verifications/me': missing,
+    '/api/student-service-selection/me': missing,
+    '/api/student-service-prices/me': missing,
+  })
+  expect(
+    wrapper
+      .get('ul')
+      .text()
+      .match(/À compléter/g),
+  ).toHaveLength(5)
+  expect(action('Terminer mon inscription').attributes('disabled')).toBeDefined()
+  await action('Enregistrer et finir plus tard').trigger('click')
+  await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-dashboard'))
+})
+
+it('keeps verification decisions on the dashboard', async () => {
+  const current = responses['/api/student-verifications/me']
+  const { wrapper } = await setup({
+    '/api/student-verifications/me': {
+      ...current,
+      currentStatus: 'REJECTED',
+      history: [{ ...current.history[0], status: 'REJECTED', rejectionReason: 'Private reason' }],
+    },
+  })
+  expect(wrapper.text()).toContain('Envoyé')
+  expect(wrapper.text()).not.toMatch(/Private reason|Refusé|REJECTED/)
+})
+
+it('distinguishes an unavailable API from incomplete data and retries', async () => {
+  const { wrapper, action, data } = await setup({
+    '/api/student-service-prices/me': new Error('offline'),
+  })
+  expect(wrapper.find('ul').exists()).toBe(false)
+  data['/api/student-service-prices/me'] = []
+  await action('Réessayer').trigger('click')
+  await flushPromises()
+  expect(wrapper.get('ul').text()).toContain('À compléter')
+  expect(action('Terminer mon inscription').attributes('disabled')).toBeDefined()
+})
+
+it('does not expose the private summary to a customer-only account', async () => {
+  const { wrapper, router, request } = await setup({}, AccountRoleEnum.Customer)
+  expect(router.currentRoute.value.name).toBe('home')
+  expect(wrapper.text()).not.toContain('Vérifiez votre profil')
+  expect(request).not.toHaveBeenCalled()
+})

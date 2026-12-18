@@ -2,6 +2,7 @@ import type { InjectionKey, Ref } from 'vue'
 import type { LocationQuery } from 'vue-router'
 import { loadStudentPresentation } from '@/domains/profile/api/studentPresentationApi'
 import { loadProfileCity } from '@/domains/profile/api/profileCityApi'
+import { hasSavedPrices, loadServicePrices } from '@/domains/services/api/servicePricingApi'
 import { hasSavedSelection, loadServiceSelection } from '@/domains/services/api/serviceSelectionApi'
 import { hasSavedEducation } from '@/domains/studies/api/studiesApi'
 import { loadStudentVerificationHistory } from '@/domains/verification/api/studentVerificationApi'
@@ -43,6 +44,12 @@ export const studentSteps = [
     id: 'pricing',
     title: 'Tarif et disponibilités',
     component: () => import('@/domains/services/views/StudentPricing.vue'),
+    hasSavedData: async (signal: AbortSignal) => hasSavedPrices(await loadServicePrices(signal)),
+  },
+  {
+    id: 'summary',
+    title: 'Vérifiez votre profil',
+    component: () => import('@/domains/onboarding/views/StudentSummary.vue'),
   },
 ] as const
 

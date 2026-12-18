@@ -102,7 +102,7 @@ it('keeps the saved education for service suggestions after the verification ste
   const wrapper = mount(RouterView, { global: { plugins: [pinia, router] } })
   await flushPromises()
   expect(reads.mock.calls.some(([path]) => path.includes('/student-specialties/'))).toBe(false)
-  expect(wrapper.get('[role="group"] [aria-live="polite"]').text()).toBe('2/5')
+  expect(wrapper.get('[role="group"] [aria-live="polite"]').text()).toBe('2/6')
   enteringServices = true
   await wrapper.get('form').trigger('submit')
   await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-verification'))
@@ -120,8 +120,9 @@ it('keeps the saved education for service suggestions after the verification ste
     expect.stringContaining('Votre justificatif'),
     expect.stringContaining('Que proposez-vous ?'),
     expect.stringContaining('Tarif et disponibilités'),
+    expect.stringContaining('Vérifiez votre profil'),
   ])
-  expect(wrapper.get('[role="group"] [aria-live="polite"]').text()).toBe('4/5')
+  expect(wrapper.get('[role="group"] [aria-live="polite"]').text()).toBe('4/6')
   expect(router.currentRoute.value.name).toBe('student-services')
   expect(wrapper.get('h1').text()).toBe('Que proposez-vous ?')
   expect(

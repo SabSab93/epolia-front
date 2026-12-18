@@ -1,0 +1,19 @@
+import type { ServicePricingTypeTypes } from '@/domains/services/models/dtos/servicePricing.dto'
+
+const euro = new Intl.NumberFormat('fr-FR', {
+  style: 'currency',
+  currency: 'EUR',
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 2,
+})
+const euroWithCents = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' })
+
+export function amountText(cents: number) {
+  return euro.format(cents / 100)
+}
+
+export function formatServiceAmount(cents: number, pricingType: ServicePricingTypeTypes) {
+  const formatter = cents % 100 ? euroWithCents : euro
+  const amount = formatter.format(cents / 100)
+  return pricingType === 'HOURLY' ? `${amount}/h` : amount
+}
