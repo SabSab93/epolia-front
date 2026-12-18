@@ -8,7 +8,10 @@ import type {
 import { apiFetch, ApiError } from '@/shared/api/apiClient'
 
 export function isStudentId(id: unknown): id is string {
-  return typeof id === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)
+  return (
+    typeof id === 'string' &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)
+  )
 }
 
 function readService(value: unknown): IPublicServiceDto {
