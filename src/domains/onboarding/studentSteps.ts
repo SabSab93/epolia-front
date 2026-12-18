@@ -18,7 +18,12 @@ export const studentSteps = [
         loadStudentPresentation(signal),
         loadProfileCity(signal),
       ])
-      return Boolean(profile.description?.trim() && city?.trim() && profile.travelRadiusKm)
+      return Boolean(
+        !profile.requiresCitySelection &&
+        profile.description?.trim() &&
+        city?.trim() &&
+        profile.travelRadiusKm,
+      )
     },
   },
   {

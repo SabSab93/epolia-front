@@ -73,8 +73,15 @@ export async function loadStudentProgress(signal: AbortSignal, educationId?: str
     {
       id: 'identity',
       label: 'Identité',
-      detail: [city, radius && 'se déplace jusqu’à ' + radius + ' km'].filter(Boolean).join(' · '),
-      complete: Boolean(city?.trim() && radius && profile.description?.trim()),
+      detail: [
+        !profile.requiresCitySelection && city,
+        radius && 'se déplace jusqu’à ' + radius + ' km',
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      complete: Boolean(
+        !profile.requiresCitySelection && city?.trim() && radius && profile.description?.trim(),
+      ),
     },
     {
       id: 'studies',

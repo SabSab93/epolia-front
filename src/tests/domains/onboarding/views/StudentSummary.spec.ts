@@ -149,6 +149,21 @@ it.each([
   },
 )
 
+it('resumes at identity when a legacy city is not a municipality', async () => {
+  const { wrapper } = await setup(
+    {
+      '/api/student-profiles/me': {
+        ...responses['/api/student-profiles/me'],
+        missing: ['citySelection'],
+      },
+      '/api/user-profiles/me': { city: 'ancienne saisie' },
+    },
+    AccountRoleEnum.Student,
+    'student-resume',
+  )
+  expect(wrapper.text()).toContain('étape 1 sur 6 · Identité')
+})
+
 it('opens the private summary when every saved step is complete', async () => {
   const { wrapper, router, request } = await setup({}, AccountRoleEnum.Student, 'student-resume')
   await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-summary'))

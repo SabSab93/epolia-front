@@ -73,7 +73,13 @@ export function useStudentIdentity(emit: {
       ])
       if (signal.aborted) return
       savedCity = city
-      location.chooseCity(city ?? '')
+      if (saved.requiresCitySelection && city) {
+        location.city.value = ''
+        location.cityQuery.value = city
+        location.cityError.value = 'Choisissez une ville dans la liste.'
+      } else {
+        location.chooseCity(city ?? '')
+      }
       description.value = saved.description ?? ''
       if (saved.travelRadiusKm !== null) {
         const preset = distances.includes(saved.travelRadiusKm)
@@ -83,7 +89,7 @@ export function useStudentIdentity(emit: {
       isDraft.value = saved.isDraft
       savedValues.value = currentValues.value
       status.value = 'ready'
-      emit('restored', Boolean(description.value.trim() && city && radius.value))
+      emit('restored', Boolean(description.value.trim() && location.city.value && radius.value))
     } catch {
       if (!signal.aborted) status.value = 'error'
     }

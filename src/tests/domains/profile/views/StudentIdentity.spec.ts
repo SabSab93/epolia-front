@@ -37,6 +37,17 @@ async function mountStep() {
   return wrapper
 }
 
+it('requires selection before saving an old free-text city', async () => {
+  load.mockResolvedValue({ ...saved, requiresCitySelection: true })
+  vi.mocked(loadProfileCity).mockResolvedValue('ancienne saisie')
+  const wrapper = await mountStep()
+  expect(wrapper.emitted('restored')).toEqual([[false]])
+  expect(wrapper.text()).toContain('Choisissez une ville dans la liste.')
+  await wrapper.get('form').trigger('submit')
+  expect(save).not.toHaveBeenCalled()
+  expect(saveProfileCity).not.toHaveBeenCalled()
+})
+
 it('prefills the saved presentation with the Figma limit and advice', async () => {
   load.mockResolvedValue({ ...saved, description: 'Patiente et claire.' })
   const wrapper = await mountStep()

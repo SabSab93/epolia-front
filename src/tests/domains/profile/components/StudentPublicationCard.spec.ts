@@ -1,4 +1,4 @@
-import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import { RouterLinkStub, enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, expect, it, vi } from 'vitest'
 import {
   loadStudentPublication,
@@ -15,13 +15,23 @@ vi.mock('@/domains/profile/api/studentPublicationApi', () => ({
   unpublishStudentProfile: vi.fn(),
 }))
 
+const publicationPreview = {
+  firstName: 'Camille',
+  lastNameInitial: 'L',
+  city: 'Grenoble',
+  travelRadiusKm: 10,
+}
+
 enableAutoUnmount(afterEach)
 afterEach(() => {
   vi.resetAllMocks()
 })
 
 async function mountCard() {
-  const wrapper = mount(StudentPublicationCard, { attachTo: document.body })
+  const wrapper = mount(StudentPublicationCard, {
+    attachTo: document.body,
+    global: { stubs: { RouterLink: RouterLinkStub } },
+  })
   await flushPromises()
   return wrapper
 }
@@ -32,17 +42,66 @@ function button(wrapper: Awaited<ReturnType<typeof mountCard>>, label: string) {
 
 it('offers to publish a complete draft and shows the server state afterwards', async () => {
   vi.mocked(loadStudentPublication)
-    .mockResolvedValueOnce({ status: 'DRAFT', missing: [] })
+    .mockResolvedValueOnce({ status: 'DRAFT', missing: [], publicationPreview })
     .mockResolvedValueOnce({ status: 'VISIBLE', missing: [] })
   const wrapper = await mountCard()
   expect(wrapper.text()).toContain('Profil non publié')
+  const description = button(wrapper, 'Publier mon profil')!.attributes('aria-describedby')
+  const preview = wrapper.get('[id="' + description + '"]')
+  expect(preview.text()).toContain('Ces informations seront publiques')
+  expect(preview.text()).toContain('Camille L. · Grenoble · 10 km')
+  expect(publishStudentProfile).not.toHaveBeenCalled()
 
   await button(wrapper, 'Publier mon profil')!.trigger('click')
   await flushPromises()
 
   expect(publishStudentProfile).toHaveBeenCalledOnce()
+  expect(publishStudentProfile).toHaveBeenCalledWith(expect.any(AbortSignal), publicationPreview)
+  expect(wrapper.text()).not.toContain('Camille L.')
   expect(wrapper.text()).toContain('Profil en ligne')
   expect(button(wrapper, 'Retirer mon profil')).toBeDefined()
+})
+
+it('requires a new click on refreshed values after a conflict', async () => {
+  const latest = { ...publicationPreview, city: 'Ajaccio', travelRadiusKm: 15 }
+  vi.mocked(loadStudentPublication)
+    .mockResolvedValueOnce({ status: 'DRAFT', missing: [], publicationPreview })
+    .mockResolvedValueOnce({ status: 'DRAFT', missing: [], publicationPreview: latest })
+    .mockResolvedValueOnce({ status: 'VISIBLE', missing: [] })
+  vi.mocked(publishStudentProfile).mockRejectedValueOnce(
+    new ApiError(409, 'Conflict', 'PUBLIC_IDENTITY_CHANGED'),
+  )
+  const wrapper = await mountCard()
+  await button(wrapper, 'Publier mon profil')!.trigger('click')
+  await flushPromises()
+  expect(wrapper.text()).toContain('Vos informations ont changé. Vérifiez-les avant de publier.')
+  expect(wrapper.text()).not.toContain('Grenoble')
+  expect(wrapper.text()).toContain('Camille L. · Ajaccio · 15 km')
+  expect(document.activeElement?.textContent).toContain('Camille L. · Ajaccio · 15 km')
+  expect(document.activeElement?.tagName).toBe('P')
+  expect(publishStudentProfile).toHaveBeenCalledOnce()
+  await button(wrapper, 'Publier mon profil')!.trigger('click')
+  await flushPromises()
+  expect(publishStudentProfile).toHaveBeenLastCalledWith(expect.any(AbortSignal), latest)
+})
+
+it('never offers publication without a complete preview', async () => {
+  vi.mocked(loadStudentPublication).mockResolvedValue({ status: 'DRAFT', missing: [] })
+  const wrapper = await mountCard()
+  expect(button(wrapper, 'Publier mon profil')).toBeUndefined()
+  expect(button(wrapper, 'Réessayer')).toBeDefined()
+})
+
+it('links an unrecognized city to the identity step and counts it only once', async () => {
+  vi.mocked(loadStudentPublication).mockResolvedValue({
+    status: 'DRAFT',
+    missing: ['citySelection'],
+  })
+  const wrapper = await mountCard()
+  expect(wrapper.text()).toContain('86 %')
+  expect(wrapper.text()).toContain('Choisissez une ville dans la liste.')
+  expect(wrapper.getComponent(RouterLinkStub).props('to')).toEqual({ name: 'student-identity' })
+  expect(button(wrapper, 'Publier mon profil')).toBeUndefined()
 })
 
 it('lists what is missing in French and hides the publish button', async () => {
@@ -59,7 +118,7 @@ it('lists what is missing in French and hides the publish button', async () => {
 
 it('explains a refusal from the API and reloads what is missing', async () => {
   vi.mocked(loadStudentPublication)
-    .mockResolvedValueOnce({ status: 'DRAFT', missing: [] })
+    .mockResolvedValueOnce({ status: 'DRAFT', missing: [], publicationPreview })
     .mockResolvedValueOnce({ status: 'DRAFT', missing: ['verification'] })
   vi.mocked(publishStudentProfile).mockRejectedValue(
     new ApiError(409, 'Conflict', 'PROFILE_NOT_PUBLISHABLE'),
@@ -76,7 +135,7 @@ it('explains a refusal from the API and reloads what is missing', async () => {
 it('asks for confirmation before withdrawing the profile', async () => {
   vi.mocked(loadStudentPublication)
     .mockResolvedValueOnce({ status: 'VISIBLE', missing: [] })
-    .mockResolvedValueOnce({ status: 'DRAFT', missing: [] })
+    .mockResolvedValueOnce({ status: 'DRAFT', missing: [], publicationPreview })
   const wrapper = await mountCard()
 
   await button(wrapper, 'Retirer mon profil')!.trigger('click')
@@ -119,7 +178,7 @@ it('asks to finish the onboarding when the profile does not exist yet', async ()
 it('offers to retry when the state cannot be loaded', async () => {
   vi.mocked(loadStudentPublication)
     .mockRejectedValueOnce(new Error('network'))
-    .mockResolvedValueOnce({ status: 'DRAFT', missing: [] })
+    .mockResolvedValueOnce({ status: 'DRAFT', missing: [], publicationPreview })
   const wrapper = await mountCard()
   expect(wrapper.text()).toContain('Impossible de charger l’état de votre profil')
 
@@ -171,14 +230,22 @@ it('counts the certificate in the completion without listing it', async () => {
 })
 
 it('hides the completion once nothing is missing', async () => {
-  vi.mocked(loadStudentPublication).mockResolvedValue({ status: 'DRAFT', missing: [] })
+  vi.mocked(loadStudentPublication).mockResolvedValue({
+    status: 'DRAFT',
+    missing: [],
+    publicationPreview,
+  })
   const wrapper = await mountCard()
   expect(wrapper.text()).toContain('Votre profil est complet')
   expect(wrapper.text()).not.toContain('Profil complété')
 })
 
 it('keeps the withdraw confirmation busy until the new state is loaded', async () => {
-  let finishReload: (value: { status: 'DRAFT'; missing: string[] }) => void = () => {}
+  let finishReload: (value: {
+    status: 'DRAFT'
+    missing: string[]
+    publicationPreview: typeof publicationPreview
+  }) => void = () => {}
   vi.mocked(loadStudentPublication)
     .mockResolvedValueOnce({ status: 'VISIBLE', missing: [] })
     .mockReturnValueOnce(new Promise((resolve) => (finishReload = resolve)))
@@ -194,14 +261,14 @@ it('keeps the withdraw confirmation busy until the new state is loaded', async (
   confirm()?.click()
 
   expect(unpublishStudentProfile).toHaveBeenCalledOnce()
-  finishReload({ status: 'DRAFT', missing: [] })
+  finishReload({ status: 'DRAFT', missing: [], publicationPreview })
   await flushPromises()
   expect(wrapper.text()).toContain('Profil non publié')
 })
 
 it('keeps the status region on the page while the state reloads', async () => {
   vi.mocked(loadStudentPublication)
-    .mockResolvedValueOnce({ status: 'DRAFT', missing: [] })
+    .mockResolvedValueOnce({ status: 'DRAFT', missing: [], publicationPreview })
     .mockResolvedValueOnce({ status: 'VISIBLE', missing: [] })
   const wrapper = await mountCard()
   const region = wrapper.get('[role="status"]').element
