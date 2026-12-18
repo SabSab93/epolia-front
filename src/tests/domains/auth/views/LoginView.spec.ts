@@ -19,6 +19,7 @@ afterEach(() => {
 })
 
 function newStudentResponse(path: string) {
+  if (path === '/api/student-profiles') return Response.json({ items: [], nextCursor: null })
   if (path === '/api/user-profiles/me') return Response.json({ city: null })
   if (path.startsWith('/api/student-'))
     return Response.json({ code: 'STUDENT_PROFILE_NOT_FOUND' }, { status: 404 })
@@ -81,7 +82,7 @@ it.each([
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe(destination))
     await vi.waitFor(() =>
       expect(wrapper.get('h1').text()).toBe(
-        !emailVerified ? 'Vérification' : student ? studentSteps[0].title : 'Epolia',
+        !emailVerified ? 'Vérification' : student ? studentSteps[0].title : 'Liste des étudiants',
       ),
     )
     expect(auth.user?.roles).toEqual([role])
