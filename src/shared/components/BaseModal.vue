@@ -201,7 +201,8 @@ function cancelDrag() {
     flex-direction: column;
     gap: var(--spacing-epolia-md);
     max-height: calc(100dvh - env(safe-area-inset-top, 0px) - var(--spacing-epolia-xl));
-    padding: 0 var(--spacing-epolia-md)
+    overflow-y: auto;
+    padding: 0 min(var(--spacing-epolia-md), 5vw)
       calc(var(--spacing-epolia-md) + env(safe-area-inset-bottom, 0px));
     border-radius: calc(var(--radius-epolia) * 2) calc(var(--radius-epolia) * 2) 0 0;
     background-color: var(--color-epolia-page);

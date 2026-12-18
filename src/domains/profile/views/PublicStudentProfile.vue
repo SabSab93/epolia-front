@@ -45,6 +45,9 @@
         </template>
         <p class="whitespace-pre-line">{{ profile.description }}</p>
         <PublicServiceList v-if="profile.services.length" :services="profile.services" />
+        <template #actions>
+          <ProfileContact :key="profile.userId" :user-id="profile.userId" />
+        </template>
       </BaseCard>
     </div>
   </main>
@@ -52,6 +55,7 @@
 
 <script setup lang="ts">
 import BackIcon from '~icons/material-symbols/arrow-back-rounded'
+import ProfileContact from '@/domains/profile/components/ProfileContact.vue'
 import PublicServiceList from '@/domains/profile/components/PublicServiceList.vue'
 import { usePublicStudentProfile } from '@/domains/profile/composables/usePublicStudentProfile'
 import BaseAlert from '@/shared/components/BaseAlert.vue'

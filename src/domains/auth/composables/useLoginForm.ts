@@ -1,5 +1,6 @@
 import { computed, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRouter, type RouteLocationNormalizedLoaded } from 'vue-router'
+import { useContactReturn } from '@/domains/auth/composables/useContactReturn'
 import { isValidEmail } from '@/domains/auth/email'
 import { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
@@ -8,6 +9,7 @@ import { ApiError } from '@/shared/api/apiClient'
 
 export function useLoginForm() {
   const auth = useAuthStore()
+  const { contactQuery, returnProfile } = useContactReturn()
   const router = useRouter()
   const email = ref('')
   const password = ref('')
@@ -104,13 +106,15 @@ export function useLoginForm() {
     }
 
     if (!auth.user?.emailVerified) {
-      await router.replace({ name: 'email-verification' })
+      await router.replace({ name: 'email-verification', query: contactQuery.value })
       return
     }
-    await router.replace(student ? { name: 'student-resume' } : { name: 'home' })
+    await router.replace(returnProfile.value ?? { name: student ? 'student-resume' : 'home' })
   }
 
   return {
+    contactQuery,
+    returnProfile,
     auth,
     email,
     password,

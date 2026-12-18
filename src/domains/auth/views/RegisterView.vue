@@ -3,7 +3,7 @@
     :title="
       showTerms ? 'Conditions d’utilisation' : isStudent ? 'Devenir prestataire' : 'Créer un compte'
     "
-    :back-to="{ name: 'choose-role', query: { role } }"
+    :back-to="{ name: 'choose-role', query: { ...contactQuery, role } }"
     :back-label="showTerms ? 'Revenir au formulaire' : 'Retour au choix du compte'"
     :back-action="showTerms ? closeTerms : undefined"
   >
@@ -134,13 +134,16 @@
         class="flex flex-wrap items-center justify-center gap-x-epolia-2xs text-epolia-body-small text-epolia-text-secondary"
       >
         <span>Vous avez déjà un compte ?</span>
-        <AuthLink :to="{ name: 'login' }">Se connecter</AuthLink>
+        <AuthLink :to="{ name: 'login', query: contactQuery }">Se connecter</AuthLink>
       </p>
       <hr class="border-epolia-border" />
       <RouterLink
         :to="{
           name: 'register',
-          query: { role: isStudent ? AccountRoleEnum.Customer : AccountRoleEnum.Student },
+          query: {
+            ...contactQuery,
+            role: isStudent ? AccountRoleEnum.Customer : AccountRoleEnum.Student,
+          },
         }"
         class="register-role-link border border-epolia-border"
       >
@@ -176,6 +179,7 @@ import IconArrowForward from '~icons/material-symbols/arrow-forward'
 import IconGroup from '~icons/material-symbols/group'
 import IconLock from '~icons/material-symbols/lock'
 import IconSchool from '~icons/material-symbols/school'
+import { useContactReturn } from '@/domains/auth/composables/useContactReturn'
 import { parseAccountRole } from '@/domains/auth/accountRole'
 import AuthLayout from '@/domains/auth/components/AuthLayout.vue'
 import AuthLink from '@/domains/auth/components/AuthLink.vue'
@@ -195,6 +199,7 @@ import BaseTitle from '@/shared/components/BaseTitle.vue'
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
+const { contactQuery } = useContactReturn()
 const role = computed(() => parseAccountRole(route.query.role))
 // The student variant follows the Figma screen « Proposez vos services ».
 const isStudent = computed(() => role.value === AccountRoleEnum.Student)
@@ -323,7 +328,7 @@ async function submit() {
       termsVersion: demoTermsVersion,
     })
     password.value = ''
-    await router.replace({ name: 'email-verification' })
+    await router.replace({ name: 'email-verification', query: contactQuery.value })
   } catch (error) {
     const code = error instanceof ApiError ? error.code : undefined
     switch (code) {

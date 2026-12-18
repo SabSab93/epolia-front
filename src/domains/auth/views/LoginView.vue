@@ -1,5 +1,9 @@
 <template>
-  <AuthLayout title="Se connecter" :back-to="{ name: 'home' }" back-label="Retour à l’accueil">
+  <AuthLayout
+    title="Se connecter"
+    :back-to="returnProfile ?? { name: 'home' }"
+    :back-label="returnProfile ? 'Retour' : 'Retour à l’accueil'"
+  >
     <div class="flex flex-col gap-epolia-md">
       <BaseAlert :message="formError || sessionMessage" variant="error" announcement="assertive" />
       <BaseButton
@@ -60,7 +64,7 @@
     </div>
 
     <template #links>
-      <AuthLink :to="{ name: 'choose-role' }">Créer un compte</AuthLink>
+      <AuthLink :to="{ name: 'choose-role', query: contactQuery }">Créer un compte</AuthLink>
     </template>
   </AuthLayout>
 </template>
@@ -76,6 +80,8 @@ import AuthLayout from '@/domains/auth/components/AuthLayout.vue'
 
 const form = useTemplateRef('form')
 const {
+  contactQuery,
+  returnProfile,
   auth,
   email,
   password,

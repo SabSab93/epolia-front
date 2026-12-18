@@ -24,12 +24,14 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useContactReturn } from '@/domains/auth/composables/useContactReturn'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
 import BaseLoader from '@/shared/components/BaseLoader.vue'
 
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
+const { contactQuery } = useContactReturn()
 const privateRoute = computed(() => route.matched.some(({ meta }) => meta.requiresAuth))
 const canDisplayRoute = computed(
   () =>
@@ -44,7 +46,10 @@ void auth.restore()
 
 watch(canDisplayRoute, (allowed) => {
   if (!allowed) {
-    void router.replace({ name: auth.isAuthenticated ? 'email-verification' : 'login' })
+    void router.replace({
+      name: auth.isAuthenticated ? 'email-verification' : 'login',
+      query: route.name === 'email-verification' ? contactQuery.value : undefined,
+    })
   }
 })
 </script>
