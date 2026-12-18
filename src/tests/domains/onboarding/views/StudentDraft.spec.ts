@@ -12,6 +12,7 @@ enableAutoUnmount(afterEach)
 afterEach(() => {
   vi.useRealTimers()
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
   sessionStorage.clear()
 })
 
@@ -23,7 +24,12 @@ async function setup(status = 'DRAFT', step = 'identity') {
   const profile = { description: 'Initial', travelRadiusKm: null, status, missing: ['city'] }
   const write = vi.fn(async (body: object) => Response.json(Object.assign(profile, body)))
   const request = vi.spyOn(auth, 'authenticatedFetch').mockImplementation(async (path, options) => {
-    if (path === '/api/user-profiles/me') return Response.json({ city: null })
+    if (path === '/api/user-profiles/me') {
+      if (options?.method === 'PATCH' && new Headers(options.headers).has('If-Student-Draft')) {
+        throw new ApiError(409, 'Not a draft', 'STUDENT_PROFILE_NOT_DRAFT')
+      }
+      return Response.json({ city: null })
+    }
     if (path === '/api/student-profiles/me') {
       if (options?.method === 'PATCH') return write(JSON.parse(String(options.body)))
       return Response.json(profile)
@@ -114,6 +120,31 @@ it('stops automatic saves when publication wins the race on the server', async (
   expect(write).toHaveBeenCalledTimes(1)
   await finish()
   expect(new Headers(sent()[1]![1]?.headers).has('If-Student-Draft')).toBe(false)
+})
+
+it('keeps a reverted description dirty after a conflict on the second write', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi
+      .fn()
+      .mockResolvedValue(
+        Response.json([{ nom: 'Lyon', codeDepartement: '69', codesPostaux: ['69001'] }]),
+      ),
+  )
+  const { wrapper, profile, tick, finish } = await setup()
+  const field = wrapper.get('input[role="combobox"]')
+  await field.trigger('click')
+  await field.setValue('Lyon')
+  await flushPromises()
+  await wrapper.get('[role="option"]').trigger('click')
+  await wrapper.get('textarea').setValue('Modifiée')
+  await tick()
+  expect(profile.description).toBe('Modifiée')
+  await field.setValue('')
+  await wrapper.get('textarea').setValue('Initial')
+  expect(wrapper.text()).toContain('Ces informations ne sont pas encore enregistrées.')
+  await finish()
+  expect(profile.description).toBe('Initial')
 })
 
 it('never saves pending edits under another account', async () => {

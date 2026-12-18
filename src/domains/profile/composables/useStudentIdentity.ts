@@ -121,9 +121,9 @@ export function useStudentIdentity(emit: {
       else emit('restored', complete)
       return true
     } catch (cause) {
-      if (isDraftConflict(cause)) throw cause
-      // If either response was lost, even reverting to the initial text needs a new save.
+      // A partial save or a lost response makes the previous snapshot unreliable.
       savedValues.value = ''
+      if (isDraftConflict(cause)) throw cause
       if (!signal.aborted && advance) {
         error.value =
           'Échec de l’enregistrement. Vos réponses de cette étape restent sur cet écran. Vérifiez votre connexion, puis réessayez.'
