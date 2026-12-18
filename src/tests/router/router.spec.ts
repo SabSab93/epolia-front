@@ -15,6 +15,11 @@ vi.mock('@/domains/auth/stores/sessionStorage', () => ({
   writeAccessToken: vi.fn(),
 }))
 
+vi.mock('@/domains/profile/api/studentDirectoryApi', async (original) => ({
+  ...(await original<typeof import('@/domains/profile/api/studentDirectoryApi')>()),
+  loadStudentPage: async () => ({ items: [], nextCursor: null }),
+}))
+
 enableAutoUnmount(afterEach)
 
 beforeEach(() => {
@@ -116,7 +121,7 @@ describe('private routes', () => {
     await router.push('/')
     const wrapper = mount(App, { attachTo: document.body, global: { plugins: [pinia, router] } })
 
-    expect(wrapper.get('h1').text()).toBe('Epolia')
+    expect(wrapper.get('h1').text()).toBe('Liste des étudiants')
     expect(wrapper.text()).toContain('Vérification de la session')
     expect(wrapper.find('button').exists()).toBe(false)
     verification.resolve(new Response(null, { status: 503 }))

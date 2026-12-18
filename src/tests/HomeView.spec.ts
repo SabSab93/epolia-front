@@ -7,6 +7,11 @@ import { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
 import { createAppRouter } from '@/router'
 import HomeView from '@/HomeView.vue'
 
+vi.mock('@/domains/profile/api/studentDirectoryApi', async (original) => ({
+  ...(await original<typeof import('@/domains/profile/api/studentDirectoryApi')>()),
+  loadStudentPage: async () => ({ items: [], nextCursor: null }),
+}))
+
 enableAutoUnmount(afterEach)
 
 function createTestRouter() {
@@ -14,14 +19,14 @@ function createTestRouter() {
 }
 
 describe('HomeView', () => {
-  it('renders the public welcome screen', () => {
+  it('opens the public student directory with guest access', () => {
     const wrapper = mount(HomeView, {
       global: {
         plugins: [createPinia(), createTestRouter()],
       },
     })
 
-    expect(wrapper.get('h1').text()).toBe('Epolia')
+    expect(wrapper.get('h1').text()).toBe('Liste des étudiants')
     expect(wrapper.findAll('button').map((button) => button.text())).toEqual([
       'S’inscrire',
       'Se connecter',
@@ -97,7 +102,7 @@ it('navigates through the public auth screens and restores focus on return to th
   expect(wrapper.get('a').attributes('href')).toBe('/inscription/choix-du-compte')
 
   await wrapper.get('button').trigger('click')
-  await vi.waitFor(() => expect(wrapper.get('h1').text()).toBe('Epolia'))
+  await vi.waitFor(() => expect(wrapper.get('h1').text()).toBe('Liste des étudiants'))
   expect(document.activeElement).toBe(wrapper.get('main').element)
 })
 
