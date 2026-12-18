@@ -1,5 +1,6 @@
 import { computed, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRouter, type RouteLocationNormalizedLoaded } from 'vue-router'
+import { isValidEmail } from '@/domains/auth/email'
 import { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
 import { firstStudentStepDestination, isStudentReplay } from '@/domains/onboarding/studentSteps'
@@ -46,9 +47,7 @@ export function useLoginForm() {
 
     const address = email.value.trim()
     formError.value = ''
-    emailError.value = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)
-      ? ''
-      : 'Vérifiez votre adresse e-mail.'
+    emailError.value = isValidEmail(address) ? '' : 'Vérifiez votre adresse e-mail.'
     passwordError.value = password.value ? '' : 'Indiquez votre mot de passe.'
     if (emailError.value) return 'email'
     if (passwordError.value) return 'password'
@@ -90,11 +89,6 @@ export function useLoginForm() {
       return
 
     const student = auth.user?.roles.includes(AccountRoleEnum.Student)
-    if (!student && auth.user?.emailVerified === false) {
-      await router.replace({ name: 'email-verification' })
-      return
-    }
-
     const destination = origin.redirectedFrom
     if (student && destination?.meta.studentStep) {
       await router.replace(
@@ -109,6 +103,10 @@ export function useLoginForm() {
       return
     }
 
+    if (!auth.user?.emailVerified) {
+      await router.replace({ name: 'email-verification' })
+      return
+    }
     await router.replace(student ? { name: 'student-resume' } : { name: 'home' })
   }
 

@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref, shallowRef } from 'vue'
 import {
   activateRole as activateRoleRequest,
+  correctEmail as correctEmailRequest,
   fetchCurrentUser,
   login as loginRequest,
   register as registerRequest,
@@ -38,6 +39,28 @@ export const useAuthStore = defineStore('auth', () => {
   const persistenceFailed = ref(false)
   // Result of the last confirmation e-mail request; undefined when unknown (e.g. after login).
   const verificationEmailSent = ref<boolean>()
+  const verificationRetryAt = ref(0)
+
+  function setVerificationDelay(seconds: number) {
+    verificationRetryAt.value = seconds > 0 ? Date.now() + seconds * 1000 : 0
+  }
+
+  function updateUser(current: AuthUserType) {
+    if (user.value?.email !== current.email || current.emailVerified) {
+      verificationEmailSent.value = undefined
+      setVerificationDelay(0)
+    }
+    if (current.verificationRetryAfterSeconds) {
+      setVerificationDelay(current.verificationRetryAfterSeconds)
+    }
+    user.value = current
+  }
+
+  function recordDelivery(sent?: boolean) {
+    verificationEmailSent.value = sent
+    setVerificationDelay(sent ? 60 : 0)
+  }
+
   const isAuthenticated = computed(() => user.value !== null)
 
   // Keep only the confirmed user in shared reactive state. The token stays private.
@@ -67,7 +90,7 @@ export const useAuthStore = defineStore('auth', () => {
     storageRead = true
     user.value = null
     persistenceFailed.value = false
-    verificationEmailSent.value = undefined
+    recordDelivery()
     status.value = reason
     return persistToken(null).then(
       () => {
@@ -97,7 +120,7 @@ export const useAuthStore = defineStore('auth', () => {
 
       const verifiedUser = await fetchCurrentUser(accessToken, signal)
       if (signal.aborted) return
-      user.value = verifiedUser
+      updateUser(verifiedUser)
       status.value = 'authenticated'
     } catch (error) {
       if (signal.aborted) return
@@ -159,7 +182,7 @@ export const useAuthStore = defineStore('auth', () => {
           accessToken = session.accessToken
           storageRead = true
           user.value = session.user
-          verificationEmailSent.value = session.emailVerificationSent
+          recordDelivery(session.emailVerificationSent)
           status.value = 'authenticated'
           persistenceFailed.value = !saved
         })
@@ -227,46 +250,54 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  // Reads the account again without signing out on a network error.
-  async function refreshUser() {
+  // An old request must not change the account that signed in after it.
+  async function accountRequest<T>(request: (token: string) => Promise<T>) {
     const token = accessToken
     if (!token) throw new Error('Authentication required')
     try {
-      const freshUser = await fetchCurrentUser(token)
-      if (accessToken === token) user.value = freshUser
+      const result = await request(token)
+      if (accessToken !== token) throw new DOMException('Session changed', 'AbortError')
+      return result
     } catch (error) {
+      if (accessToken !== token) throw new DOMException('Session changed', 'AbortError')
       await handleSessionError(error)
       throw error
     }
+  }
+
+  async function refreshUser() {
+    updateUser(await accountRequest(fetchCurrentUser))
   }
 
   async function resendVerificationCode() {
-    const token = accessToken
-    if (!token) throw new Error('Authentication required')
-    try {
-      await requestVerificationCode(token)
-      if (accessToken === token) verificationEmailSent.value = true
-    } catch (error) {
-      await handleSessionError(error)
-      throw error
-    }
+    await accountRequest(requestVerificationCode)
+    // The address may have been corrected on another device. The send
+    // response alone does not say where the code went.
+    recordDelivery()
+    setVerificationDelay(60)
+    await refreshUser()
+    if (!user.value?.emailVerified) verificationEmailSent.value = true
+  }
+
+  async function correctEmail(email: string) {
+    const previousEmail = user.value?.email
+    if (previousEmail === undefined) throw new Error('Authentication required')
+    const result = await accountRequest((token) =>
+      correctEmailRequest({ previousEmail, email }, token),
+    )
+    if (!user.value) return
+    cancelRestoration()
+    user.value = { ...user.value, email: result.email, verificationRetryAfterSeconds: undefined }
+    recordDelivery(result.emailVerificationSent)
   }
 
   async function verifyEmailCode(code: string) {
-    const token = accessToken
-    if (!token) throw new Error('Authentication required')
-    let confirmed: boolean
-    try {
-      confirmed = await verifyEmailCodeRequest(code, token)
-    } catch (error) {
-      await handleSessionError(error)
-      throw error
-    }
-    // The server answer is the saved state: show it even if the account cannot be read again.
-    if (confirmed && accessToken === token && user.value) {
+    const confirmed = await accountRequest((token) => verifyEmailCodeRequest(code, token))
+    // The successful response remains authoritative if the follow-up read fails.
+    if (confirmed && user.value) {
+      cancelRestoration()
       user.value = { ...user.value, emailVerified: true }
     }
-    // Then read the whole account again; a network failure here does not undo the confirmation.
     await refreshUser().catch(() => {})
   }
 
@@ -283,6 +314,9 @@ export const useAuthStore = defineStore('auth', () => {
     removalFailed,
     persistenceFailed,
     verificationEmailSent,
+    verificationRetryAt,
+    setVerificationDelay,
+    correctEmail,
     isAuthenticated,
     authenticatedFetch,
     isRestoring,

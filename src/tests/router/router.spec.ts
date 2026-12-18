@@ -302,7 +302,7 @@ describe('adding a role to the current account', () => {
     }
   })
 
-  it('reopens onboarding and email verification from the menu for a returning dual-role student', async () => {
+  it('resumes saved answers after one verification for both roles', async () => {
     vi.mocked(readAccessToken).mockResolvedValue('stored-token')
     const user = {
       id: 'dual-role',
@@ -337,6 +337,10 @@ describe('adding a role to the current account', () => {
     }
     const fetchMock = vi.fn<typeof fetch>(async (url) => {
       const path = new URL(String(url)).pathname
+      if (path === '/api/auth/email-verification/verify') {
+        user.emailVerified = true
+        return Response.json({ emailVerified: true })
+      }
       if (path === '/api/student-verifications/me')
         return Response.json({ code: 'STUDENT_PROFILE_NOT_FOUND' }, { status: 404 })
       return Response.json(responses[path] ?? user)
@@ -358,7 +362,13 @@ describe('adding a role to the current account', () => {
       link!.click()
     }
 
-    await openMenuLink('Mon parcours étudiant')
+    await openMenuLink('Confirmer mon adresse e-mail')
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('email-verification'))
+    expect(
+      fetchMock.mock.calls.every(([url]) => new URL(String(url)).pathname === '/api/auth/me'),
+    ).toBe(true)
+    await wrapper.get('input[name="code"]').setValue('482917')
+    await wrapper.get('form').trigger('submit')
     await vi.waitFor(() => expect(wrapper.get('h1').text()).toBe('Reprendre votre inscription'))
     expect(wrapper.text()).toContain('étape 1 sur 6 · Identité')
     await wrapper.get('main button').trigger('click')
@@ -369,12 +379,64 @@ describe('adding a role to the current account', () => {
     expect(router.currentRoute.value.name).toBe('student-' + studentSteps[0].id)
     expect(wrapper.get('textarea').element.value).toBe('')
     expect(wrapper.get('[aria-current="step"]').text()).not.toContain('Terminée')
-    expect(fetchMock.mock.calls.every(([, init]) => !init?.method || init.method === 'GET')).toBe(
-      true,
-    )
-    await router.push('/')
-    await openMenuLink('Confirmer mon adresse e-mail')
-    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('email-verification'))
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1)
+  })
+
+  it.each([
+    '/compte/tableau-de-bord',
+    '/compte/justificatif',
+    '/compte/disponibilites',
+    '/compte/etudes',
+    '/compte/parcours-etudiant/reprendre',
+    '/compte/inscription/CUSTOMER',
+    ...studentSteps.map((step) => '/compte/parcours-etudiant/' + step.id),
+  ])('requires confirmation for an unverified session entering %s', async (path) => {
+    vi.mocked(readAccessToken).mockResolvedValue('stored-token')
+    const user = {
+      id: 'student',
+      email: 'student@example.test',
+      emailVerified: false,
+      roles: [AccountRoleEnum.Student],
+    }
+    const fetchMock = vi.fn<typeof fetch>(async () => Response.json(user))
+    vi.stubGlobal('fetch', fetchMock)
+    const { router } = setup()
+    await router.push(path)
+    expect(router.currentRoute.value.name).toBe('email-verification')
+    expect(
+      fetchMock.mock.calls.every(([url]) => new URL(String(url)).pathname === '/api/auth/me'),
+    ).toBe(true)
+  })
+
+  it('returns to the intended private page after verification without activating a role', async () => {
+    vi.mocked(readAccessToken).mockResolvedValue('stored-token')
+    const user = {
+      id: 'customer',
+      email: 'customer@example.test',
+      emailVerified: false,
+      roles: [AccountRoleEnum.Customer],
+    }
+    const fetchMock = vi.fn<typeof fetch>(async (url) => {
+      const path = new URL(String(url)).pathname
+      if (path === '/api/auth/email-verification/verify') {
+        user.emailVerified = true
+        return Response.json({ emailVerified: true })
+      }
+      return Response.json(user)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const { router, pinia } = setup()
+    await router.push({ name: 'additional-role', params: { role: AccountRoleEnum.Student } })
+    expect(router.currentRoute.value.name).toBe('email-verification')
+    const wrapper = mount(App, { attachTo: document.body, global: { plugins: [pinia, router] } })
+    await flushPromises()
+    await wrapper.get('input[name="code"]').setValue('482917')
+    await wrapper.get('form').trigger('submit')
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('additional-role'))
+    expect(router.currentRoute.value.params.role).toBe(AccountRoleEnum.Student)
+    expect(
+      fetchMock.mock.calls.some(([url]) => new URL(String(url)).pathname === '/api/auth/roles'),
+    ).toBe(false)
   })
 
   it('protects a direct link to role registration', async () => {

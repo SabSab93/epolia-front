@@ -6,7 +6,6 @@ import App from '@/App.vue'
 import { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
 import { readAccessToken, writeAccessToken } from '@/domains/auth/stores/sessionStorage'
-import { studentSteps } from '@/domains/onboarding/studentSteps'
 import { createAppRouter } from '@/router'
 
 vi.mock('@/domains/auth/stores/sessionStorage', () => ({
@@ -58,7 +57,9 @@ function stubApi() {
     const route = (Object.keys(routes) as (keyof typeof routes)[]).find(
       (name) => routes[name] === path,
     )
-    if (path === '/api/student-educations/me') return Response.json([])
+    if (path === '/api/user-profiles/me') return Response.json({ city: null })
+    if (path.startsWith('/api/student-'))
+      return Response.json({ code: 'STUDENT_PROFILE_NOT_FOUND' }, { status: 404 })
     if (!route) throw new Error(`Unexpected request: ${path}`)
     return server[route]()
   })
@@ -71,14 +72,19 @@ function stubApi() {
 async function openVerification(beforeMount?: (auth: ReturnType<typeof useAuthStore>) => void) {
   const pinia = createPinia()
   const router = createAppRouter(createMemoryHistory(), pinia)
-  beforeMount?.(useAuthStore(pinia))
   await router.push({ name: 'email-verification' })
+  beforeMount?.(useAuthStore(pinia))
   const wrapper = mount(App, { attachTo: document.body, global: { plugins: [pinia, router] } })
   await flushPromises()
   const button = (label: string) =>
     wrapper.findAll('button').find((item) => item.text().startsWith(label))
   const codeInput = () => wrapper.get<HTMLInputElement>('input[name="code"]')
-  return { router, wrapper, button, codeInput }
+  const emailInput = () => wrapper.get<HTMLInputElement>('input[name="email"]')
+  const edit = async () => {
+    await button('Modifier l’adresse e-mail')!.trigger('click')
+    await flushPromises()
+  }
+  return { router, wrapper, button, codeInput, emailInput, edit, auth: useAuthStore(pinia) }
 }
 
 it('sends the six digits, then leaves once the server reports the address confirmed', async () => {
@@ -155,10 +161,11 @@ it('blocks an expired code until a new one is requested', async () => {
 })
 
 it('waits one minute after registration before offering a new code', async () => {
-  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
   stubApi()
   const { wrapper, button } = await openVerification((auth) => {
     auth.verificationEmailSent = true
+    auth.setVerificationDelay(60)
   })
 
   expect(wrapper.text()).toContain('Nous avons envoyé un code à 6 chiffres à camille@example.fr.')
@@ -292,16 +299,20 @@ it('disables the new-code button once the account is locked', async () => {
 })
 
 it('starts the countdown when the server refuses a new code sent too soon', async () => {
-  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
   const { server } = stubApi()
-  server.send = () => Response.json({ code: 'EMAIL_VERIFICATION_RATE_LIMITED' }, { status: 429 })
+  server.send = () =>
+    Response.json(
+      { code: 'EMAIL_VERIFICATION_RATE_LIMITED', retryAfterSeconds: 17 },
+      { status: 429 },
+    )
   const { wrapper, button } = await openVerification()
 
   await button('Renvoyer le code')!.trigger('click')
   await flushPromises()
 
   expect(wrapper.text()).toContain('Trop de demandes d’envoi. Réessayez plus tard.')
-  expect(wrapper.text()).toContain('Renvoyer le code dans 1:00')
+  expect(wrapper.text()).toContain('Renvoyer le code dans 0:17')
   expect(button('Renvoyer le code')).toBeUndefined()
 })
 
@@ -319,19 +330,195 @@ it('shows the confirmation even when the account cannot be read again afterwards
 })
 
 it.each([false, true])(
-  'opens the shared onboarding for a student (email already verified: %s)',
+  'starts onboarding only after email verification for a new student (verified: %s)',
   async (verified) => {
-    const { server } = stubApi()
+    const { server, callsTo } = stubApi()
     server.me = account(verified, AccountRoleEnum.Student)
-    const { router, wrapper, button } = await openVerification()
-    if (!verified) await button('Compléter mon profil étudiant en attendant')!.trigger('click')
-    const first = studentSteps[0]
-    await vi.waitFor(() => expect(wrapper.get('h1').text()).toBe(first.title))
+    const { router, wrapper, button, codeInput } = await openVerification()
+    if (!verified) {
+      expect(button('Compléter mon profil étudiant en attendant')).toBeUndefined()
+      expect(callsTo('/api/student-profiles/me')).toHaveLength(0)
+      server.me = account(true, AccountRoleEnum.Student)
+      await codeInput().setValue('482917')
+      await wrapper.get('form').trigger('submit')
+    }
+    await vi.waitFor(() => expect(router.currentRoute.value.meta.studentStep).toBe('identity'))
     expect(wrapper.findAll('h1')).toHaveLength(1)
-    expect(document.title).toBe(first.title + ' · Epolia')
-    expect(wrapper.get('[aria-current="step"]').text()).toContain(first.title)
-    expect(router.currentRoute.value.meta.studentStep).toBe(first.id)
-    await router.push('/compte/etudes')
-    expect(router.currentRoute.value.meta.studentStep).toBe('studies')
   },
 )
+
+it('keeps entered digits when cancelling a prefilled correction', async () => {
+  const { callsTo } = stubApi()
+  const { wrapper, button, codeInput, emailInput, edit } = await openVerification()
+  await codeInput().setValue('482')
+  await edit()
+  expect(emailInput().element.value).toBe('camille@example.fr')
+  expect(wrapper.findAll('button').filter((item) => item.text() === 'Annuler')).toHaveLength(1)
+  expect(document.activeElement).toBe(emailInput().element)
+  expect(button('Envoyer le code')!.element.disabled).toBe(true)
+  await emailInput().setValue('other@example.fr')
+  await button('Annuler')!.trigger('click')
+  await flushPromises()
+  expect(codeInput().element.value).toBe('482')
+  expect(document.activeElement).toBe(codeInput().element)
+  expect(wrapper.text()).toContain('camille@example.fr')
+  expect(callsTo(routes.send)).toHaveLength(0)
+})
+
+it.each([true, false])(
+  'updates the address, clears the previous code and handles delivery (%s)',
+  async (sent) => {
+    const { server, callsTo } = stubApi()
+    const { wrapper, button, auth, codeInput, emailInput, edit } = await openVerification()
+    await codeInput().setValue('123456')
+    await edit()
+    await emailInput().setValue('New@Example.fr')
+    server.send = () => Response.json({ email: 'new@example.fr', emailVerificationSent: sent })
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    const [, options] = callsTo(routes.send)[0]!
+    expect(options?.method).toBe('PATCH')
+    expect(JSON.parse(String(options?.body))).toEqual({
+      previousEmail: 'camille@example.fr',
+      email: 'new@example.fr',
+    })
+    expect(new Headers(options?.headers).get('Authorization')).toBe('Bearer stored-token')
+    expect(auth.user).toMatchObject({
+      email: 'new@example.fr',
+      id: 'user-id',
+      emailVerified: false,
+    })
+    expect(wrapper.text()).toContain('new@example.fr')
+    expect(wrapper.text()).not.toContain('camille@example.fr')
+    expect(codeInput().element.value).toBe('')
+    expect(document.activeElement).toBe(codeInput().element)
+    if (sent) expect(wrapper.text()).toContain('Renvoyer le code dans 1:00')
+    else {
+      expect(wrapper.text()).toContain('le code n’a pas pu être envoyé')
+      expect(button('Renvoyer le code')!.element.disabled).toBe(false)
+    }
+  },
+)
+
+it('rejects invalid and taken addresses without losing the account', async () => {
+  const { server, callsTo } = stubApi()
+  const { wrapper, emailInput, edit, auth } = await openVerification()
+  await edit()
+  await emailInput().setValue('invalid')
+  await wrapper.get('form').trigger('submit')
+  expect(emailInput().attributes('aria-invalid')).toBe('true')
+  expect(callsTo(routes.send)).toHaveLength(0)
+  server.send = () => Response.json({ code: 'EMAIL_ALREADY_USED' }, { status: 409 })
+  await emailInput().setValue('taken@example.fr')
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+  expect(wrapper.text()).toContain('Cet e-mail est déjà utilisé.')
+  expect(emailInput().element.value).toBe('taken@example.fr')
+  expect(auth.user?.email).toBe('camille@example.fr')
+  expect(document.activeElement).toBe(emailInput().element)
+})
+
+it('uses the remaining server time across both forms and blocks early submission', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
+  const { server, callsTo } = stubApi()
+  server.me = () =>
+    Response.json({
+      id: 'user-id',
+      email: 'camille@example.fr',
+      emailVerified: false,
+      roles: [AccountRoleEnum.Customer],
+      verificationRetryAfterSeconds: 19,
+    })
+  const { wrapper, emailInput, edit, button } = await openVerification()
+  expect(wrapper.text()).toContain('Renvoyer le code dans 0:19')
+  vi.advanceTimersByTime(6000)
+  await edit()
+  await emailInput().setValue('other@example.fr')
+  expect(button('Envoyer le code dans 0:13')!.element.disabled).toBe(true)
+  await wrapper.get('form').trigger('submit')
+  expect(callsTo(routes.send)).toHaveLength(0)
+  vi.advanceTimersByTime(13000)
+  await flushPromises()
+  expect(button('Envoyer le code')!.element.disabled).toBe(false)
+})
+
+it('does not imply the daily quota will reset in a minute', async () => {
+  const { server } = stubApi()
+  server.send = () => Response.json({ code: 'EMAIL_VERIFICATION_RATE_LIMITED' }, { status: 429 })
+  const { wrapper, button } = await openVerification()
+  await button('Renvoyer le code')!.trigger('click')
+  await flushPromises()
+  expect(wrapper.text()).toContain('Trop de demandes')
+  expect(wrapper.text()).not.toContain('dans 1:00')
+})
+
+it.each([409, 502])(
+  'reloads a saved correction after an ambiguous response (%s)',
+  async (status) => {
+    const { server } = stubApi()
+    const { wrapper, emailInput, edit, auth } = await openVerification()
+    await edit()
+    await emailInput().setValue('wrong@example.fr')
+    server.send = () =>
+      Response.json({ code: status === 409 ? 'EMAIL_CHANGED' : 'GATEWAY_ERROR' }, { status })
+    server.me = () =>
+      Response.json({
+        id: 'user-id',
+        email: 'current@example.fr',
+        emailVerified: false,
+        roles: [AccountRoleEnum.Customer],
+      })
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(auth.user?.email).toBe('current@example.fr')
+    expect(wrapper.text()).toContain('current@example.fr')
+    expect(wrapper.text()).not.toContain('wrong@example.fr')
+    expect(wrapper.text()).not.toContain('Vérifiez votre connexion')
+  },
+)
+
+it('keeps the lock explanation in focus after cancelling a blocked correction', async () => {
+  const { server } = stubApi()
+  const { wrapper, button, emailInput, edit } = await openVerification()
+  server.send = () => Response.json({ code: 'EMAIL_VERIFICATION_LOCKED' }, { status: 403 })
+  await edit()
+  await emailInput().setValue('other@example.fr')
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+  expect(document.activeElement?.textContent).toContain('Contactez l’équipe Epolia')
+  await button('Annuler')!.trigger('click')
+  await flushPromises()
+  expect(document.activeElement?.textContent).toContain('Contactez l’équipe Epolia')
+  expect(button('Vérifier')!.element.disabled).toBe(true)
+})
+
+it('focuses the expiration explanation after cancelling a correction', async () => {
+  const { server } = stubApi()
+  const { wrapper, button, edit, codeInput } = await openVerification()
+  server.verify = () => Response.json({ code: 'EMAIL_VERIFICATION_CODE_EXPIRED' }, { status: 410 })
+  await codeInput().setValue('482917')
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+  await edit()
+  await button('Annuler')!.trigger('click')
+  await flushPromises()
+  expect(document.activeElement?.textContent).toContain('Ce code a expiré')
+})
+
+it('checks the actual address before announcing a resend', async () => {
+  const { server } = stubApi()
+  const { wrapper, button } = await openVerification()
+  server.me = () =>
+    Response.json({
+      id: 'user-id',
+      email: 'current@example.fr',
+      emailVerified: false,
+      roles: [AccountRoleEnum.Customer],
+      verificationRetryAfterSeconds: 57,
+    })
+  await button('Renvoyer le code')!.trigger('click')
+  await flushPromises()
+  expect(wrapper.text()).toContain('Nouveau code envoyé à current@example.fr')
+  expect(wrapper.text()).not.toContain('camille@example.fr')
+  expect(wrapper.text()).toContain('Renvoyer le code dans 0:57')
+})

@@ -181,9 +181,9 @@ import AuthLayout from '@/domains/auth/components/AuthLayout.vue'
 import AuthLink from '@/domains/auth/components/AuthLink.vue'
 import RegistrationTerms from '@/domains/auth/components/RegistrationTerms.vue'
 import terms from '@/domains/auth/content/cgu-test-v1.json'
+import { isValidEmail } from '@/domains/auth/email'
 import { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
-import { firstStudentStepDestination } from '@/domains/onboarding/studentSteps'
 import { ApiError } from '@/shared/api/apiClient'
 import BaseAlert from '@/shared/components/BaseAlert.vue'
 import BaseButton from '@/shared/components/BaseButton.vue'
@@ -298,9 +298,7 @@ async function submit() {
   errorMessage.value = ''
   errors.firstName = firstName.value.trim() ? '' : 'Indiquez votre prénom.'
   errors.lastName = lastName.value.trim() ? '' : 'Indiquez votre nom.'
-  errors.email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.value.trim())
-    ? ''
-    : 'Vérifiez votre adresse e-mail.'
+  errors.email = isValidEmail(email.value.trim()) ? '' : 'Vérifiez votre adresse e-mail.'
   errors.birthDate = validateBirthDate()
   errors.password =
     password.value.length < 8 ? 'Choisissez un mot de passe d’au moins 8 caractères.' : ''
@@ -325,10 +323,7 @@ async function submit() {
       termsVersion: demoTermsVersion,
     })
     password.value = ''
-    const destination = auth.user?.roles.includes(AccountRoleEnum.Student)
-      ? firstStudentStepDestination()
-      : { name: 'email-verification' }
-    await router.replace(destination)
+    await router.replace({ name: 'email-verification' })
   } catch (error) {
     const code = error instanceof ApiError ? error.code : undefined
     switch (code) {

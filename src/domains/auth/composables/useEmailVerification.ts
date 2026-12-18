@@ -1,12 +1,12 @@
-import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import { useVerificationCooldown } from '@/domains/auth/composables/useVerificationCooldown'
+import { isValidEmail } from '@/domains/auth/email'
 import { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
 import { ApiError } from '@/shared/api/apiClient'
+import type BaseAlert from '@/shared/components/BaseAlert.vue'
 import BaseCodeInput, { codeLength } from '@/shared/components/BaseCodeInput.vue'
-
-// Same delay as the server: a new code cannot be requested within a minute.
-const resendDelaySeconds = 60
 
 function remainingAttempts(error: ApiError) {
   const body = error.body
@@ -55,16 +55,55 @@ export function useEmailVerification() {
   const resendFailed = ref(false)
   // No new code can be sent to this account any more: only the Epolia team can unlock it.
   const locked = ref(false)
-  const secondsLeft = ref(0)
-  let timer: ReturnType<typeof setInterval> | undefined
-
+  const { secondsLeft, countdown, applyRetryDelay } = useVerificationCooldown()
+  const email = computed(() => auth.user?.email ?? '')
+  const codeInput = useTemplateRef<InstanceType<typeof BaseCodeInput>>('codeInput')
+  const deliveryAlert = useTemplateRef<InstanceType<typeof BaseAlert>>('deliveryAlert')
+  const correctionAlert = useTemplateRef<InstanceType<typeof BaseAlert>>('correctionAlert')
+  const blockedAlert = useTemplateRef<InstanceType<typeof BaseAlert>>('blockedAlert')
+  const correctionForm = useTemplateRef<HTMLFormElement>('correctionForm')
+  const editing = ref(!email.value)
+  const correctedEmail = ref(email.value)
+  const emailError = ref('')
+  const normalizedEmail = computed(() => correctedEmail.value.trim().toLowerCase())
+  const unchanged = computed(() => normalizedEmail.value === email.value)
   const canVerify = computed(
-    () => code.value.length === codeLength && !verifying.value && !blockedMessage.value,
+    () =>
+      code.value.length === codeLength &&
+      !verifying.value &&
+      !sending.value &&
+      !editing.value &&
+      !blockedMessage.value &&
+      !locked.value,
   )
-  const countdown = computed(() => {
-    const minutes = Math.floor(secondsLeft.value / 60)
-    const seconds = String(secondsLeft.value % 60).padStart(2, '0')
-    return `${minutes}:${seconds}`
+
+  function focusEmail() {
+    correctionForm.value?.querySelector<HTMLInputElement>('input[name="email"]')?.focus()
+  }
+
+  async function editAddress() {
+    if (sending.value || verifying.value || locked.value) return
+    correctedEmail.value = email.value
+    emailError.value = ''
+    resendMessage.value = ''
+    editing.value = true
+    await nextTick()
+    focusEmail()
+  }
+
+  async function cancelCorrection() {
+    if (sending.value) return
+    editing.value = false
+    if (!locked.value) resendMessage.value = ''
+    await nextTick()
+    if (locked.value) deliveryAlert.value?.$el.focus()
+    else if (blockedMessage.value) blockedAlert.value?.$el.focus()
+    else codeInput.value?.focus()
+  }
+
+  watch(correctedEmail, () => {
+    emailError.value = ''
+    resendMessage.value = ''
   })
 
   // Typing again clears the previous error.
@@ -72,19 +111,6 @@ export function useEmailVerification() {
     codeError.value = ''
     formError.value = ''
   })
-
-  function startCooldown() {
-    clearInterval(timer)
-    secondsLeft.value = resendDelaySeconds
-    timer = setInterval(() => {
-      secondsLeft.value -= 1
-      if (secondsLeft.value <= 0) clearInterval(timer)
-    }, 1000)
-  }
-
-  // A code was just sent at registration: the server refuses another one for a minute.
-  if (auth.verificationEmailSent) startCooldown()
-  onBeforeUnmount(() => clearInterval(timer))
 
   async function verify() {
     if (!canVerify.value) return
@@ -95,7 +121,8 @@ export function useEmailVerification() {
       await auth.verifyEmailCode(code.value)
     } catch (error) {
       // Without a session, the view sends the person back to the login page.
-      if (!auth.isAuthenticated) return
+      if (!auth.isAuthenticated || (error instanceof DOMException && error.name === 'AbortError'))
+        return
       const apiCode = error instanceof ApiError ? error.code : undefined
       if (error instanceof ApiError && apiCode === 'EMAIL_VERIFICATION_CODE_INVALID') {
         codeError.value = incorrectCodeMessage(error)
@@ -116,48 +143,83 @@ export function useEmailVerification() {
     }
   }
 
-  async function resend() {
-    if (sending.value || secondsLeft.value > 0 || locked.value) return false
+  function resetCode() {
+    code.value = ''
+    codeError.value = ''
+    formError.value = ''
+    blockedMessage.value = ''
+  }
+
+  async function sendCode(correction?: string) {
+    if (sending.value || verifying.value || secondsLeft.value > 0 || locked.value) return
     sending.value = true
     resendMessage.value = ''
     resendFailed.value = false
     try {
-      await auth.resendVerificationCode()
-      code.value = ''
-      codeError.value = ''
-      blockedMessage.value = ''
-      resendMessage.value = `Nouveau code envoyé à ${auth.user?.email ?? 'votre adresse'}. Seul le dernier code reçu fonctionne.`
-      startCooldown()
-      return true
-    } catch (error) {
-      if (error instanceof ApiError && error.code === 'EMAIL_ALREADY_VERIFIED') {
-        // Confirmed in the meantime: show the state saved by the server.
-        await auth.refreshUser().catch(() => {})
-      } else if (auth.isAuthenticated) {
-        const apiCode = error instanceof ApiError ? error.code : undefined
-        locked.value = apiCode === 'EMAIL_VERIFICATION_LOCKED'
-        resendFailed.value = true
-        resendMessage.value = resendErrorMessage(error)
-        // A code was sent less than a minute ago (e.g. before a reload): show the wait.
-        if (apiCode === 'EMAIL_VERIFICATION_RATE_LIMITED') startCooldown()
+      if (correction) await auth.correctEmail(correction)
+      else await auth.resendVerificationCode()
+      resetCode()
+      editing.value = false
+      if (!correction) {
+        resendMessage.value = `Nouveau code envoyé à ${email.value}. Seul le dernier code reçu fonctionne.`
       }
-      return false
+    } catch (error) {
+      if (!auth.isAuthenticated || (error instanceof DOMException && error.name === 'AbortError'))
+        return
+      const apiCode = error instanceof ApiError ? error.code : undefined
+      if (correction && (apiCode === 'EMAIL_ALREADY_USED' || apiCode === 'VALIDATION_ERROR')) {
+        emailError.value =
+          apiCode === 'EMAIL_ALREADY_USED'
+            ? 'Cet e-mail est déjà utilisé.'
+            : 'Vérifiez votre adresse e-mail.'
+        return
+      }
+      if (
+        apiCode === 'EMAIL_ALREADY_VERIFIED' ||
+        apiCode === 'EMAIL_CHANGED' ||
+        (correction && (!(error instanceof ApiError) || error.status >= 500))
+      ) {
+        // A lost response can hide a saved correction. Read the actual address
+        // before asking the user to retry.
+        const previous = email.value
+        await auth.refreshUser().catch(() => {})
+        if (verified.value) return
+        if (previous !== email.value) {
+          resetCode()
+          editing.value = false
+          return
+        }
+      }
+      locked.value = apiCode === 'EMAIL_VERIFICATION_LOCKED'
+      if (error instanceof ApiError && apiCode === 'EMAIL_VERIFICATION_RATE_LIMITED') {
+        applyRetryDelay(error.body)
+      }
+      resendFailed.value = true
+      resendMessage.value = resendErrorMessage(error)
     } finally {
       sending.value = false
+      await nextTick()
+      if (locked.value) {
+        const alert = editing.value ? correctionAlert : deliveryAlert
+        alert.value?.$el.focus()
+      } else if (editing.value) focusEmail()
+      else if (!resendFailed.value) codeInput.value?.focus()
     }
   }
 
-  const email = computed(() => auth.user?.email ?? '')
-  const codeInput = useTemplateRef<InstanceType<typeof BaseCodeInput>>('codeInput')
-
-  async function requestNewCode() {
-    if (!(await resend())) return
-    await nextTick()
-    codeInput.value?.focus()
+  function requestNewCode() {
+    return sendCode()
   }
 
-  function openOnboarding() {
-    return router.push({ name: 'student-onboarding' })
+  function submitCorrection() {
+    if (!editing.value || unchanged.value) return
+    const address = normalizedEmail.value
+    if (!isValidEmail(address)) {
+      emailError.value = 'Vérifiez votre adresse e-mail.'
+      focusEmail()
+      return
+    }
+    return sendCode(address)
   }
 
   // An incorrect code: return to the field so the person can correct it.
@@ -172,25 +234,28 @@ export function useEmailVerification() {
     verified,
     (isVerified) => {
       if (isVerified) {
+        const destination = router.currentRoute.value.redirectedFrom
+        if (destination?.meta.requiresAuth && destination.name !== 'email-verification') {
+          void router.replace(destination.fullPath)
+          return
+        }
         const student = auth.user?.roles.includes(AccountRoleEnum.Student)
-        router.replace({ name: student ? 'student-onboarding' : 'home' })
+        void router.replace({ name: student ? 'student-resume' : 'home' })
       }
     },
     { immediate: true },
   )
 
-  // An expired session cannot verify a code: the login page explains why.
-  watch(
-    () => auth.isAuthenticated,
-    (isAuthenticated) => {
-      if (!isAuthenticated) router.replace({ name: 'login' })
-    },
-  )
-
   return {
     auth,
     email,
-    openOnboarding,
+    editing,
+    correctedEmail,
+    emailError,
+    unchanged,
+    editAddress,
+    cancelCorrection,
+    submitCorrection,
     code,
     codeError,
     blockedMessage,

@@ -279,3 +279,38 @@ describe('auth session', () => {
     expect(auth.user).toBeNull()
   })
 })
+
+it.each([401, 429])(
+  'ignores a late verification error from another session (%s)',
+  async (status) => {
+    const reply = deferred<Response>()
+    const newer = {
+      ...signedIn,
+      user: { ...signedIn.user, id: 'different-user' },
+      accessToken: 'different-token',
+    }
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(json(signedIn))
+      .mockReturnValueOnce(reply.promise)
+      .mockResolvedValueOnce(json(newer))
+    vi.stubGlobal('fetch', fetchMock)
+    const auth = useAuthStore(createPinia())
+    await auth.login(loginInput)
+    const pending = auth.resendVerificationCode()
+    await auth.logout()
+    await auth.login(loginInput)
+    reply.resolve(
+      json(
+        {
+          code: status === 401 ? 'UNAUTHORIZED' : 'EMAIL_VERIFICATION_RATE_LIMITED',
+          retryAfterSeconds: 30,
+        },
+        status,
+      ),
+    )
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+    expect(auth.user?.id).toBe('different-user')
+    expect(auth.verificationRetryAt).toBe(0)
+  },
+)

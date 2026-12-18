@@ -4,5 +4,6 @@ export interface AuthUserType {
   id: string
   email: string | null
   emailVerified: boolean
+  verificationRetryAfterSeconds?: number
   roles: UserRoleType[]
 }

@@ -10,6 +10,10 @@ export function useAppHeader() {
     const user = auth.user
     const links: AccountMenuLinkTypes[] = []
     if (!user) return links
+    if (!user.emailVerified) {
+      links.push({ label: 'Confirmer mon adresse e-mail', to: { name: 'email-verification' } })
+      return links
+    }
 
     const student = user.roles.includes(AccountRoleEnum.Student)
     const customer = user.roles.includes(AccountRoleEnum.Customer)
@@ -21,9 +25,6 @@ export function useAppHeader() {
           label: 'Refaire le parcours étudiant (dev)',
           to: { ...firstStudentStepDestination(), query: { recommencer: '1' } },
         })
-      }
-      if (!user.emailVerified) {
-        links.push({ label: 'Confirmer mon adresse e-mail', to: { name: 'email-verification' } })
       }
     }
     if (student !== customer) {
