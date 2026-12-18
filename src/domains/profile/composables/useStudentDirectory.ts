@@ -1,4 +1,5 @@
-import { onScopeDispose, ref, watch } from 'vue'
+import { ApiError } from '@/shared/api/apiClient'
+import { nextTick, onScopeDispose, ref, watch } from 'vue'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
 import { loadStudentPage } from '@/domains/profile/api/studentDirectoryApi'
 import type { IStudentResultDto } from '@/domains/profile/models/dtos/studentDirectory.dto'
@@ -11,27 +12,61 @@ export function useStudentDirectory() {
   const failed = ref(false)
   let request: AbortController | undefined
 
-  async function reload() {
+  function reload() {
     request?.abort()
     request = new AbortController()
-    const { signal } = request
     students.value = []
     nextCursor.value = null
+    return load(request.signal)
+  }
+
+  async function load(signal: AbortSignal) {
     failed.value = false
     loading.value = true
     try {
-      const page = await loadStudentPage(signal)
+      const cursor = nextCursor.value
+      const page = await loadStudentPage(signal, cursor)
       if (signal.aborted) return
-      students.value = page.items
+      if (!cursor) students.value = []
+      const seen = new Set(students.value.map((student) => student.userId))
+      students.value.push(...page.items.filter((student) => !seen.has(student.userId)))
       nextCursor.value = page.nextCursor
-    } catch {
-      if (!signal.aborted) failed.value = true
+      return true
+    } catch (error) {
+      if (signal.aborted) return
+      if (error instanceof ApiError && error.status === 400) nextCursor.value = null
+      failed.value = true
     } finally {
       if (!signal.aborted) loading.value = false
     }
   }
 
+  function loadMore() {
+    if (!request || loading.value || (!nextCursor.value && !failed.value)) return
+    return load(request.signal)
+  }
+
   watch(() => auth.user?.id, reload, { immediate: true, flush: 'sync' })
   onScopeDispose(() => request?.abort())
-  return { students, nextCursor, loading, failed, reload }
+  const rows = ref<HTMLUListElement | null>(null)
+  const empty = ref<HTMLElement | null>(null)
+  const continuing = ref(false)
+
+  async function continueReading(event: MouseEvent) {
+    if (loading.value || continuing.value) return
+    const control = event.currentTarget
+    const previous = nextCursor.value ? students.value.length : 0
+    continuing.value = true
+    const completed = await loadMore()
+    await nextTick()
+    if (completed && document.activeElement === control && !loading.value) {
+      const list = rows.value
+      const target =
+        list?.children.item(previous) ??
+        (!nextCursor.value ? (list?.lastElementChild ?? empty.value) : null)
+      if (target instanceof HTMLElement) target.focus()
+    }
+    continuing.value = false
+  }
+  return { students, nextCursor, loading, failed, reload, rows, empty, continuing, continueReading }
 }

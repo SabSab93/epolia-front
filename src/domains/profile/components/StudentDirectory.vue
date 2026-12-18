@@ -12,28 +12,42 @@
     </BaseTitle>
     <ul
       v-if="students.length"
+      ref="rows"
       class="grid grid-cols-1 items-start gap-epolia-md md:grid-cols-2"
       role="list"
     >
-      <li v-for="student in students" :key="student.userId" class="@container min-w-0">
+      <li
+        v-for="student in students"
+        :key="student.userId"
+        tabindex="-1"
+        class="@container min-w-0 rounded-epolia focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-epolia-primary"
+      >
         <StudentResultCard :student="student" class="@max-[14rem]:px-epolia-2xs" />
       </li>
     </ul>
     <BaseLoader v-if="loading" label="Chargement…" />
-    <template v-else-if="failed">
-      <BaseAlert
-        message="Impossible de charger la liste."
-        variant="error"
-        announcement="assertive"
-      />
-      <BaseButton
-        label="Réessayer"
-        variant="secondary"
-        class="justify-self-start"
-        @click="reload"
-      />
-    </template>
-    <p v-else-if="!students.length && !nextCursor" role="status">Aucun étudiant pour le moment.</p>
+    <BaseAlert
+      v-if="failed"
+      message="Impossible de charger la liste."
+      variant="error"
+      announcement="assertive"
+    />
+    <BaseButton
+      v-if="failed || nextCursor || continuing"
+      :label="failed ? 'Réessayer' : 'Voir plus'"
+      variant="secondary"
+      class="justify-self-center"
+      :aria-disabled="loading"
+      @click="continueReading"
+    />
+    <p
+      v-if="!loading && !failed && !students.length && !nextCursor"
+      ref="empty"
+      tabindex="-1"
+      role="status"
+    >
+      Aucun étudiant pour le moment.
+    </p>
   </section>
 </template>
 
@@ -45,5 +59,6 @@ import BaseButton from '@/shared/components/BaseButton.vue'
 import BaseLoader from '@/shared/components/BaseLoader.vue'
 import BaseTitle from '@/shared/components/BaseTitle.vue'
 
-const { students, nextCursor, loading, failed, reload } = useStudentDirectory()
+const { students, nextCursor, loading, failed, rows, empty, continuing, continueReading } =
+  useStudentDirectory()
 </script>
