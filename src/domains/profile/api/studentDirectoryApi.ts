@@ -38,8 +38,14 @@ function readStudent(value: unknown): IStudentResultDto {
   return { userId, publicIdentity: readPublicIdentity(publicIdentity), services: prices }
 }
 
-export async function loadStudentPage(signal: AbortSignal): Promise<IStudentPageDto> {
-  const response = await apiFetch('/api/student-profiles', {
+export async function loadStudentPage(
+  signal: AbortSignal,
+  cursor: string | null = null,
+): Promise<IStudentPageDto> {
+  const path = cursor
+    ? '/api/student-profiles?cursor=' + encodeURIComponent(cursor)
+    : '/api/student-profiles'
+  const response = await apiFetch(path, {
     signal,
     cache: 'no-store',
     credentials: 'omit',
