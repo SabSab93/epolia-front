@@ -170,7 +170,7 @@ export function useStudentDirectory() {
     const reveal = hasHiddenRows.value
     const previous = hasMore.value ? visibleStudents.value.length : 0
     continuing.value = true
-    if (reveal) expanded.value = true
+    if (hasMore.value) expanded.value = true
     const completed = reveal || (await loadMore())
     await nextTick()
     if (completed && document.activeElement === control && !loading.value) {

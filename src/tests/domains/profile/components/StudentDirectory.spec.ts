@@ -326,3 +326,27 @@ it('removes the active search with the all-results button and restores input foc
   expect(new URL(String(read.mock.calls.at(-1)![0])).search).toBe('')
   view.unmount()
 })
+
+it('shows and focuses the next result after exactly ten cards with a cursor', async () => {
+  read
+    .mockResolvedValueOnce(
+      page(
+        Array.from({ length: 10 }, (_, index) => student(index)),
+        'next',
+      ),
+    )
+    .mockResolvedValueOnce(
+      page([{ ...student(1), userId: 'ade1710b-9fec-42c6-961c-be8bb1f6b260' }]),
+    )
+  const view = mountDirectory()
+  await flushPromises()
+  const more = view.get<HTMLButtonElement>('section > button')
+  more.element.focus()
+  await more.trigger('click')
+  await flushPromises()
+  const cards = view.findAll('[data-student-id]')
+  expect(cards).toHaveLength(11)
+  expect(document.activeElement).toBe(cards[10]!.element)
+  expect(view.find('section > button').exists()).toBe(false)
+  view.unmount()
+})
