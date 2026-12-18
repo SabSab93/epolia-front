@@ -3,15 +3,20 @@ import { nextTick, onScopeDispose, ref, watch } from 'vue'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
 import { loadStudentPage } from '@/domains/profile/api/studentDirectoryApi'
 import type { IStudentResultDto } from '@/domains/profile/models/dtos/studentDirectory.dto'
+import { useDirectoryVisitStore } from '@/domains/profile/stores/useDirectoryVisitStore'
 
 export function useStudentDirectory() {
   const auth = useAuthStore()
+  const visits = useDirectoryVisitStore()
+  const saved = visits.take()
+  const rows = ref<HTMLUListElement | null>(null)
+  let pages = 0
   const students = ref<IStudentResultDto[]>([])
   const nextCursor = ref<string | null>(null)
   const loading = ref(false)
   const failed = ref(false)
-  const searchText = ref('')
-  const activeQuery = ref('')
+  const searchText = ref(saved.query)
+  const activeQuery = ref(saved.query)
   const searchError = ref('')
   let request: AbortController | undefined
 
@@ -35,33 +40,48 @@ export function useStudentDirectory() {
     { flush: 'sync' },
   )
 
-  function reload() {
+  function reload(restore = false) {
     request?.abort()
     request = new AbortController()
     students.value = []
     nextCursor.value = null
-    return load(request.signal)
+    return load(request.signal, restore)
   }
 
-  async function load(signal: AbortSignal) {
+  async function load(signal: AbortSignal, restore = false) {
     failed.value = false
     loading.value = true
     try {
-      const cursor = nextCursor.value
-      const page = await loadStudentPage(signal, cursor, activeQuery.value)
-      if (signal.aborted) return
-      if (!cursor) students.value = []
+      if (!nextCursor.value) pages = 0
       const seen = new Set(students.value.map((student) => student.userId))
-      students.value.push(...page.items.filter((student) => !seen.has(student.userId)))
-      nextCursor.value = page.nextCursor
-      return true
+      do {
+        const cursor = nextCursor.value
+        const page = await loadStudentPage(signal, cursor, activeQuery.value)
+        if (signal.aborted) return
+        if (!cursor) {
+          students.value = []
+          seen.clear()
+        }
+        for (const student of page.items) {
+          if (!seen.has(student.userId)) students.value.push(student)
+          seen.add(student.userId)
+        }
+        pages++
+        nextCursor.value = page.nextCursor
+      } while (restore && nextCursor.value && pages < saved.pages && !seen.has(saved.lastVisibleId))
     } catch (error) {
       if (signal.aborted) return
       if (error instanceof ApiError && error.status === 400) nextCursor.value = null
       failed.value = true
+      return
     } finally {
       if (!signal.aborted) loading.value = false
     }
+    if (restore && saved.studentId) {
+      await nextTick()
+      if (!signal.aborted) restorePosition()
+    }
+    return true
   }
 
   function loadMore() {
@@ -69,7 +89,45 @@ export function useStudentDirectory() {
     return load(request.signal)
   }
 
-  void reload()
+  function rememberPosition(profileId?: string) {
+    const links = Array.from(rows.value?.querySelectorAll('a') ?? [])
+    const visible = links.filter((item) => {
+      const { top, bottom } = item.getBoundingClientRect()
+      return bottom > 0 && top < globalThis.innerHeight
+    })
+    const link = profileId ? links.find((item) => item.dataset.studentId === profileId) : visible[0]
+    // The viewport may straddle two pages, even if the selected link is on the first.
+    const studentId = link?.dataset.studentId ?? ''
+    visits.visit = {
+      query: activeQuery.value,
+      studentId,
+      lastVisibleId: visible.at(-1)?.dataset.studentId ?? studentId,
+      top: link?.getBoundingClientRect().top ?? 0,
+      pages: link ? pages : 1,
+    }
+  }
+
+  function restorePosition() {
+    const main = rows.value?.closest('main')
+    if (!main || (document.activeElement !== main && document.activeElement !== document.body))
+      return
+    const link = rows.value?.querySelector<HTMLAnchorElement>(
+      '[data-student-id="' + saved.studentId + '"]',
+    )
+    const scroller = main.scrollHeight > main.clientHeight ? main : document.scrollingElement
+    if (!link) {
+      if (scroller) scroller.scrollTop = 0
+      return
+    }
+    if (scroller) scroller.scrollTop += link.getBoundingClientRect().top - saved.top
+    link.focus({ preventScroll: true })
+    // Rotation or a shorter card can put the old position outside the viewport.
+    const { top, bottom } = link.getBoundingClientRect()
+    const visibleBottom = Math.min(globalThis.innerHeight, main.getBoundingClientRect().bottom)
+    if (bottom <= 0 || top >= visibleBottom) link.scrollIntoView({ block: 'nearest' })
+  }
+
+  void reload(true)
   watch(
     () => auth.user?.id,
     (id, previous) => {
@@ -82,7 +140,6 @@ export function useStudentDirectory() {
     { flush: 'sync' },
   )
   onScopeDispose(() => request?.abort())
-  const rows = ref<HTMLUListElement | null>(null)
   const empty = ref<HTMLElement | null>(null)
   const continuing = ref(false)
 
@@ -116,5 +173,6 @@ export function useStudentDirectory() {
     activeQuery,
     searchError,
     submitSearch,
+    rememberPosition,
   }
 }
