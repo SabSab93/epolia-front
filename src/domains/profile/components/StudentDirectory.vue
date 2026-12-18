@@ -47,7 +47,7 @@
       </legend>
       <div
         ref="quickSearchRow"
-        class="relative -mx-epolia-md flex gap-epolia-xs overflow-x-auto overscroll-x-contain scroll-px-epolia-md px-epolia-md py-epolia-2xs @max-[14rem]:flex-wrap"
+        class="quick-search-row relative -mx-epolia-md flex gap-epolia-xs overflow-x-auto overscroll-x-contain scroll-px-epolia-md px-epolia-md py-epolia-2xs @max-[14rem]:flex-wrap"
       >
         <BaseButton
           v-for="need in quickNeeds"
@@ -181,6 +181,12 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.quick-search-row {
+  scrollbar-width: none;
+}
+.quick-search-row::-webkit-scrollbar {
+  display: none;
+}
 .service-field :deep(label) {
   font-size: 0.75rem;
   font-weight: 700;
