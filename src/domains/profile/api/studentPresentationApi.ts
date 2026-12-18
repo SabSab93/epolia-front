@@ -1,5 +1,8 @@
 import { useAuthStore } from '@/domains/auth/stores/authStore'
-import type { IStudentPresentationDto } from '@/domains/profile/models/dtos/studentPresentation.dto'
+import {
+  maxTravelRadiusKm,
+  type IStudentPresentationDto,
+} from '@/domains/profile/models/dtos/studentPresentation.dto'
 import { ApiError } from '@/shared/api/apiClient'
 
 const path = '/api/student-profiles/me'
@@ -9,11 +12,19 @@ function presentation(value: unknown): IStudentPresentationDto {
     !value ||
     typeof value !== 'object' ||
     !('description' in value) ||
-    !(value.description === null || typeof value.description === 'string')
+    !(value.description === null || typeof value.description === 'string') ||
+    !('travelRadiusKm' in value) ||
+    !(
+      value.travelRadiusKm === null ||
+      (typeof value.travelRadiusKm === 'number' &&
+        Number.isInteger(value.travelRadiusKm) &&
+        value.travelRadiusKm > 0 &&
+        value.travelRadiusKm <= maxTravelRadiusKm)
+    )
   ) {
-    throw new Error('Profil étudiant inattendu.')
+    throw new Error('Invalid student profile')
   }
-  return { description: value.description }
+  return { description: value.description, travelRadiusKm: value.travelRadiusKm }
 }
 
 // Identity is the first step: the private student profile may not exist yet.
@@ -23,39 +34,47 @@ function missingProfile(error: unknown) {
   )
 }
 
-export async function loadStudentPresentation(
-  signal: AbortSignal,
-): Promise<IStudentPresentationDto> {
+export async function loadStudentPresentation(signal: AbortSignal) {
   try {
     const response = await useAuthStore().authenticatedFetch(path, { signal })
     return presentation(await response.json())
   } catch (error) {
-    if (missingProfile(error)) return { description: null }
+    if (missingProfile(error)) return { description: null, travelRadiusKm: null }
     throw error
   }
 }
 
-// Only sends the description: the profile status stays a draft.
 export async function saveStudentPresentation(
-  description: string,
+  { description, travelRadiusKm }: IStudentPresentationDto,
   signal: AbortSignal,
 ): Promise<IStudentPresentationDto> {
   const auth = useAuthStore()
+  const text = description?.trim() || null
   const options = {
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ description: description.trim() || null }),
+    body: JSON.stringify({ description: text, travelRadiusKm }),
     signal,
   }
+  async function update() {
+    const response = await auth.authenticatedFetch(path, { ...options, method: 'PATCH' })
+    return presentation(await response.json())
+  }
+  let saved: IStudentPresentationDto
   try {
-    return presentation(
-      await (await auth.authenticatedFetch(path, { ...options, method: 'PATCH' })).json(),
-    )
+    saved = await update()
   } catch (error) {
     if (!missingProfile(error)) throw error
+    // The creation endpoint only accepts the description. Set the radius on the new draft.
+    const response = await auth.authenticatedFetch('/api/student-profiles', {
+      ...options,
+      method: 'POST',
+      body: JSON.stringify({ description: text }),
+    })
+    saved = presentation(await response.json())
+    if (travelRadiusKm !== null) saved = await update()
   }
-  const response = await auth.authenticatedFetch('/api/student-profiles', {
-    ...options,
-    method: 'POST',
-  })
-  return presentation(await response.json())
+  if (saved.travelRadiusKm !== travelRadiusKm || saved.description !== text) {
+    throw new Error('Student profile changes were not saved')
+  }
+  return saved
 }

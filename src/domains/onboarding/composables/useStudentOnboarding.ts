@@ -98,7 +98,7 @@ export function useStudentOnboarding() {
   function restoreStep(saved: boolean) {
     if (active.value) completed.value[active.value.id] = saved
   }
-  function advanceAfterSave(recordId?: string) {
+  function advanceAfterSave(recordId?: string, complete = true) {
     if (!active.value) return
     if (recordId) {
       savedRecords.value[active.value.id] = recordId
@@ -111,7 +111,7 @@ export function useStudentOnboarding() {
         }
       }
     }
-    restoreStep(true)
+    restoreStep(complete)
     if (returnToVerification.value) {
       void router.replace(verificationDestination)
       return
