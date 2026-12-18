@@ -10,6 +10,7 @@ import { deferred } from '@/tests/deferred'
 const students = ['Alice', 'Basile'].map((firstName, index) => ({
   userId: '00000000-0000-4000-8000-00000000000' + index,
   publicIdentity: { firstName, lastNameInitial: 'S', city: 'Grenoble', travelRadiusKm: 5 },
+  education: 'DN MADE mention graphisme',
   services: [{ id: 'hors-cesu-192', label: 'Cours', pricingType: 'HOURLY', priceCents: 1800 }],
 }))
 const session = vi.fn<typeof fetch>()
@@ -75,6 +76,7 @@ it('restores the selected quick search and focused result after a profile visit'
   await vi.waitFor(() => expect(view.get('h1').text()).toBe('Alice S.'))
   router.back()
   await vi.waitFor(() => expect(document.activeElement).toBe(view.get(result).element))
+  expect(view.get(result).text()).toContain('DN MADE mention graphisme')
   expect(view.get('button[aria-pressed="true"]').text()).toBe('Décoration intérieure')
   expect(view.get<HTMLInputElement>('input[name="q"]').element.value).toBe('Décoration intérieure')
 })
