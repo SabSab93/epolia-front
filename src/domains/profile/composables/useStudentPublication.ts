@@ -1,4 +1,4 @@
-import { onScopeDispose, ref } from 'vue'
+import { computed, onScopeDispose, ref } from 'vue'
 import {
   loadStudentPublication,
   publishStudentProfile,
@@ -26,7 +26,13 @@ export function useStudentPublication() {
     loading.value = true
     error.value = ''
     try {
-      publication.value = await loadStudentPublication(signal)
+      const result = await loadStudentPublication(signal)
+      if (signal.aborted) return
+      if (result?.status === 'DRAFT' && !result.missing.length && !result.publicationPreview) {
+        error.value = loadError
+        return
+      }
+      publication.value = result
     } catch {
       if (!signal.aborted) error.value = loadError
     } finally {
@@ -34,7 +40,24 @@ export function useStudentPublication() {
     }
   }
 
-  async function change(action: typeof publishStudentProfile, failure: string) {
+  const publicValues = computed(() => {
+    const preview = publication.value?.publicationPreview
+    if (!preview) return ''
+    return `${preview.firstName} ${preview.lastNameInitial}. · ${preview.city} · ${preview.travelRadiusKm} km`
+  })
+
+  async function publish() {
+    const current = publication.value
+    if (current?.status !== 'DRAFT' || current.missing.length || !current.publicationPreview) return
+    const preview = current.publicationPreview
+    await change(
+      (signal) => publishStudentProfile(signal, preview),
+      'La publication a échoué. Réessayez.',
+    )
+  }
+
+  async function change(action: (signal: AbortSignal) => Promise<void>, failure: string) {
+    if (saving.value || loading.value || error.value) return
     saving.value = true
     actionError.value = ''
     const { signal } = request
@@ -42,7 +65,9 @@ export function useStudentPublication() {
       await action(signal)
     } catch (cause) {
       if (signal.aborted) return
-      if (cause instanceof ApiError && cause.code === 'PROFILE_NOT_PUBLISHABLE') {
+      if (cause instanceof ApiError && cause.code === 'PUBLIC_IDENTITY_CHANGED') {
+        actionError.value = 'Vos informations ont changé. Vérifiez-les avant de publier.'
+      } else if (cause instanceof ApiError && cause.code === 'PROFILE_NOT_PUBLISHABLE') {
         actionError.value = 'Votre profil ne peut pas encore être publié : il manque des éléments.'
       } else if (cause instanceof ApiError && cause.code === 'PROFILE_SUSPENDED') {
         actionError.value = 'Votre profil est suspendu par l’équipe Epolia.'
@@ -65,7 +90,8 @@ export function useStudentPublication() {
     saving,
     actionError,
     reload: load,
-    publish: () => change(publishStudentProfile, 'La publication a échoué. Réessayez.'),
+    publicValues,
+    publish,
     unpublish: () => change(unpublishStudentProfile, 'Le retrait a échoué. Réessayez.'),
   }
 }

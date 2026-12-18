@@ -25,13 +25,24 @@
     </p>
     <template v-else>
       <BaseAlert :message="actionError" variant="error" announcement="assertive" />
-      <BaseButton
-        v-if="publication.status === 'DRAFT' && publication.missing.length === 0"
-        label="Publier mon profil"
-        :loading="saving"
-        class="w-full"
-        @click="publish"
-      />
+      <template v-if="publicValues">
+        <p
+          :id="previewId"
+          ref="preview"
+          tabindex="-1"
+          class="grid gap-epolia-2xs text-epolia-body-small wrap-anywhere"
+        >
+          Ces informations seront publiques
+          <strong>{{ publicValues }}</strong>
+        </p>
+        <BaseButton
+          label="Publier mon profil"
+          :aria-describedby="previewId"
+          :loading="saving"
+          class="w-full"
+          @click="publish"
+        />
+      </template>
       <BaseButton
         v-if="publication.status === 'VISIBLE'"
         label="Retirer mon profil"
@@ -68,6 +79,12 @@
         <li v-for="label in missingLabels" :key="label">{{ label }}</li>
       </ul>
     </div>
+    <RouterLink
+      v-if="publication?.missing.includes('citySelection')"
+      :to="{ name: 'student-identity' }"
+      class="inline-flex min-h-11 items-center text-epolia-primary underline"
+      >Choisissez une ville dans la liste.</RouterLink
+    >
     <p v-if="waitsForCertificate" class="text-epolia-body-small text-epolia-text-secondary">
       Votre profil ne pourra être visible qu’une fois votre justificatif accepté.
     </p>
@@ -75,7 +92,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, useId, useTemplateRef, watch } from 'vue'
+import { RouterLink } from 'vue-router'
 import { useStudentPublication } from '@/domains/profile/composables/useStudentPublication'
 import BaseAlert from '@/shared/components/BaseAlert.vue'
 import BaseButton from '@/shared/components/BaseButton.vue'
@@ -85,11 +103,31 @@ import BaseModal from '@/shared/components/BaseModal.vue'
 import BaseProgressBar from '@/shared/components/BaseProgressBar.vue'
 import BaseTitle from '@/shared/components/BaseTitle.vue'
 
-const { publication, loading, error, saving, actionError, reload, publish, unpublish } =
-  useStudentPublication()
+const previewId = useId()
+const {
+  publicValues,
+  publication,
+  loading,
+  error,
+  saving,
+  actionError,
+  reload,
+  publish,
+  unpublish,
+} = useStudentPublication()
 const confirming = ref(false)
+const preview = useTemplateRef('preview')
 
-// Codes sent by the API in `missing` (findPublicationGaps in epolia-back).
+// A refreshed preview needs a new, deliberate click after a conflict.
+watch(
+  loading,
+  (busy) => {
+    if (!busy && actionError.value) preview.value?.focus()
+  },
+  { flush: 'post' },
+)
+
+// Codes sent by the API in `missing` (readPublication in epolia-back).
 const gapLabels: Record<string, string> = {
   firstName: 'Votre prénom',
   lastName: 'Votre nom',
@@ -116,7 +154,7 @@ const missingRequirements = computed(
   () =>
     new Set(
       (publication.value?.missing ?? []).map((gap) =>
-        gap === 'specialtyEligibility' ? 'specialty' : gap,
+        gap === 'specialtyEligibility' ? 'specialty' : gap === 'citySelection' ? 'city' : gap,
       ),
     ),
 )
@@ -142,7 +180,7 @@ const waitsForCertificate = computed(() => publication.value?.missing.includes('
 const missingLabels = computed(() => [
   ...new Set(
     (publication.value?.missing ?? [])
-      .filter((gap) => gap !== 'verification')
+      .filter((gap) => gap !== 'verification' && gap !== 'citySelection')
       .map((gap) => gapLabels[gap] ?? 'Un autre élément de votre profil'),
   ),
 ])

@@ -35,13 +35,27 @@ function missingProfile(error: unknown) {
   )
 }
 
-export async function loadStudentPresentation(signal: AbortSignal) {
+export async function loadStudentPresentation(signal: AbortSignal): Promise<
+  IStudentPresentationDto & {
+    isDraft: boolean
+    requiresCitySelection?: boolean
+  }
+> {
   try {
     const response = await useAuthStore().authenticatedFetch(path, { signal })
     const data: unknown = await response.json()
     const isDraft =
       !!data && typeof data === 'object' && 'status' in data && data.status === 'DRAFT'
-    return { ...presentation(data), isDraft }
+    const requiresCitySelection =
+      isDraft &&
+      'missing' in data &&
+      Array.isArray(data.missing) &&
+      data.missing.includes('citySelection')
+    return {
+      ...presentation(data),
+      isDraft,
+      ...(requiresCitySelection && { requiresCitySelection }),
+    }
   } catch (error) {
     if (missingProfile(error)) return { description: null, travelRadiusKm: null, isDraft: true }
     throw error

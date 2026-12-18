@@ -161,7 +161,7 @@
         <BaseIcon :icon="IconLock" :size="20" class="shrink-0" />
         <span>{{
           isStudent
-            ? 'Seuls votre prénom et l’initiale de votre nom sont affichés sur votre profil public.'
+            ? 'Votre nom complet reste privé.'
             : 'Votre nom de famille et votre adresse e-mail ne sont jamais affichés publiquement.'
         }}</span>
       </p>

@@ -55,15 +55,53 @@ it('lets other errors through', async () => {
   await expect(loadStudentPublication(new AbortController().signal)).rejects.toBe(error)
 })
 
-it.each([
-  { action: publishStudentProfile, path: '/api/student-profiles/me/publish' },
-  { action: unpublishStudentProfile, path: '/api/student-profiles/me/unpublish' },
-])('posts to $path', async ({ action, path }) => {
+it.each([{ action: unpublishStudentProfile, path: '/api/student-profiles/me/unpublish' }])(
+  'posts to $path',
+  async ({ action, path }) => {
+    const write = vi
+      .spyOn(useAuthStore(), 'authenticatedFetch')
+      .mockResolvedValue(Response.json({ status: 'DRAFT' }))
+    await action(new AbortController().signal)
+    const [calledPath, options] = write.mock.calls[0]!
+    expect(calledPath).toBe(path)
+    expect(options?.method).toBe('POST')
+  },
+)
+
+const preview = { firstName: 'Camille', lastNameInitial: 'L', city: 'Grenoble', travelRadiusKm: 10 }
+it('posts exactly the four presented values without account fields', async () => {
+  const signal = new AbortController().signal
   const write = vi
     .spyOn(useAuthStore(), 'authenticatedFetch')
-    .mockResolvedValue(Response.json({ status: 'DRAFT' }))
-  await action(new AbortController().signal)
-  const [calledPath, options] = write.mock.calls[0]!
-  expect(calledPath).toBe(path)
-  expect(options?.method).toBe('POST')
+    .mockResolvedValueOnce(
+      Response.json({
+        status: 'DRAFT',
+        missing: [],
+        publicationPreview: { ...preview, lastName: 'Laurent' },
+      }),
+    )
+    .mockResolvedValueOnce(Response.json({ status: 'VISIBLE' }))
+  const result = await loadStudentPublication(signal)
+  expect(result?.publicationPreview).toEqual(preview)
+  await publishStudentProfile(signal, result!.publicationPreview!)
+  expect(write).toHaveBeenLastCalledWith('/api/student-profiles/me/publish', {
+    method: 'POST',
+    signal,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ publicIdentity: preview }),
+  })
+})
+
+it.each([
+  { lastNameInitial: 'Laurent' },
+  { city: '' },
+  { firstName: null },
+  { travelRadiusKm: 1.5 },
+])('rejects invalid confirmation values', async (patch) => {
+  vi.spyOn(useAuthStore(), 'authenticatedFetch').mockResolvedValue(
+    Response.json({ status: 'DRAFT', missing: [], publicationPreview: { ...preview, ...patch } }),
+  )
+  await expect(loadStudentPublication(new AbortController().signal)).rejects.toThrow(
+    'Invalid public identity',
+  )
 })
