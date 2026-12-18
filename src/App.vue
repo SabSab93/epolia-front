@@ -5,10 +5,7 @@
     label="Vérification de la session…"
     :class="showSessionLoader ? 'epolia-screen-padding bg-epolia-page' : 'sr-only'"
   />
-  <RouterView
-    v-if="auth.isAuthenticated || !route.matched.some(({ meta }) => meta.requiresAuth)"
-    v-slot="{ Component, route: currentRoute }"
-  >
+  <RouterView v-if="canDisplayRoute" v-slot="{ Component, route: currentRoute }">
     <component
       :is="Component"
       :key="
@@ -31,18 +28,21 @@ import BaseLoader from '@/shared/components/BaseLoader.vue'
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
+const privateRoute = computed(() => route.matched.some(({ meta }) => meta.requiresAuth))
+const canDisplayRoute = computed(
+  () =>
+    !privateRoute.value ||
+    (auth.isAuthenticated && (route.name === 'email-verification' || auth.user?.emailVerified)),
+)
 const showSessionLoader = computed(
   () => auth.isRestoring && !(route.name === 'login' && auth.status === 'unavailable'),
 )
 
 void auth.restore()
 
-watch(
-  () => auth.isAuthenticated,
-  (isAuthenticated) => {
-    if (!isAuthenticated && route.matched.some(({ meta }) => meta.requiresAuth)) {
-      void router.replace({ name: 'login' })
-    }
-  },
-)
+watch(canDisplayRoute, (allowed) => {
+  if (!allowed) {
+    void router.replace({ name: auth.isAuthenticated ? 'email-verification' : 'login' })
+  }
+})
 </script>

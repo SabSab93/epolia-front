@@ -1,5 +1,9 @@
 import { parseAccountRole } from '@/domains/auth/accountRole'
 import type { AuthSessionDto } from '@/domains/auth/models/dtos/authSession.dto'
+import type {
+  IEmailCorrectionDto,
+  IEmailCorrectionInputDto,
+} from '@/domains/auth/models/dtos/emailCorrection.dto'
 import type { LoginInputDto } from '@/domains/auth/models/dtos/loginInput.dto'
 import type { RegisterInputDto } from '@/domains/auth/models/dtos/registerInput.dto'
 import type { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
@@ -93,7 +97,41 @@ export async function fetchCurrentUser(
     throw new Error('Unexpected current user response')
   }
 
-  return { id: data.id, email: data.email, emailVerified: data.emailVerified, roles: data.roles }
+  const delay = data.verificationRetryAfterSeconds
+  if (delay !== undefined && !isVerificationDelay(delay)) {
+    throw new Error('Unexpected verification delay')
+  }
+  return {
+    id: data.id,
+    email: data.email,
+    emailVerified: data.emailVerified,
+    roles: data.roles,
+    verificationRetryAfterSeconds: delay,
+  }
+}
+
+export function isVerificationDelay(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0 && value <= 60
+}
+
+export async function correctEmail(
+  input: IEmailCorrectionInputDto,
+  accessToken: string,
+): Promise<IEmailCorrectionDto> {
+  const response = await apiFetch('/api/auth/email-verification', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + accessToken },
+    body: JSON.stringify(input),
+  })
+  const data: unknown = await response.json()
+  if (
+    !isRecord(data) ||
+    data.email !== input.email ||
+    typeof data.emailVerificationSent !== 'boolean'
+  ) {
+    throw new Error('Unexpected email correction response')
+  }
+  return { email: input.email, emailVerificationSent: data.emailVerificationSent }
 }
 
 /** Accepted by the sending service only: it does not prove the message arrived. */

@@ -4,7 +4,6 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { createMemoryHistory } from 'vue-router'
 import App from '@/App.vue'
 import { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
-import { firstStudentStepDestination, studentSteps } from '@/domains/onboarding/studentSteps'
 import { createAppRouter } from '@/router'
 import { deferred } from '@/tests/deferred'
 
@@ -161,18 +160,10 @@ it.each([AccountRoleEnum.Student, AccountRoleEnum.Customer])(
       ),
     )
     await flushPromises()
-    if (role === AccountRoleEnum.Student) {
-      await vi.waitFor(() =>
-        expect(router.currentRoute.value.name).toBe(firstStudentStepDestination().name),
-      )
-      await vi.waitFor(() => expect(wrapper.get('h1').text()).toBe(studentSteps[0].title))
-    } else {
-      await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('email-verification'))
-      await flushPromises()
-      expect(wrapper.text()).toContain(
-        'Nous avons envoyé un code à 6 chiffres à camille@example.fr.',
-      )
-    }
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('email-verification'))
+    await flushPromises()
+    expect(wrapper.text()).toContain('Nous avons envoyé un code à 6 chiffres à camille@example.fr.')
+    expect(wrapper.text()).not.toContain('Compléter mon profil étudiant en attendant')
   },
 )
 
@@ -237,9 +228,7 @@ it('blocks a role change during submission and resets the form for the next role
     ),
   )
   await flushPromises()
-  await vi.waitFor(() =>
-    expect(router.currentRoute.value.name).toBe(firstStudentStepDestination().name),
-  )
+  await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('email-verification'))
 
   await router.push(customerRegistration)
   expect(wrapper.text()).toContain('Vous êtes étudiant ?')

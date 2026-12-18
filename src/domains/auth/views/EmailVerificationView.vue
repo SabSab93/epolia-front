@@ -1,6 +1,47 @@
 <template>
   <AuthLayout title="Vérification" :back-to="{ name: 'home' }" back-label="Retour à l’accueil">
-    <form novalidate class="flex flex-col gap-epolia-lg" @submit.prevent="verify">
+    <form
+      v-if="editing"
+      ref="correctionForm"
+      novalidate
+      class="flex flex-col gap-epolia-lg"
+      @submit.prevent="submitCorrection"
+    >
+      <BaseTitle>Modifier l’adresse e-mail</BaseTitle>
+      <BaseInput
+        v-model="correctedEmail"
+        name="email"
+        label="Adresse e-mail"
+        placeholder="marie.dupont@email.fr"
+        type="email"
+        autocomplete="email"
+        required
+        :disabled="sending || locked"
+        :error="emailError"
+      />
+      <BaseAlert
+        ref="correctionAlert"
+        class="empty:sr-only"
+        tabindex="-1"
+        :message="resendMessage"
+        variant="error"
+        announcement="assertive"
+      />
+      <BaseButton
+        type="submit"
+        :label="secondsLeft ? `Envoyer le code dans ${countdown}` : 'Envoyer le code'"
+        :loading="sending"
+        :disabled="secondsLeft > 0 || unchanged || locked"
+      />
+      <BaseButton
+        v-if="email"
+        label="Annuler"
+        variant="tertiary"
+        :disabled="sending"
+        @click="cancelCorrection"
+      />
+    </form>
+    <form v-else novalidate class="flex flex-col gap-epolia-lg" @submit.prevent="verify">
       <span class="email-verification-icon">
         <BaseIcon :icon="IconMail" />
       </span>
@@ -20,6 +61,14 @@
           Saisissez le code à 6 chiffres envoyé à <span class="text-epolia-text">{{ email }}</span
           >.
         </p>
+        <BaseButton
+          v-if="!locked"
+          label="Modifier l’adresse e-mail"
+          variant="tertiary"
+          class="self-start px-0"
+          :disabled="sending || verifying"
+          @click="editAddress"
+        />
       </div>
 
       <div class="flex flex-col gap-epolia-xs">
@@ -30,9 +79,16 @@
           label="Code de vérification"
           :help="blockedMessage ? undefined : 'Le code est valable 10 minutes.'"
           :error="codeError"
-          :disabled="Boolean(blockedMessage) || verifying"
+          :disabled="Boolean(blockedMessage) || verifying || sending || locked"
         />
-        <BaseAlert :message="blockedMessage" variant="warning" announcement="polite" />
+        <BaseAlert
+          ref="blockedAlert"
+          class="empty:sr-only"
+          tabindex="-1"
+          :message="blockedMessage"
+          variant="warning"
+          announcement="polite"
+        />
       </div>
 
       <div class="flex flex-col items-center gap-epolia-md">
@@ -56,7 +112,12 @@
           :loading="verifying"
           :disabled="!canVerify"
         />
-        <BaseAlert :message="formError" variant="error" announcement="assertive" />
+        <BaseAlert
+          class="empty:sr-only"
+          :message="formError"
+          variant="error"
+          announcement="assertive"
+        />
 
         <p
           v-if="!blockedMessage && !locked"
@@ -70,23 +131,21 @@
             variant="tertiary"
             class="px-0 text-epolia-body-small"
             :loading="sending"
+            :disabled="verifying"
             @click="requestNewCode"
           />
         </p>
       </div>
 
       <BaseAlert
+        ref="deliveryAlert"
+        class="empty:sr-only"
+        tabindex="-1"
         :message="resendMessage"
         :variant="resendFailed ? 'error' : 'success'"
         announcement="polite"
       />
       <BaseAlert message="Pensez à regarder dans vos courriers indésirables." />
-      <BaseButton
-        v-if="auth.user?.roles.includes(AccountRoleEnum.Student)"
-        label="Compléter mon profil étudiant en attendant"
-        variant="tertiary"
-        @click="openOnboarding"
-      />
       <BaseAlert
         v-if="auth.persistenceFailed"
         message="Votre session est active pour cette utilisation. Elle n’a pas pu être enregistrée sur cet appareil."
@@ -100,7 +159,7 @@
 import IconMail from '~icons/material-symbols/mail'
 import AuthLayout from '@/domains/auth/components/AuthLayout.vue'
 import { useEmailVerification } from '@/domains/auth/composables/useEmailVerification'
-import { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
+import BaseInput from '@/shared/components/BaseInput.vue'
 import BaseAlert from '@/shared/components/BaseAlert.vue'
 import BaseButton from '@/shared/components/BaseButton.vue'
 import BaseCodeInput from '@/shared/components/BaseCodeInput.vue'
@@ -110,7 +169,13 @@ import BaseTitle from '@/shared/components/BaseTitle.vue'
 const {
   auth,
   email,
-  openOnboarding,
+  editing,
+  correctedEmail,
+  emailError,
+  unchanged,
+  editAddress,
+  cancelCorrection,
+  submitCorrection,
   code,
   codeError,
   blockedMessage,

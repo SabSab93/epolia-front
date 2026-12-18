@@ -115,6 +115,9 @@ export function createAppRouter(history: RouterHistory, pinia?: Pinia) {
       const auth = useAuthStore(pinia)
       await auth.restore()
       if (!auth.isAuthenticated) return { name: 'login', replace: true }
+      if (to.name !== 'email-verification' && !auth.user?.emailVerified) {
+        return { name: 'email-verification', replace: true }
+      }
       if (to.meta.studentOnly && !auth.user?.roles.includes(AccountRoleEnum.Student)) {
         return { name: 'home', replace: true }
       }

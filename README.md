@@ -209,6 +209,16 @@ une route privee avec `meta.requiresAuth` pour que le routeur verifie la session
 avant d'afficher la page. Au redemarrage, l'API `/api/auth/me` confirme la session
 avant tout acces prive.
 
+L’adresse e-mail est confirmée une seule fois pour les deux rôles. Après création du
+compte, à la connexion et par lien direct, la route privée de confirmation reste
+accessible avant vérification. Les autres routes privées exigent une adresse
+confirmée. Le serveur applique le même contrôle aux opérations métier.
+
+La correction d’une adresse utilise `PATCH /api/auth/email-verification`. Le
+compte et les brouillons sont conservés. Une correction enregistrée invalide
+les anciens codes, même en cas d’échec de l’envoi. Le délai entre deux envois
+est partagé avec le renvoi simple et repris depuis `GET /api/auth/me`.
+
 Seul le jeton de session est conserve sur l'appareil. Android utilise le
 Keystore et iOS le trousseau local, via
 [le plugin Capacitor Secure Storage](https://github.com/aparajita/capacitor-secure-storage/blob/v7.1.3/README.md).

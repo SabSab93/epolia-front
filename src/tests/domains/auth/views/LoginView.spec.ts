@@ -73,10 +73,16 @@ it.each([
       }),
     )
     const student = role === AccountRoleEnum.Student
-    const destination = student ? firstStudentStepDestination().name : 'home'
+    const destination = !emailVerified
+      ? 'email-verification'
+      : student
+        ? firstStudentStepDestination().name
+        : 'home'
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe(destination))
     await vi.waitFor(() =>
-      expect(wrapper.get('h1').text()).toBe(student ? studentSteps[0].title : 'Epolia'),
+      expect(wrapper.get('h1').text()).toBe(
+        !emailVerified ? 'Vérification' : student ? studentSteps[0].title : 'Epolia',
+      ),
     )
     expect(auth.user?.roles).toEqual([role])
   },
