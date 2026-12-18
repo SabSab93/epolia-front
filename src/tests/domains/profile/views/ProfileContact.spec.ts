@@ -29,6 +29,7 @@ async function browse(member?: 'verified' | 'pending' | 'owner', verifiedLogin =
   }
   if (member) sessionStorage.setItem('epolia.access-token', 'member-token')
   let withdrawn = false
+  let expired = false
   const calls: string[] = []
   vi.stubGlobal(
     'fetch',
@@ -59,6 +60,7 @@ async function browse(member?: 'verified' | 'pending' | 'owner', verifiedLogin =
         return Response.json({ user, accessToken: 'test-token', emailVerificationSent: true })
       }
       if (path === '/api/auth/email-verification/verify') {
+        if (expired) return new Response(null, { status: 401 })
         user.emailVerified = true
         return Response.json({ emailVerified: true })
       }
@@ -87,6 +89,9 @@ async function browse(member?: 'verified' | 'pending' | 'owner', verifiedLogin =
     input,
     calls,
     authenticate,
+    expire: () => {
+      expired = true
+    },
     withdraw: () => {
       withdrawn = true
     },
@@ -101,7 +106,7 @@ it('opens a dismissible prompt only when the guest requests contact', async () =
   button.click()
   await vi.waitFor(() =>
     expect(dialog()?.textContent).toContain(
-      'Inscrivez-vous ou connectez-vous pour contacter cet étudiant.',
+      'La messagerie sera bientôt disponible. Vous pouvez déjà vous inscrire ou vous connecter.',
     ),
   )
   dialog()!.querySelector<HTMLButtonElement>('[aria-label="Fermer"]')!.click()
@@ -156,11 +161,21 @@ it('preserves the requested profile through registration, verification and the r
   expect(calls.every((path) => path === detail || path.startsWith('/api/auth/'))).toBe(true)
 })
 
-it('keeps unverified members on the verification flow', async () => {
-  const { router } = await browse('pending')
+it('keeps the requested student when the session expires during verification', async () => {
+  const { router, view, input, expire } = await browse('pending')
   action('Contacter').click()
   await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('email-verification'))
   expect(router.currentRoute.value.query.contact).toBe(studentId)
+  expire()
+  await input('code').setValue('482917')
+  await view.get('form').trigger('submit')
+  await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('login'))
+  expect(router.currentRoute.value.query).toEqual({ contact: studentId })
+  await input('email').setValue('qa@example.test')
+  await input('password').setValue('password')
+  await view.get('form').trigger('submit')
+  await vi.waitFor(() => expect(router.currentRoute.value.path).toBe(profilePath))
+  await vi.waitFor(() => expect(view.text()).toContain('Bientôt disponible'))
 })
 
 it('verifies a returning member before resuming the requested profile', async () => {

@@ -17,7 +17,7 @@
       v-if="!auth.user"
       v-model:open="invitation"
       title="Contacter"
-      description="Inscrivez-vous ou connectez-vous pour contacter cet étudiant."
+      description="La messagerie sera bientôt disponible. Vous pouvez déjà vous inscrire ou vous connecter."
     >
       <template #actions>
         <BaseButton label="S’inscrire" @click="open('choose-role')" />
