@@ -1,0 +1,61 @@
+import { readPublicIdentity } from '@/domains/profile/api/publicIdentity'
+import type {
+  IPublicServiceDto,
+  IStudentPageDto,
+  IStudentResultDto,
+} from '@/domains/profile/models/dtos/studentDirectory.dto'
+import { apiFetch } from '@/shared/api/apiClient'
+
+export function isStudentId(id: unknown): id is string {
+  return typeof id === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)
+}
+
+function readService(value: unknown): IPublicServiceDto {
+  if (!value || typeof value !== 'object') throw new Error('Invalid public service')
+  const { id, label, pricingType, priceCents } = value as Record<string, unknown>
+  if (
+    typeof id !== 'string' ||
+    !/^hors-cesu-[1-9]\d*$/.test(id) ||
+    typeof label !== 'string' ||
+    !label.trim() ||
+    (pricingType !== 'HOURLY' && pricingType !== 'FIXED') ||
+    typeof priceCents !== 'number' ||
+    !Number.isSafeInteger(priceCents) ||
+    priceCents < 1
+  )
+    throw new Error('Invalid public service')
+  return { id, label, pricingType, priceCents }
+}
+
+function readStudent(value: unknown): IStudentResultDto {
+  if (!value || typeof value !== 'object') throw new Error('Invalid student result')
+  const { userId, publicIdentity, services } = value as Record<string, unknown>
+  if (!isStudentId(userId) || !Array.isArray(services) || !services.length)
+    throw new Error('Invalid student result')
+  const prices = services.map(readService)
+  if (new Set(prices.map((price) => price.id)).size !== prices.length)
+    throw new Error('Duplicate service')
+  return { userId, publicIdentity: readPublicIdentity(publicIdentity), services: prices }
+}
+
+export async function loadStudentPage(signal: AbortSignal): Promise<IStudentPageDto> {
+  const response = await apiFetch('/api/student-profiles', {
+    signal,
+    cache: 'no-store',
+    credentials: 'omit',
+  })
+  const value: unknown = await response.json()
+  if (!value || typeof value !== 'object') throw new Error('Invalid student page')
+  const { items, nextCursor } = value as Record<string, unknown>
+  if (
+    !Array.isArray(items) ||
+    items.length > 20 ||
+    (nextCursor !== null && (typeof nextCursor !== 'string' || !nextCursor.trim()))
+  ) {
+    throw new Error('Invalid student page')
+  }
+  const students = items.map(readStudent)
+  if (new Set(students.map((student) => student.userId)).size !== students.length)
+    throw new Error('Duplicate student')
+  return { items: students, nextCursor }
+}
