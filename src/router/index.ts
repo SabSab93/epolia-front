@@ -14,6 +14,7 @@ declare module 'vue-router' {
   interface RouteMeta {
     requiresAuth?: boolean
     studentOnly?: boolean
+    customerOnly?: boolean
     studentStep?: string
   }
 }
@@ -45,6 +46,12 @@ export function createAppRouter(history: RouterHistory, pinia?: Pinia) {
         meta: { title: 'Ajouter un rôle', requiresAuth: true },
         props: (to) => ({ role: parseAccountRole(to.params.role) }),
         component: () => import('@/domains/auth/views/AdditionalRoleRegistration.vue'),
+      },
+      {
+        path: '/compte/particulier',
+        name: 'customer-account',
+        meta: { title: 'Mon compte', requiresAuth: true, customerOnly: true },
+        component: () => import('@/domains/profile/views/CustomerAccount.vue'),
       },
       {
         path: '/compte/tableau-de-bord',
@@ -119,6 +126,9 @@ export function createAppRouter(history: RouterHistory, pinia?: Pinia) {
         return { name: 'email-verification', replace: true }
       }
       if (to.meta.studentOnly && !auth.user?.roles.includes(AccountRoleEnum.Student)) {
+        return { name: 'home', replace: true }
+      }
+      if (to.meta.customerOnly && !auth.user?.roles.includes(AccountRoleEnum.Customer)) {
         return { name: 'home', replace: true }
       }
     }

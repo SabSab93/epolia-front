@@ -1,5 +1,6 @@
 import { computed, nextTick, onMounted, ref, useTemplateRef } from 'vue'
 import { useRouter } from 'vue-router'
+import { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
 
 export function useHomeView() {
@@ -9,6 +10,9 @@ export function useHomeView() {
   const signingOut = ref(false)
   const signedOut = ref(false)
   const checkingSession = computed(() => auth.isRestoring && auth.status !== 'unavailable')
+  const showCustomerNavigation = computed(
+    () => auth.user?.emailVerified && auth.user.roles.includes(AccountRoleEnum.Customer),
+  )
 
   onMounted(() => content.value?.focus())
 
@@ -41,6 +45,7 @@ export function useHomeView() {
   return {
     auth,
     checkingSession,
+    showCustomerNavigation,
     signingOut,
     signedOut,
     retrySession,
