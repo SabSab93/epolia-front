@@ -61,10 +61,10 @@ export function useStudentDirectory() {
     await nextTick()
     if (completed && document.activeElement === control && !loading.value) {
       const list = rows.value
-      const target =
-        list?.children.item(previous) ??
-        (!nextCursor.value ? (list?.lastElementChild ?? empty.value) : null)
-      if (target instanceof HTMLElement) target.focus()
+      const row =
+        list?.children.item(previous) ?? (!nextCursor.value ? list?.lastElementChild : null)
+      const target = row?.querySelector('a') ?? empty.value
+      target?.focus()
     }
     continuing.value = false
   }

@@ -16,13 +16,13 @@
       class="grid grid-cols-1 items-start gap-epolia-md md:grid-cols-2"
       role="list"
     >
-      <li
-        v-for="student in students"
-        :key="student.userId"
-        tabindex="-1"
-        class="@container min-w-0 rounded-epolia focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-epolia-primary"
-      >
-        <StudentResultCard :student="student" class="@max-[14rem]:px-epolia-2xs" />
+      <li v-for="student in students" :key="student.userId" class="@container min-w-0">
+        <RouterLink
+          :to="{ name: 'public-student', params: { userId: student.userId } }"
+          class="block rounded-epolia hover:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-epolia-primary"
+        >
+          <StudentResultCard :student="student" class="@max-[14rem]:px-epolia-2xs" />
+        </RouterLink>
       </li>
     </ul>
     <BaseLoader v-if="loading" label="Chargement…" />

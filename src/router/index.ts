@@ -29,6 +29,13 @@ export function createAppRouter(history: RouterHistory, pinia?: Pinia) {
         component: HomeView,
       },
       {
+        path: '/etudiants/:userId',
+        name: 'public-student',
+        meta: { title: 'Profil étudiant' },
+        props: true,
+        component: () => import('@/domains/profile/views/PublicStudentProfile.vue'),
+      },
+      {
         path: '/inscription/choix-du-compte',
         name: 'choose-role',
         meta: { title: 'Choisir un type de compte' },

@@ -18,3 +18,10 @@ export interface IStudentPageDto {
   items: IStudentResultDto[]
   nextCursor: string | null
 }
+
+export interface IPublicStudentDto {
+  userId: string
+  publicIdentity: IPublicIdentityDto | null
+  services: IPublicServiceDto[]
+  description: string
+}

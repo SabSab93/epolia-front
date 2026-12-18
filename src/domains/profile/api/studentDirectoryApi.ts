@@ -1,13 +1,17 @@
 import { readPublicIdentity } from '@/domains/profile/api/publicIdentity'
 import type {
   IPublicServiceDto,
+  IPublicStudentDto,
   IStudentPageDto,
   IStudentResultDto,
 } from '@/domains/profile/models/dtos/studentDirectory.dto'
-import { apiFetch } from '@/shared/api/apiClient'
+import { apiFetch, ApiError } from '@/shared/api/apiClient'
 
 export function isStudentId(id: unknown): id is string {
-  return typeof id === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)
+  return (
+    typeof id === 'string' &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)
+  )
 }
 
 function readService(value: unknown): IPublicServiceDto {
@@ -64,4 +68,36 @@ export async function loadStudentPage(
   if (new Set(students.map((student) => student.userId)).size !== students.length)
     throw new Error('Duplicate student')
   return { items: students, nextCursor }
+}
+
+export async function loadPublicStudent(
+  userId: string,
+  signal: AbortSignal,
+): Promise<IPublicStudentDto | null> {
+  if (!isStudentId(userId)) return null
+  try {
+    const response = await apiFetch('/api/users/' + userId + '/student-profile', {
+      signal,
+      cache: 'no-store',
+      credentials: 'omit',
+    })
+    const value: unknown = await response.json()
+    if (!value || typeof value !== 'object') throw new Error('Invalid public profile')
+    const data = value as Record<string, unknown>
+    const { description } = data
+    if (
+      data.status !== 'VISIBLE' ||
+      data.userId !== userId.toLowerCase() ||
+      typeof description !== 'string' ||
+      !description.trim()
+    )
+      throw new Error('Invalid public profile')
+    if (!('publicIdentity' in data) && !('services' in data)) {
+      return { userId: userId.toLowerCase(), publicIdentity: null, services: [], description }
+    }
+    return { ...readStudent(data), description }
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null
+    throw error
+  }
 }
