@@ -21,6 +21,7 @@ export function useStudentDirectory() {
   let request: AbortController | undefined
 
   const searchForm = ref<HTMLFormElement | null>(null)
+  const quickSearchRow = ref<HTMLDivElement | null>(null)
   const expanded = ref(saved.expanded)
   const visibleStudents = computed(() =>
     expanded.value || activeQuery.value ? students.value : students.value.slice(0, 10),
@@ -32,6 +33,27 @@ export function useStudentDirectory() {
     if (count === 1 && !nextCursor.value) return '1 étudiant trouvé'
     return `${count}${nextCursor.value ? '+' : ''} étudiants trouvés`
   })
+
+  function toggleQuickSearch(need: string) {
+    searchText.value = activeQuery.value === need ? '' : need
+    if (searchText.value) return submitSearch()
+  }
+
+  // Reveal the selected button without moving the page away from the restored result.
+  watch(
+    [quickSearchRow, activeQuery],
+    ([row]) => {
+      const selected = row?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')
+      if (!row || !selected) return
+      const { offsetLeft, offsetWidth } = selected
+      if (
+        offsetLeft < row.scrollLeft ||
+        offsetLeft + offsetWidth > row.scrollLeft + row.clientWidth
+      )
+        row.scrollLeft = offsetLeft - (row.clientWidth - offsetWidth) / 2
+    },
+    { flush: 'post' },
+  )
 
   function clearSearch() {
     searchText.value = ''
@@ -198,6 +220,8 @@ export function useStudentDirectory() {
     activeQuery,
     searchError,
     searchForm,
+    quickSearchRow,
+    toggleQuickSearch,
     submitSearch,
     resultCount,
     clearSearch,

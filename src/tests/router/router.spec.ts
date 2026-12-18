@@ -123,7 +123,10 @@ describe('private routes', () => {
 
     expect(wrapper.get('h1').text()).toContain('Trouvez un')
     expect(wrapper.text()).toContain('Vérification de la session')
-    expect(wrapper.findAll('button').map((button) => button.text())).toEqual(['Rechercher'])
+    expect(wrapper.findAll('button:not([aria-pressed])').map((button) => button.text())).toEqual([
+      'Rechercher',
+    ])
+    expect(wrapper.findAll('button[aria-pressed="false"]')).toHaveLength(5)
     verification.resolve(new Response(null, { status: 503 }))
     await vi.waitFor(() => expect(wrapper.get('button').text()).toBe('Réessayer'))
 

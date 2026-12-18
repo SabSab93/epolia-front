@@ -39,6 +39,27 @@
         </template>
       </BaseButton>
     </form>
+    <fieldset class="mb-epolia-xs min-w-0">
+      <legend
+        class="mb-epolia-xs text-xs leading-[0.9375rem] font-bold tracking-[0.08em] text-epolia-primary uppercase"
+      >
+        Accès rapide par besoin
+      </legend>
+      <div
+        ref="quickSearchRow"
+        class="relative -mx-epolia-md flex gap-epolia-xs overflow-x-auto overscroll-x-contain scroll-px-epolia-md px-epolia-md py-epolia-2xs @max-[14rem]:flex-wrap"
+      >
+        <BaseButton
+          v-for="need in quickNeeds"
+          :key="need"
+          :label="need"
+          variant="secondary"
+          :aria-pressed="activeQuery === need"
+          class="shrink-0 rounded-full border-[1.5px] px-[1.125rem] text-epolia-body-small @min-[14rem]:first:min-w-[10.9375rem] @max-[14rem]:w-full @max-[14rem]:px-epolia-xs"
+          @click="toggleQuickSearch(need)"
+        />
+      </div>
+    </fieldset>
     <div v-if="activeQuery" class="flex flex-wrap items-center gap-epolia-xs">
       <BaseButton
         variant="secondary"
@@ -122,6 +143,14 @@ import BaseInput from '@/shared/components/BaseInput.vue'
 import BaseLoader from '@/shared/components/BaseLoader.vue'
 import BaseTitle from '@/shared/components/BaseTitle.vue'
 
+const quickNeeds = [
+  'Photographie',
+  'Montage vidéo',
+  'Podcast',
+  'Dessin numérique',
+  'Décoration intérieure',
+]
+
 const {
   students,
   visibleStudents,
@@ -135,6 +164,8 @@ const {
   activeQuery,
   searchError,
   searchForm,
+  quickSearchRow,
+  toggleQuickSearch,
   submitSearch,
   clearSearch,
   resultCount,
