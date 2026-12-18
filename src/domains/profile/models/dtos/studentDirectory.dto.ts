@@ -1,0 +1,15 @@
+import type { IPublicIdentityDto } from '@/domains/profile/models/dtos/studentPublication.dto'
+import type { ServicePricingTypeTypes } from '@/domains/services/models/dtos/servicePricing.dto'
+
+export interface IPublicServiceDto {
+  id: string
+  label: string
+  pricingType: ServicePricingTypeTypes
+  priceCents: number
+}
+
+export interface IStudentResultDto {
+  userId: string
+  publicIdentity: IPublicIdentityDto
+  services: IPublicServiceDto[]
+}
