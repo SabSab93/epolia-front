@@ -22,7 +22,12 @@
         tabindex="-1"
         class="@container min-w-0 rounded-epolia focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-epolia-primary"
       >
-        <StudentResultCard :student="student" class="@max-[14rem]:px-epolia-2xs" />
+        <RouterLink
+          :to="{ name: 'public-student', params: { userId: student.userId } }"
+          class="block rounded-epolia hover:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-epolia-primary"
+        >
+          <StudentResultCard :student="student" class="@max-[14rem]:px-epolia-2xs" />
+        </RouterLink>
       </li>
     </ul>
     <BaseLoader v-if="loading" label="Chargement…" />
