@@ -44,16 +44,20 @@
     <ul
       v-if="students.length"
       ref="rows"
-      class="grid grid-cols-1 items-start gap-epolia-md md:grid-cols-2"
+      class="grid grid-cols-1 items-start gap-epolia-sm md:grid-cols-2"
       role="list"
     >
       <li v-for="student in students" :key="student.userId" class="@container min-w-0">
         <RouterLink
           :to="{ name: 'public-student', params: { userId: student.userId } }"
           :data-student-id="student.userId"
-          class="block rounded-epolia hover:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-epolia-primary"
+          class="block rounded-xl hover:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-epolia-primary"
         >
-          <StudentResultCard :student="student" class="@max-[14rem]:px-epolia-2xs" />
+          <StudentResultCard
+            :student="student"
+            :query="activeQuery"
+            class="@max-[14rem]:px-epolia-2xs"
+          />
         </RouterLink>
       </li>
     </ul>

@@ -12,8 +12,12 @@ export function amountText(cents: number) {
   return euro.format(cents / 100)
 }
 
-export function formatServiceAmount(cents: number, pricingType: ServicePricingTypeTypes) {
+export function formatServicePrice(cents: number) {
   const formatter = cents % 100 ? euroWithCents : euro
-  const amount = formatter.format(cents / 100)
+  return formatter.format(cents / 100)
+}
+
+export function formatServiceAmount(cents: number, pricingType: ServicePricingTypeTypes) {
+  const amount = formatServicePrice(cents)
   return pricingType === 'HOURLY' ? `${amount}/h` : amount
 }
