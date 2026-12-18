@@ -26,11 +26,11 @@ describe('HomeView', () => {
       },
     })
 
-    expect(wrapper.get('h1').text()).toBe('Liste des étudiants')
+    expect(wrapper.get('h1').text()).toContain('Trouvez un')
     expect(wrapper.findAll('button').map((button) => button.text())).toEqual([
-      'S’inscrire',
       'Se connecter',
       'Rechercher',
+      'Devenir étudiant prestataire',
     ])
   })
 })
@@ -43,8 +43,10 @@ it('navigates through the public auth screens and restores focus on return to th
     global: { plugins: [createPinia(), testRouter] },
   })
 
-  await vi.waitFor(() => expect(wrapper.get('button').text()).toBe('S’inscrire'))
+  await vi.waitFor(() => expect(wrapper.get('button').text()).toBe('Se connecter'))
   await wrapper.get('button').trigger('click')
+  await vi.waitFor(() => expect(wrapper.get('h1').text()).toBe('Se connecter'))
+  await wrapper.get('a[href="/inscription/choix-du-compte"]').trigger('click')
   await vi.waitFor(() => expect(wrapper.get('h1').text()).toBe('Qui êtes-vous ?'))
   expect(document.activeElement).toBe(wrapper.get('main').element)
 
@@ -103,7 +105,7 @@ it('navigates through the public auth screens and restores focus on return to th
   expect(wrapper.get('a').attributes('href')).toBe('/inscription/choix-du-compte')
 
   await wrapper.get('button').trigger('click')
-  await vi.waitFor(() => expect(wrapper.get('h1').text()).toBe('Liste des étudiants'))
+  await vi.waitFor(() => expect(wrapper.get('h1').text()).toContain('Trouvez un'))
   expect(document.activeElement).toBe(wrapper.get('main').element)
 })
 
@@ -174,4 +176,16 @@ it('restores the last account choice after returning from login', async () => {
 
   testRouter.back()
   await vi.waitFor(() => expect(testRouter.currentRoute.value.name).toBe('home'))
+})
+
+it('opens student registration directly from the guest banner', async () => {
+  const router = createTestRouter()
+  await router.push('/')
+  const wrapper = mount(App, { global: { plugins: [createPinia(), router] } })
+  await vi.waitFor(() =>
+    expect(wrapper.get('aside button').text()).toBe('Devenir étudiant prestataire'),
+  )
+  await wrapper.get('aside button').trigger('click')
+  await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('register'))
+  expect(router.currentRoute.value.query.role).toBe(AccountRoleEnum.Student)
 })

@@ -3,10 +3,35 @@
     <main
       ref="content"
       tabindex="-1"
-      class="epolia-screen-padding flex flex-1 flex-col items-center gap-epolia-md bg-epolia-page text-epolia-text outline-none [--epolia-screen-block:var(--spacing-epolia-xl)]"
+      class="epolia-screen-padding flex flex-1 flex-col items-center overflow-x-clip bg-epolia-page text-epolia-text outline-none [--epolia-screen-block:0px]"
     >
-      <AppHeader class="max-w-4xl!" />
-      <div class="@container flex w-full max-w-4xl flex-col gap-epolia-xs">
+      <div class="@container relative isolate flex w-full max-w-[22.375rem] flex-col pb-epolia-xl">
+        <div class="home-art" aria-hidden="true">
+          <span class="hero-top"></span>
+          <span class="hero-side"></span>
+          <span class="hero-rays"></span>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-epolia-xs pt-epolia-sm">
+          <span class="font-epolia-heading text-[1.625rem] font-extrabold">epolia.</span>
+          <div class="ms-auto flex max-w-full flex-wrap items-center justify-end gap-epolia-xs">
+            <AppHeader class="w-auto!" />
+            <BaseButton
+              v-if="auth.isAuthenticated || auth.removalFailed || signingOut"
+              label="Se déconnecter"
+              variant="secondary"
+              class="rounded-full border-2 px-[1.125rem] py-epolia-xs text-epolia-body-small font-bold"
+              :loading="signingOut"
+              @click="signOut"
+            />
+            <BaseButton
+              v-else-if="!auth.isRestoring && auth.status !== 'unavailable'"
+              label="Se connecter"
+              variant="secondary"
+              class="rounded-full border-2 px-[1.125rem] py-epolia-xs text-epolia-body-small font-bold"
+              @click="openLogin"
+            />
+          </div>
+        </div>
         <BaseLoader
           :loading="checkingSession"
           :class="checkingSession ? 'justify-center' : 'sr-only'"
@@ -25,28 +50,8 @@
             @click="retrySession"
           />
         </template>
-        <template v-else-if="auth.isAuthenticated || auth.removalFailed || signingOut">
-          <BaseButton
-            label="Se déconnecter"
-            variant="secondary"
-            class="self-end @max-[14rem]:px-epolia-2xs"
-            :loading="signingOut"
-            @click="signOut"
-          />
-        </template>
-        <div
-          v-else-if="!auth.isRestoring"
-          class="grid w-full max-w-sm grid-cols-1 gap-epolia-xs self-end @min-[18rem]:grid-cols-2"
-        >
-          <BaseButton
-            label="S’inscrire"
-            variant="primary"
-            class="w-full"
-            @click="openRegistration"
-          />
-          <BaseButton label="Se connecter" variant="secondary" class="w-full" @click="openLogin" />
-        </div>
         <BaseAlert
+          class="not-empty:mt-epolia-md"
           :message="
             auth.removalFailed
               ? 'Le jeton enregistré sur cet appareil n’a pas pu être effacé. Réessayez de vous déconnecter.'
@@ -56,6 +61,7 @@
           announcement="assertive"
         />
         <BaseAlert
+          class="not-empty:mt-epolia-md"
           :message="
             auth.isAuthenticated && auth.persistenceFailed
               ? 'Votre nouvelle session est active. Elle n’a pas pu être enregistrée sur cet appareil.'
@@ -65,12 +71,33 @@
           announcement="polite"
         />
         <BaseAlert
+          class="not-empty:mt-epolia-md"
           :message="signedOut ? 'Vous êtes déconnecté.' : ''"
           variant="success"
           announcement="polite"
         />
+        <BaseTitle
+          level="h1"
+          class="my-epolia-lg text-[2.25rem]! leading-[1.05]! @max-[20rem]:text-epolia-title-lg! @max-[14rem]:text-epolia-title-md! @max-[14rem]:[font-stretch:75%]!"
+        >
+          Trouvez un<br />
+          étudiant<br />
+          talentueux
+          <span
+            class="mt-epolia-xs block w-fit max-w-full rounded-full bg-epolia-text px-3.5 pt-0.5 pb-1.5 text-[1.75rem] leading-[1.08] text-epolia-accent @max-[20rem]:text-epolia-title-md @max-[14rem]:rounded-3xl @max-[14rem]:text-epolia-title-sm"
+            >près de chez vous.</span
+          >
+        </BaseTitle>
+        <StudentDirectory />
+        <StudentSignupBanner
+          v-if="
+            !auth.isAuthenticated &&
+            !auth.isRestoring &&
+            auth.status !== 'unavailable' &&
+            !auth.removalFailed
+          "
+        />
       </div>
-      <StudentDirectory />
     </main>
     <CustomerNavigation v-if="showCustomerNavigation" />
   </div>
@@ -82,6 +109,8 @@ import { useHomeView } from '@/composables/useHomeView'
 import CustomerNavigation from '@/domains/profile/components/CustomerNavigation.vue'
 import BaseAlert from '@/shared/components/BaseAlert.vue'
 import BaseButton from '@/shared/components/BaseButton.vue'
+import StudentSignupBanner from '@/domains/profile/components/StudentSignupBanner.vue'
+import BaseTitle from '@/shared/components/BaseTitle.vue'
 import BaseLoader from '@/shared/components/BaseLoader.vue'
 import StudentDirectory from '@/domains/profile/components/StudentDirectory.vue'
 
@@ -93,12 +122,57 @@ const {
   signedOut,
   retrySession,
   signOut,
-  openRegistration,
   openLogin,
 } = useHomeView()
 </script>
 
 <style scoped>
+.home-art {
+  position: absolute;
+  z-index: -1;
+  inset: 0 calc(-1 * var(--spacing-epolia-md));
+  pointer-events: none;
+  overflow-y: clip;
+}
+.home-art span {
+  position: absolute;
+  background: var(--color-epolia-accent);
+  mask: var(--shape) center no-repeat;
+}
+.hero-top {
+  --shape: url('@/assets/svg/home/hero-top.svg');
+  width: 230px;
+  height: 210px;
+  top: -78px;
+  right: -76px;
+}
+.home-art .hero-side {
+  --shape: url('@/assets/svg/home/hero-side.svg');
+  width: 220px;
+  height: 200px;
+  top: 15.625rem;
+  left: -96px;
+  background: var(--color-epolia-primary);
+}
+.hero-rays {
+  --shape: url('@/assets/svg/home/hero-rays.svg');
+  width: 48px;
+  height: 48px;
+  top: 7.375rem;
+  right: 12px;
+}
+@container (width < 20rem) {
+  .hero-rays {
+    display: none;
+  }
+}
+@container (width < 17rem) {
+  .hero-top,
+  .home-art .hero-side {
+    display: none;
+  }
+}
+
 /* On short landscape screens let the whole page scroll, including the navigation. */
 @media (min-height: 30rem) {
   .customer-home {
@@ -107,6 +181,7 @@ const {
 
   .customer-home > main {
     min-height: 0;
+    overflow-x: hidden;
     overflow-y: auto;
   }
 }

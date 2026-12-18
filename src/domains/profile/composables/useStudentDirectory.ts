@@ -1,5 +1,5 @@
 import { ApiError } from '@/shared/api/apiClient'
-import { nextTick, onScopeDispose, ref, watch } from 'vue'
+import { computed, nextTick, onScopeDispose, ref, watch } from 'vue'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
 import { loadStudentPage } from '@/domains/profile/api/studentDirectoryApi'
 import type { IStudentResultDto } from '@/domains/profile/models/dtos/studentDirectory.dto'
@@ -20,6 +20,24 @@ export function useStudentDirectory() {
   const searchError = ref('')
   let request: AbortController | undefined
 
+  const searchForm = ref<HTMLFormElement | null>(null)
+  const expanded = ref(saved.expanded)
+  const visibleStudents = computed(() =>
+    expanded.value || activeQuery.value ? students.value : students.value.slice(0, 10),
+  )
+  const hasHiddenRows = computed(() => visibleStudents.value.length < students.value.length)
+  const hasMore = computed(() => hasHiddenRows.value || Boolean(nextCursor.value))
+  const resultCount = computed(() => {
+    const count = students.value.length
+    if (count === 1 && !nextCursor.value) return '1 étudiant trouvé'
+    return `${count}${nextCursor.value ? '+' : ''} étudiants trouvés`
+  })
+
+  function clearSearch() {
+    searchText.value = ''
+    searchForm.value?.querySelector('input')?.focus()
+  }
+
   function submitSearch() {
     const text = searchText.value.trim().replace(/\s+/g, ' ')
     if (text && text.normalize('NFD').replace(/\p{M}/gu, '').length < 3) {
@@ -27,6 +45,7 @@ export function useStudentDirectory() {
       return
     }
     if (loading.value && text === activeQuery.value) return
+    expanded.value = false
     activeQuery.value = text
     return reload()
   }
@@ -100,6 +119,7 @@ export function useStudentDirectory() {
     const studentId = link?.dataset.studentId ?? ''
     visits.visit = {
       query: activeQuery.value,
+      expanded: expanded.value,
       studentId,
       lastVisibleId: visible.at(-1)?.dataset.studentId ?? studentId,
       top: link?.getBoundingClientRect().top ?? 0,
@@ -133,6 +153,7 @@ export function useStudentDirectory() {
     (id, previous) => {
       // The public page can already be in use when startup authentication finishes.
       if (!previous && id && auth.isRestoring) return
+      expanded.value = false
       activeQuery.value = ''
       searchText.value = ''
       reload()
@@ -146,9 +167,11 @@ export function useStudentDirectory() {
   async function continueReading(event: MouseEvent) {
     if (loading.value || continuing.value) return
     const control = event.currentTarget
-    const previous = nextCursor.value ? students.value.length : 0
+    const reveal = hasHiddenRows.value
+    const previous = hasMore.value ? visibleStudents.value.length : 0
     continuing.value = true
-    const completed = await loadMore()
+    if (reveal) expanded.value = true
+    const completed = reveal || (await loadMore())
     await nextTick()
     if (completed && document.activeElement === control && !loading.value) {
       const list = rows.value
@@ -161,7 +184,9 @@ export function useStudentDirectory() {
   }
   return {
     students,
+    visibleStudents,
     nextCursor,
+    hasMore,
     loading,
     failed,
     reload,
@@ -172,7 +197,10 @@ export function useStudentDirectory() {
     searchText,
     activeQuery,
     searchError,
+    searchForm,
     submitSearch,
+    resultCount,
+    clearSearch,
     rememberPosition,
   }
 }

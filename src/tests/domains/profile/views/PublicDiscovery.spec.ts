@@ -61,7 +61,8 @@ it('opens two different profiles from the home page and comes back without authe
   }
   expect(session).not.toHaveBeenCalled()
   expect(view.find('nav').exists()).toBe(false)
-  expect(view.text()).toContain('S’inscrire')
+  expect(view.text()).not.toContain('S’inscrire')
+  expect(view.text()).toContain('Devenir étudiant prestataire')
   expect(view.text()).toContain('Se connecter')
 })
 
@@ -137,7 +138,7 @@ it('connects verification to Explorer, account and back without reopening a veri
   expect(view.find('nav[aria-label="Navigation principale"]').exists()).toBe(false)
   await view.get('input[name="code"]').setValue('482917')
   await view.get('form').trigger('submit')
-  await vi.waitFor(() => expect(view.get('h1').text()).toBe('Liste des étudiants'))
+  await vi.waitFor(() => expect(view.get('h1').text()).toContain('Trouvez un'))
   const account = 'nav a[href="/compte/particulier"]'
   expect(view.get('nav a[href="/"]').attributes('aria-current')).toBe('page')
   await view.get('input[name="q"]').setValue('cours')

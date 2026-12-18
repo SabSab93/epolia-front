@@ -3,51 +3,70 @@
     class="@container grid w-full min-w-0 max-w-4xl grid-cols-1 gap-epolia-md"
     aria-labelledby="student-directory-title"
   >
-    <BaseTitle
-      id="student-directory-title"
-      level="h1"
-      class="text-epolia-primary @max-[20rem]:text-epolia-title-md!"
-    >
-      Liste des étudiants
-    </BaseTitle>
     <form
+      ref="searchForm"
       role="search"
       aria-label="Rechercher une prestation"
-      class="grid grid-cols-1 items-start gap-epolia-xs @min-[17rem]:grid-cols-[1fr_auto]"
+      class="mb-epolia-sm grid grid-cols-1 gap-3.5 rounded-3xl bg-epolia-secondary-hover p-epolia-md @max-[14rem]:p-epolia-xs"
       @submit.prevent="submitSearch"
     >
-      <div
-        class="min-w-0 @min-[17rem]:[&_label]:sr-only @max-[17rem]:[&_input]:placeholder:text-transparent"
-        aria-live="polite"
-      >
+      <div class="service-field relative" aria-live="polite">
         <BaseInput
           v-model="searchText"
           name="q"
-          label="Rechercher une prestation"
-          placeholder="Rechercher une prestation"
+          label="Service recherché"
+          placeholder="Ex : montage de meuble, cours de maths…"
           autocomplete="off"
           enterkeyhint="search"
           :maxlength="100"
           :error="searchError"
         />
+        <span
+          v-if="!searchText"
+          aria-hidden="true"
+          class="search-example pointer-events-none absolute start-[2.875rem] end-epolia-md top-[1.3125rem] hidden h-13 items-center text-[0.9375rem] leading-[1.2] text-epolia-text-secondary @min-[17rem]:flex"
+        >
+          Ex : montage de meuble, cours de maths…
+        </span>
       </div>
       <BaseButton
         type="submit"
         label="Rechercher"
-        class="gap-0 px-epolia-xs py-epolia-sm @min-[17rem]:[&>span]:sr-only"
+        class="min-h-13 gap-2.5 rounded-full font-bold @max-[14rem]:px-epolia-2xs @max-[14rem]:text-epolia-body-small @max-[14rem]:gap-epolia-2xs"
       >
         <template #icon-left>
-          <BaseIcon :icon="SearchIcon" :size="20" class="@max-[17rem]:hidden" />
+          <img alt="" src="@/assets/svg/home/search-light.svg" class="@max-[14rem]:hidden" />
         </template>
       </BaseButton>
     </form>
-    <ul
-      v-if="students.length"
-      ref="rows"
-      class="grid grid-cols-1 items-start gap-3.5 md:grid-cols-2"
-      role="list"
+    <div v-if="activeQuery" class="flex flex-wrap items-center gap-epolia-xs">
+      <BaseButton
+        variant="secondary"
+        label="Tout voir"
+        class="rounded-full text-epolia-body-small"
+        @click="clearSearch"
+      />
+      <BaseTag
+        :label="activeQuery"
+        class="min-h-0 rounded-full bg-epolia-primary text-epolia-body-small font-semibold text-epolia-primary-text"
+      />
+    </div>
+    <BaseTitle
+      id="student-directory-title"
+      level="h2"
+      class="leading-[1.1]! font-extrabold! [font-stretch:100%]!"
     >
-      <li v-for="student in students" :key="student.userId" class="@container min-w-0">
+      {{ activeQuery ? 'Résultat de la recherche' : 'Liste des étudiants' }}
+    </BaseTitle>
+    <p
+      v-if="students.length"
+      role="status"
+      class="-mt-epolia-xs text-epolia-body-small text-epolia-text-secondary"
+    >
+      {{ resultCount }}
+    </p>
+    <ul v-if="students.length" ref="rows" class="grid grid-cols-1 items-start gap-3.5" role="list">
+      <li v-for="student in visibleStudents" :key="student.userId" class="@container min-w-0">
         <RouterLink
           :to="{ name: 'public-student', params: { userId: student.userId } }"
           :data-student-id="student.userId"
@@ -69,15 +88,19 @@
       announcement="assertive"
     />
     <BaseButton
-      v-if="failed || nextCursor || continuing"
+      v-if="failed || hasMore || continuing"
       :label="failed ? 'Réessayer' : 'Voir plus'"
       variant="secondary"
-      class="justify-self-center"
+      class="min-h-13 w-full rounded-full border-2 text-[0.9375rem] font-bold"
       :aria-disabled="loading"
       @click="continueReading"
-    />
+    >
+      <template v-if="!failed" #icon-right>
+        <img src="@/assets/svg/home/arrow.svg" alt="" />
+      </template>
+    </BaseButton>
     <p
-      v-if="!loading && !failed && !students.length && !nextCursor"
+      v-if="!loading && !failed && !students.length && !hasMore"
       ref="empty"
       tabindex="-1"
       role="status"
@@ -90,19 +113,18 @@
 <script setup lang="ts">
 import { onBeforeUnmount } from 'vue'
 import { useRoute } from 'vue-router'
-import SearchIcon from '~icons/material-symbols/search'
+import BaseTag from '@/shared/components/BaseTag.vue'
 import StudentResultCard from '@/domains/profile/components/StudentResultCard.vue'
 import { useStudentDirectory } from '@/domains/profile/composables/useStudentDirectory'
 import BaseAlert from '@/shared/components/BaseAlert.vue'
 import BaseButton from '@/shared/components/BaseButton.vue'
-import BaseIcon from '@/shared/components/BaseIcon.vue'
 import BaseInput from '@/shared/components/BaseInput.vue'
 import BaseLoader from '@/shared/components/BaseLoader.vue'
 import BaseTitle from '@/shared/components/BaseTitle.vue'
 
 const {
   students,
-  nextCursor,
+  visibleStudents,
   loading,
   failed,
   rows,
@@ -112,7 +134,11 @@ const {
   searchText,
   activeQuery,
   searchError,
+  searchForm,
   submitSearch,
+  clearSearch,
+  resultCount,
+  hasMore,
   rememberPosition,
 } = useStudentDirectory()
 
@@ -122,3 +148,48 @@ onBeforeUnmount(() => {
   if (route.name === 'customer-account') rememberPosition()
 })
 </script>
+
+<style scoped>
+.service-field :deep(label) {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 0.9375rem;
+  color: var(--color-epolia-primary);
+  text-transform: uppercase;
+}
+.service-field :deep(label + div) {
+  margin-top: -0.125rem;
+  border-radius: 1rem;
+  align-items: center;
+  background-image: url('@/assets/svg/home/search.svg');
+  background-position: left 0.9375rem center;
+  background-repeat: no-repeat;
+  padding-inline-start: 2.8125rem;
+}
+.service-field :deep(label + div:not(:has([aria-invalid='true']))) {
+  border-color: transparent;
+}
+.service-field :deep(input) {
+  min-height: 3.125rem;
+  padding-inline: 0;
+  font-size: 0.9375rem;
+}
+.service-field:focus-within .search-example {
+  display: none;
+}
+@container (width >= 17rem) {
+  .service-field :deep(input::placeholder) {
+    color: transparent;
+  }
+}
+@container (width < 17rem) {
+  .service-field :deep(label + div) {
+    background-image: none;
+    padding-inline-start: var(--spacing-epolia-xs);
+  }
+  .service-field :deep(input::placeholder) {
+    color: transparent;
+  }
+}
+</style>
