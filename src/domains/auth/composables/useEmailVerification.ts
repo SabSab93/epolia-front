@@ -1,5 +1,6 @@
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import { useContactReturn } from '@/domains/auth/composables/useContactReturn'
 import { useVerificationCooldown } from '@/domains/auth/composables/useVerificationCooldown'
 import { isValidEmail } from '@/domains/auth/email'
 import { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
@@ -41,6 +42,7 @@ function resendErrorMessage(error: unknown) {
 }
 
 export function useEmailVerification() {
+  const { returnProfile } = useContactReturn()
   const router = useRouter()
   const auth = useAuthStore()
   const verified = computed(() => auth.user?.emailVerified === true)
@@ -240,13 +242,14 @@ export function useEmailVerification() {
           return
         }
         const student = auth.user?.roles.includes(AccountRoleEnum.Student)
-        void router.replace({ name: student ? 'student-resume' : 'home' })
+        void router.replace(returnProfile.value ?? { name: student ? 'student-resume' : 'home' })
       }
     },
     { immediate: true },
   )
 
   return {
+    returnProfile,
     auth,
     email,
     editing,

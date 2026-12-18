@@ -1,5 +1,9 @@
 <template>
-  <AuthLayout title="Vérification" :back-to="{ name: 'home' }" back-label="Retour à l’accueil">
+  <AuthLayout
+    title="Vérification"
+    :back-to="returnProfile ?? { name: 'home' }"
+    :back-label="returnProfile ? 'Retour' : 'Retour à l’accueil'"
+  >
     <form
       v-if="editing"
       ref="correctionForm"
@@ -167,6 +171,7 @@ import BaseIcon from '@/shared/components/BaseIcon.vue'
 import BaseTitle from '@/shared/components/BaseTitle.vue'
 
 const {
+  returnProfile,
   auth,
   email,
   editing,

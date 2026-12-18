@@ -1,8 +1,8 @@
 <template>
   <AuthLayout
     title="Qui êtes-vous ?"
-    :back-to="{ name: 'home' }"
-    back-label="Retour à l’accueil"
+    :back-to="returnProfile ?? { name: 'home' }"
+    :back-label="returnProfile ? 'Retour' : 'Retour à l’accueil'"
     wide
     class="bg-linear-to-b from-epolia-secondary-hover to-epolia-page to-55% md:[--epolia-screen-block:var(--spacing-epolia-2xl)]"
   >
@@ -34,7 +34,7 @@
     />
 
     <template #links>
-      <AuthLink :to="{ name: 'login' }">Se connecter</AuthLink>
+      <AuthLink :to="{ name: 'login', query: contactQuery }">Se connecter</AuthLink>
     </template>
   </AuthLayout>
 </template>
@@ -47,7 +47,8 @@ import AuthLayout from '@/domains/auth/components/AuthLayout.vue'
 import BaseButton from '@/shared/components/BaseButton.vue'
 import BaseCardButton from '@/shared/components/BaseCardButton.vue'
 
-const { selectedRole, selectRole, continueToRegistration } = useAccountRoleSelection()
+const { contactQuery, returnProfile, selectedRole, selectRole, continueToRegistration } =
+  useAccountRoleSelection()
 
 const roleOptions = [
   {
