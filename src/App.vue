@@ -11,7 +11,9 @@
       :key="
         currentRoute.name === 'register' || currentRoute.name === 'additional-role'
           ? currentRoute.path + String(currentRoute.query.role ?? '')
-          : currentRoute.meta.studentStep || currentRoute.name === 'student-resume'
+          : currentRoute.meta.studentStep ||
+              currentRoute.name === 'student-resume' ||
+              currentRoute.meta.customerOnly
             ? auth.user?.id
             : undefined
       "

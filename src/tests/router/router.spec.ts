@@ -238,6 +238,8 @@ describe('adding a role to the current account', () => {
     const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (url) => {
       const path = new URL(String(url)).pathname
       if (path === '/api/student-educations/me') return Response.json([])
+      if (path === '/api/user-profiles/me')
+        return Response.json({ userId: user.id, firstName: 'Camille', lastName: null })
       if (path === '/api/auth/roles') {
         user.roles = [currentRole, newRole]
         return Response.json({
@@ -251,19 +253,23 @@ describe('adding a role to the current account', () => {
     const { pinia, router, auth } = setup()
     await router.push('/')
     const wrapper = mount(App, { attachTo: document.body, global: { plugins: [pinia, router] } })
-    const trigger = 'header button[aria-label="Options du compte"]'
-    await vi.waitFor(() => expect(wrapper.find(trigger).exists()).toBe(true))
+    if (currentRole === AccountRoleEnum.Customer) {
+      const link = 'nav a[href="/compte/particulier"]'
+      await vi.waitFor(() => expect(wrapper.find(link).exists()).toBe(true))
+      await wrapper.get(link).trigger('click')
+      await vi.waitFor(() => expect(wrapper.get('h1').text()).toBe('Mon compte'))
+      expect(wrapper.text()).not.toContain('Passer au profil étudiant')
+    } else {
+      const trigger = 'header button[aria-label="Options du compte"]'
+      await vi.waitFor(() => expect(wrapper.find(trigger).exists()).toBe(true))
+      await wrapper.get(trigger).trigger('click')
+      const menu = document.body.querySelector('[role="dialog"][aria-label="Options du compte"]')!
+      expect(menu.textContent).toContain('Mon parcours étudiant')
+      expect(menu.textContent).toContain('Refaire le parcours étudiant (dev)')
+    }
 
-    await wrapper.get(trigger).trigger('click')
-    const menu = document.body.querySelector('[role="dialog"][aria-label="Options du compte"]')!
-    const action = Array.from(menu.querySelectorAll('a')).find(
+    const action = Array.from(document.querySelectorAll('a')).find(
       (link) => link.textContent?.trim() === `M’inscrire comme ${label}`,
-    )
-    expect(menu.textContent?.includes('Mon parcours étudiant')).toBe(
-      currentRole === AccountRoleEnum.Student,
-    )
-    expect(menu.textContent?.includes('Refaire le parcours étudiant (dev)')).toBe(
-      currentRole === AccountRoleEnum.Student,
     )
     action!.click()
 

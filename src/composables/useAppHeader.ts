@@ -15,23 +15,21 @@ export function useAppHeader() {
       return links
     }
 
-    const student = user.roles.includes(AccountRoleEnum.Student)
-    const customer = user.roles.includes(AccountRoleEnum.Customer)
-    if (student) {
-      links.push({ label: 'Mon tableau de bord', to: { name: 'student-dashboard' } })
-      links.push({ label: 'Mon parcours étudiant', to: { name: 'student-resume' } })
-      if (import.meta.env.DEV) {
-        links.push({
-          label: 'Refaire le parcours étudiant (dev)',
-          to: { ...firstStudentStepDestination(), query: { recommencer: '1' } },
-        })
-      }
-    }
-    if (student !== customer) {
-      const role = student ? AccountRoleEnum.Customer : AccountRoleEnum.Student
+    if (!user.roles.includes(AccountRoleEnum.Student)) return links
+    links.push({ label: 'Mon tableau de bord', to: { name: 'student-dashboard' } })
+    links.push({ label: 'Mon parcours étudiant', to: { name: 'student-resume' } })
+    if (import.meta.env.DEV) {
       links.push({
-        label: student ? 'M’inscrire comme particulier' : 'M’inscrire comme étudiant',
-        to: { name: 'additional-role', params: { role } },
+        label: 'Refaire le parcours étudiant (dev)',
+        to: { ...firstStudentStepDestination(), query: { recommencer: '1' } },
+      })
+    }
+    if (user.roles.includes(AccountRoleEnum.Customer)) {
+      links.push({ label: 'Mon compte particulier', to: { name: 'customer-account' } })
+    } else {
+      links.push({
+        label: 'M’inscrire comme particulier',
+        to: { name: 'additional-role', params: { role: AccountRoleEnum.Customer } },
       })
     }
     return links
