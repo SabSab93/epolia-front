@@ -66,6 +66,19 @@ it('opens two different profiles from the home page and comes back without authe
   expect(view.text()).toContain('Se connecter')
 })
 
+it('restores the selected quick search and focused result after a profile visit', async () => {
+  const { view, router } = await openHome()
+  await view.findAll('fieldset button').at(-1)!.trigger('click')
+  const result = 'a[href^="/etudiants/"]'
+  await vi.waitFor(() => expect(view.find(result).exists()).toBe(true))
+  await view.get(result).trigger('click')
+  await vi.waitFor(() => expect(view.get('h1').text()).toBe('Alice S.'))
+  router.back()
+  await vi.waitFor(() => expect(document.activeElement).toBe(view.get(result).element))
+  expect(view.get('button[aria-pressed="true"]').text()).toBe('Décoration intérieure')
+  expect(view.get<HTMLInputElement>('input[name="q"]').element.value).toBe('Décoration intérieure')
+})
+
 it.each([401, 503])(
   'keeps public profiles available throughout restoration and after HTTP %s',
   async (status) => {
@@ -141,15 +154,15 @@ it('connects verification to Explorer, account and back without reopening a veri
   await vi.waitFor(() => expect(view.get('h1').text()).toContain('Trouvez un'))
   const account = 'nav a[href="/compte/particulier"]'
   expect(view.get('nav a[href="/"]').attributes('aria-current')).toBe('page')
-  await view.get('input[name="q"]').setValue('cours')
-  await view.get('form[role="search"]').trigger('submit')
+  await view.get('fieldset button').trigger('click')
   await vi.waitFor(() => expect(view.findAll('a[href^="/etudiants/"]')).toHaveLength(2))
   await view.get(account).trigger('click')
   await vi.waitFor(() => expect(view.text()).toContain('Nina Martin'))
   await view.get('nav a[href="/"]').trigger('click')
   await vi.waitFor(() => expect(view.findAll('a[href^="/etudiants/"]')).toHaveLength(2))
   expect(view.text()).not.toContain('Nina Martin')
-  expect(view.get<HTMLInputElement>('input[name="q"]').element.value).toBe('cours')
+  expect(view.get<HTMLInputElement>('input[name="q"]').element.value).toBe('Photographie')
+  expect(view.get('button[aria-pressed="true"]').text()).toBe('Photographie')
   expect(view.get(account).text()).toContain('Compte')
   router.back()
   await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('customer-account'))

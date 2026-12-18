@@ -30,6 +30,11 @@ describe('HomeView', () => {
     expect(wrapper.findAll('button').map((button) => button.text())).toEqual([
       'Se connecter',
       'Rechercher',
+      'Photographie',
+      'Montage vidéo',
+      'Podcast',
+      'Dessin numérique',
+      'Décoration intérieure',
       'Devenir étudiant prestataire',
     ])
   })

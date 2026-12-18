@@ -201,6 +201,65 @@ it('validates only on submit, keeps the previous results and clears the filter',
   view.unmount()
 })
 
+it.each(['toggle', 'all', 'clear'] as const)(
+  'switches quick searches immediately and resets once via %s',
+  async (action) => {
+    read.mockImplementation(async () => page())
+    const view = mountDirectory()
+    await flushPromises()
+    const choices = view.findAll('fieldset button')
+    const selected = () =>
+      view.findAll('button[aria-pressed="true"]').map((button) => button.text())
+    const input = view.get<HTMLInputElement>('input[name="q"]')
+    expect(view.get('legend').text()).toBe('Accès rapide par besoin')
+    expect(selected()).toEqual([])
+    await choices[0]!.trigger('click')
+    expect(selected()).toEqual(['Photographie'])
+    await choices[1]!.trigger('click')
+    await flushPromises()
+    expect(input.element.value).toBe('Montage vidéo')
+    expect(selected()).toEqual(['Montage vidéo'])
+    const reset = {
+      toggle: choices[1]!,
+      all: view.findAll('button').find((button) => button.text() === 'Tout voir')!,
+      clear: view.get('button[aria-label^="Effacer"]'),
+    }
+    await reset[action].trigger('click')
+    await flushPromises()
+    expect(input.element.value).toBe('')
+    expect(selected()).toEqual([])
+    expect(read.mock.calls.map(([url]) => new URL(String(url)).searchParams.get('q'))).toEqual([
+      null,
+      'Photographie',
+      'Montage vidéo',
+      null,
+    ])
+    view.unmount()
+  },
+)
+
+it('replaces a quick search only when a valid manual query is submitted', async () => {
+  read.mockImplementation(async () => page())
+  const view = mountDirectory()
+  await flushPromises()
+  const choice = view.get('fieldset button')
+  await choice.trigger('click')
+  expect(view.get('.base-tag').text()).toBe('Photographie')
+  await view.get('input').setValue('ab')
+  await view.get('form').trigger('submit')
+  expect(view.text()).toContain('Saisissez au moins 3 caractères.')
+  expect(view.get('.base-tag').text()).toBe('Photographie')
+  await view.get('input').setValue('retouche')
+  expect(choice.attributes('aria-pressed')).toBe('true')
+  expect(read).toHaveBeenCalledTimes(2)
+  await view.get('form').trigger('submit')
+  await flushPromises()
+  expect(choice.attributes('aria-pressed')).toBe('false')
+  expect(view.get('.base-tag').text()).toBe('retouche')
+  expect(new URL(String(read.mock.calls.at(-1)![0])).searchParams.get('q')).toBe('retouche')
+  view.unmount()
+})
+
 it('keeps the submitted search for more results and retries despite new input', async () => {
   read
     .mockResolvedValueOnce(page())
