@@ -97,10 +97,11 @@ export function useLoginForm() {
 
     const destination = origin.redirectedFrom
     if (student && destination?.meta.studentStep) {
-      await router.replace({
-        ...firstStudentStepDestination(),
-        query: isStudentReplay(destination.query) ? { recommencer: '1' } : undefined,
-      })
+      await router.replace(
+        isStudentReplay(destination.query)
+          ? { ...firstStudentStepDestination(), query: { recommencer: '1' } }
+          : { name: 'student-resume' },
+      )
       return
     }
     if (destination?.matched.some(({ meta }) => meta.requiresAuth)) {
@@ -108,7 +109,7 @@ export function useLoginForm() {
       return
     }
 
-    await router.replace(student ? firstStudentStepDestination() : { name: 'home' })
+    await router.replace(student ? { name: 'student-resume' } : { name: 'home' })
   }
 
   return {

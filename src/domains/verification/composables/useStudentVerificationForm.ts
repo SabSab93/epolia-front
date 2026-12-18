@@ -1,3 +1,4 @@
+import { useStepDraft } from '@/domains/onboarding/composables/useStudentDraft'
 import {
   computed,
   nextTick,
@@ -83,6 +84,11 @@ export function useStudentVerificationForm(
   const validUntil = ref('')
   const attempted = ref(false)
   const submitting = ref(false)
+  // The document stays local until the student explicitly submits it.
+  useStepDraft({
+    changes: () => (file.value || validFrom.value || validUntil.value ? 'unsent' : null),
+    busy: () => submitting.value,
+  })
   const error = ref('')
   const expiredError = ref(false)
   let request: AbortController | undefined

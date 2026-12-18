@@ -1,3 +1,5 @@
+import { isDraftConflict } from '@/domains/onboarding/studentDraftRequest'
+import { useStepDraft } from '@/domains/onboarding/composables/useStudentDraft'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import {
@@ -42,6 +44,8 @@ export function useStudentServices(emit: {
   const ids = ref<string[]>([])
   const state = ref<'loading' | 'ready' | 'error' | 'no-profile'>('loading')
   const saving = ref(false)
+  const lockInputs = ref(false)
+  const unconfirmed = ref(false)
   const confirmRemoval = ref(false)
   const message = ref('')
   const success = ref(false)
@@ -216,6 +220,7 @@ export function useStudentServices(emit: {
     }
   })
   function useSnapshot(data: IServiceSelectionDto) {
+    unconfirmed.value = false
     deviceDraft.value = undefined
     snapshot.value = data
     emit('restored', hasSavedSelection(data))
@@ -250,7 +255,7 @@ export function useStudentServices(emit: {
               group.services.some((service) => service.id === item.id),
           ),
         )
-        if (remaining.length) {
+        if (remaining.length || (managed && !previousChoices.length)) {
           ids.value = remaining.map((item) => item.id)
           edited.value = true
         }
@@ -277,7 +282,7 @@ export function useStudentServices(emit: {
     }
   }
   function toggleDomain(id: string) {
-    if (saving.value || !availableDomains.value.some((domain) => domain.value === id)) return
+    if (lockInputs.value || !availableDomains.value.some((domain) => domain.value === id)) return
     const current = openDomains.value.map((group) => group.value)
     openDomainIds.value = current.includes(id)
       ? current.filter((value) => value !== id)
@@ -286,7 +291,7 @@ export function useStudentServices(emit: {
   function toggle(id: string, checked: boolean) {
     if (
       catalogueState.value !== 'ready' ||
-      saving.value ||
+      lockInputs.value ||
       !openDomains.value.some((group) => group.services.some((item) => item.id === id))
     )
       return
@@ -300,6 +305,10 @@ export function useStudentServices(emit: {
     if (!canSave.value || saving.value) return
     if (!canSaveOnAccount.value) {
       saveOnDevice()
+      return
+    }
+    if (managed && !unconfirmed.value && !dirty.value && !deviceDraft.value) {
+      emit('saved')
       return
     }
     if (removals.value.length) confirmRemoval.value = true
@@ -327,17 +336,19 @@ export function useStudentServices(emit: {
         'Impossible d’enregistrer sur cet appareil. Vos choix sont conservés sur cet écran.'
     }
   }
-  async function save() {
+  async function save(advance = true, automatic = false) {
     confirmRemoval.value = false
     const revision = snapshot.value?.revision
     if (!revision || !canSaveOnAccount.value || saving.value) return
     saving.value = true
+    lockInputs.value = advance
     message.value = ''
     success.value = false
     try {
       const updated = await saveServiceSelection(
         revision,
         selectedServices.value.map((item) => item.id),
+        automatic,
       )
       if (!mounted) return
       if (draftKey.value) {
@@ -347,12 +358,22 @@ export function useStudentServices(emit: {
           // The new server revision also invalidates an obsolete device draft.
         }
       }
-      useSnapshot(updated)
-      success.value = true
+      if (advance) useSnapshot(updated)
+      else {
+        // Keep the open domains and any choices made during this request.
+        snapshot.value = updated
+        deviceDraft.value = undefined
+        unconfirmed.value = false
+        edited.value = dirty.value
+        emit('restored', hasSavedSelection(updated))
+      }
+      success.value = advance
       saving.value = false
-      emit('saved')
+      if (advance) emit('saved')
+      return true
     } catch (error) {
       if (!mounted) return
+      if (isDraftConflict(error)) throw error
       if (
         error instanceof ApiError &&
         (error.status === 409 ||
@@ -362,10 +383,21 @@ export function useStudentServices(emit: {
         message.value =
           'Vos choix ou les prestations disponibles ont changé. Vérifiez la sélection actualisée avant de la confirmer.'
         await load(true)
-      } else
+      } else {
         message.value =
           'L’enregistrement n’a pas pu être confirmé. Vos choix sont conservés sur cet écran. Réessayez.'
+        if (managed && auth.user?.id === owner) {
+          // Confirm the revision before a later edit could remove a saved choice.
+          unconfirmed.value = true
+          await load(true)
+          if (!unconfirmed.value && !dirty.value && valid.value) {
+            message.value = ''
+            return true
+          }
+        }
+      }
     } finally {
+      lockInputs.value = false
       saving.value = false
     }
   }
@@ -377,14 +409,30 @@ export function useStudentServices(emit: {
     mounted = false
     request?.abort()
   })
-  onBeforeRouteLeave(
-    () =>
-      !saving.value &&
-      (!edited.value ||
-        !dirty.value ||
-        window.confirm('Quitter sans enregistrer votre sélection ?')),
-  )
+  const managed = useStepDraft({
+    changes: () =>
+      unconfirmed.value || (edited.value && dirty.value) ? JSON.stringify(ids.value) : null,
+    busy: () => saving.value,
+    // Removing services also removes their prices and always needs explicit confirmation.
+    canSave: () =>
+      state.value === 'ready' &&
+      !unconfirmed.value &&
+      canSave.value &&
+      canSaveOnAccount.value &&
+      !removals.value.length &&
+      !confirmRemoval.value,
+    save: async (automatic) => (await save(false, automatic)) === true,
+  })
+  if (!managed)
+    onBeforeRouteLeave(
+      () =>
+        !saving.value &&
+        (!edited.value ||
+          !dirty.value ||
+          window.confirm('Quitter sans enregistrer votre sélection ?')),
+    )
   return {
+    managed,
     snapshot,
     options,
     hasAvailableDomain,
@@ -409,6 +457,7 @@ export function useStudentServices(emit: {
     catalogueState,
     recommendedIds,
     state,
+    lockInputs,
     saving,
     success,
     message,

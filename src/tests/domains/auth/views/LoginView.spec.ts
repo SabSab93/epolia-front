@@ -18,6 +18,13 @@ afterEach(() => {
   sessionStorage.clear()
 })
 
+function newStudentResponse(path: string) {
+  if (path === '/api/user-profiles/me') return Response.json({ city: null })
+  if (path.startsWith('/api/student-'))
+    return Response.json({ code: 'STUDENT_PROFILE_NOT_FOUND' }, { status: 404 })
+  throw new Error('Unexpected request: ' + path)
+}
+
 async function openLogin(entry = 'login', query?: LocationQueryRaw) {
   const pinia = createPinia()
   const router = createAppRouter(createMemoryHistory(), pinia)
@@ -46,8 +53,7 @@ it.each([
       const path = new URL(String(url)).pathname
       if (path === '/api/auth/login') return reply.promise
       if (path === '/api/auth/me') return Response.json(user)
-      if (path === '/api/student-educations/me') return Response.json([])
-      throw new Error('Unexpected request: ' + path)
+      return newStudentResponse(path)
     })
     vi.stubGlobal('fetch', request)
     const { auth, wrapper, router, submit, fillForm } = await openLogin()
@@ -229,7 +235,7 @@ it.each([
       if (path === '/api/auth/login') {
         return Response.json({ user: { ...user, status: 'ACTIVE' }, accessToken: 'test-token' })
       }
-      return Response.json(path === '/api/auth/me' ? user : [])
+      return path === '/api/auth/me' ? Response.json(user) : newStudentResponse(path)
     }),
   )
   const { router, wrapper, fillForm, submit } = await openLogin(entry, query)

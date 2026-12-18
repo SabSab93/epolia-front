@@ -1,3 +1,4 @@
+import { draftHeaders } from '@/domains/onboarding/studentDraftRequest'
 import { isEducationSource } from '@/domains/studies/models/types/educationSource.type'
 import { isCompleteCurrentEducation } from '@/domains/studies/currentEducation'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
@@ -105,12 +106,16 @@ async function saved(response: Response) {
   if (!isEducation(value)) throw invalid()
   return value
 }
-export async function createEducation(input: IEducationInputDto, key: string) {
+export async function createEducation(input: IEducationInputDto, key: string, automatic = false) {
   const auth = useAuthStore()
   const owner = auth.user?.id
   const options = {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
+    headers: {
+      ...draftHeaders(automatic),
+      'Content-Type': 'application/json',
+      'Idempotency-Key': key,
+    },
     body: JSON.stringify(input),
   }
   try {

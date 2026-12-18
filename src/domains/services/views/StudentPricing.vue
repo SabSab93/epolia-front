@@ -59,7 +59,7 @@
                   :aria-label="'Montant en euros — ' + item.label"
                   :aria-describedby="inputId(item) + '-hint'"
                   :aria-invalid="drafts[item.id]!.error ? true : undefined"
-                  :disabled="saving || !guide(item)"
+                  :disabled="lockInputs || !guide(item)"
                   :clearable="false"
                   variant="amount"
                   @update:model-value="updateAmount(item, $event)"
@@ -70,7 +70,7 @@
                   :model-value="guide(item) ? drafts[item.id]!.pricingType : undefined"
                   :label="'Type de tarif — ' + item.label"
                   :options="pricingOptions(item)"
-                  :disabled="saving"
+                  :disabled="lockInputs"
                   @update:model-value="updateType(item, $event)"
                 />
                 <BaseChoiceButtons
@@ -78,7 +78,7 @@
                   :model-value="guide(item) ? drafts[item.id]!.pricingType : undefined"
                   :legend="'Type de tarif — ' + item.label"
                   :options="pricingOptions(item)"
-                  :disabled="saving"
+                  :disabled="lockInputs"
                   :aria-describedby="item.guides.length === 1 ? inputId(item) + '-mode' : undefined"
                   class="[&>legend]:sr-only"
                   @update:model-value="updateType(item, $event)"
@@ -148,6 +148,7 @@
     </BaseCard>
     <BaseAlert v-if="message" variant="error" announcement="assertive" :message="message" />
     <BaseAlert
+      v-if="!managed"
       variant="success"
       announcement="polite"
       :class="{ 'sr-only': !savedMode }"
@@ -168,6 +169,7 @@
         :disabled="saving || !canSavePrices"
       />
       <BaseButton
+        v-if="!managed"
         variant="secondary"
         label="Enregistrer et finir plus tard"
         :loading="savingMode === 'draft'"
@@ -197,6 +199,8 @@ const emit = defineEmits<{ saved: []; restored: [saved: boolean] }>()
 const route = useRoute()
 const pricingFormId = useId()
 const {
+  managed,
+  lockInputs,
   items,
   drafts,
   status,

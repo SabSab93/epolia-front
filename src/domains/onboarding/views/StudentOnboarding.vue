@@ -44,12 +44,67 @@
           v-on="stepListeners"
         />
       </RouterView>
+      <template v-if="active.id !== 'summary'">
+        <BaseButton
+          label="Enregistrer et finir plus tard"
+          variant="secondary"
+          :disabled="busy"
+          @click="finishLater"
+        />
+        <div
+          v-show="automatic || unsaved || pending || failed || savedAt"
+          ref="saveFeedback"
+          tabindex="-1"
+          class="grid gap-epolia-xs text-epolia-body-small text-epolia-text-secondary"
+          role="status"
+        >
+          <BaseAlert
+            v-if="!online"
+            variant="error"
+            title="Vous êtes hors connexion"
+            message="Vous pouvez continuer à saisir, mais rien n’est enregistré tant que le réseau ne revient pas."
+          />
+          <template v-else-if="failed">
+            <BaseAlert
+              variant="error"
+              title="Échec de l’enregistrement"
+              message="Vos réponses de cette étape restent sur l’écran. Vérifiez votre connexion, puis réessayez."
+            />
+            <BaseButton label="Réessayer" variant="tertiary" :disabled="busy" @click="retry" />
+          </template>
+          <p v-else-if="pending" class="rounded-lg bg-epolia-secondary-hover p-epolia-sm">
+            Enregistrement…
+          </p>
+          <p v-else-if="unsaved">Ces informations ne sont pas encore enregistrées.</p>
+          <BaseAlert v-else-if="savedAt" variant="success" :message="'✓ Enregistré à ' + savedAt" />
+          <p v-else-if="automatic" class="flex items-center justify-center gap-epolia-xs">
+            <BaseIcon :icon="CloudDoneIcon" :size="20" />
+            Vos réponses sont aussi enregistrées automatiquement.
+          </p>
+        </div>
+      </template>
+      <BaseModal
+        v-model:open="confirmExit"
+        title="Ces informations ne sont pas encore enregistrées."
+        confirmation
+        cancel-label="Rester"
+      >
+        <template #actions>
+          <BaseButton label="Quitter sans enregistrer" variant="danger" @click="answerExit(true)" />
+        </template>
+      </BaseModal>
     </div>
   </main>
 </template>
 
 <script setup lang="ts">
+import { useTemplateRef } from 'vue'
 import { RouterLink, RouterView } from 'vue-router'
+import CloudDoneIcon from '~icons/material-symbols/cloud-done'
+import BaseAlert from '@/shared/components/BaseAlert.vue'
+import BaseButton from '@/shared/components/BaseButton.vue'
+import BaseIcon from '@/shared/components/BaseIcon.vue'
+import BaseModal from '@/shared/components/BaseModal.vue'
 import backIcon from '@/assets/svg/back.svg'
 import { useStudentOnboarding } from '@/domains/onboarding/composables/useStudentOnboarding'
 import BaseStepper from '@/shared/components/BaseStepper.vue'
@@ -66,5 +121,22 @@ const {
   statusLabels,
   editingFromSummary,
   stepListeners,
+  automatic,
+  unsaved,
+  busy,
+  pending,
+  savedAt,
+  failed,
+  online,
+  retrySave,
+  confirmExit,
+  answerExit,
+  finishLater,
 } = useStudentOnboarding()
+
+const saveFeedback = useTemplateRef<globalThis.HTMLElement>('saveFeedback')
+function retry() {
+  saveFeedback.value?.focus()
+  void retrySave()
+}
 </script>

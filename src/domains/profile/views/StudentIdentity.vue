@@ -70,7 +70,7 @@
       />
     </fieldset>
     <BaseAlert :message="error" variant="error" announcement="assertive" />
-    <BaseButton type="submit" label="Continuer" :loading="saving" />
+    <BaseButton type="submit" label="Continuer" :loading="saving" :disabled="writing" />
   </form>
 </template>
 
@@ -93,6 +93,7 @@ const {
   status,
   description,
   saving,
+  writing,
   error,
   load,
   save,

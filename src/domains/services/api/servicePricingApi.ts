@@ -1,3 +1,4 @@
+import { draftHeaders } from '@/domains/onboarding/studentDraftRequest'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
 import type {
   IServicePriceDto,
@@ -76,10 +77,14 @@ export function hasSavedPrices(items: IServicePriceDto[]) {
   return editable.length > 0 && editable.every((item) => item.priceCents !== null)
 }
 
-export async function saveServicePrices(prices: IServicePriceUpdateDto[], signal: AbortSignal) {
+export async function saveServicePrices(
+  prices: IServicePriceUpdateDto[],
+  signal: AbortSignal,
+  automatic = false,
+) {
   const response = await useAuthStore().authenticatedFetch(path, {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { ...draftHeaders(automatic), 'Content-Type': 'application/json' },
     body: JSON.stringify({ prices }),
     signal,
   })

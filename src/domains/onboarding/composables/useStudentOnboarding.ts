@@ -3,7 +3,10 @@ import { useAuthStore } from '@/domains/auth/stores/authStore'
 import type BaseTitle from '@/shared/components/BaseTitle.vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { IStudentSummaryRow } from '@/domains/onboarding/models/types/studentSummary.type'
+import { useStudentDraft } from '@/domains/onboarding/composables/useStudentDraft'
 import {
+  educationKey,
+  readEducationId,
   savedStepRecordsKey,
   studentSteps,
   stepDestination,
@@ -14,6 +17,7 @@ export function useStudentOnboarding() {
   const route = useRoute()
   const router = useRouter()
   const auth = useAuthStore()
+  const draft = useStudentDraft()
   const heading = useTemplateRef<InstanceType<typeof BaseTitle>>('heading')
   const replay = computed(() => isStudentReplay(route.query))
   const completed = ref<Record<string, boolean | undefined>>({})
@@ -24,22 +28,19 @@ export function useStudentOnboarding() {
   const previous = computed(() => studentSteps[index.value - 1])
   // Remember the active education across refreshes in this tab. Its ownership and
   // current dates are rechecked against the student's private education list.
-  function educationKey() {
-    return auth.user && 'epolia:active-education:' + JSON.stringify([auth.user.id, replay.value])
-  }
   function resumeEducation(restarting: boolean) {
     savedRecords.value = {}
-    const key = educationKey()
-    if (!key) return
-    try {
-      if (restarting && active.value?.id === 'studies') sessionStorage.removeItem(key)
-      else {
-        const id = sessionStorage.getItem(key)
-        if (id) savedRecords.value.studies = id
+    if (!auth.user) return
+    if (restarting && active.value?.id === 'studies') {
+      try {
+        sessionStorage.removeItem(educationKey(auth.user.id, restarting))
+      } catch {
+        // A replay still starts empty when storage is disabled.
       }
-    } catch {
-      // The in-memory reference still supports moving between steps on this visit.
+      return
     }
+    const id = readEducationId(auth.user.id, restarting)
+    if (id) savedRecords.value.studies = id
   }
   function destinationForStep(id: string) {
     const destination = stepDestination(id)
@@ -102,18 +103,13 @@ export function useStudentOnboarding() {
     { immediate: true },
   )
 
-  function restoreStep(saved: boolean) {
-    if (active.value) completed.value[active.value.id] = saved
-  }
-  function restoreSummary(rows: IStudentSummaryRow[]) {
-    for (const row of rows) completed.value[row.id] = row.complete
-  }
-  function advanceAfterSave(recordId?: string, complete = true) {
+  function restoreStep(saved: boolean, recordId?: string) {
     if (!active.value) return
+    completed.value[active.value.id] = saved
     if (recordId) {
       savedRecords.value[active.value.id] = recordId
-      const key = educationKey()
-      if (key && active.value.id === 'studies') {
+      if (auth.user && active.value.id === 'studies') {
+        const key = educationKey(auth.user.id, replay.value)
         try {
           sessionStorage.setItem(key, recordId)
         } catch {
@@ -121,7 +117,14 @@ export function useStudentOnboarding() {
         }
       }
     }
-    restoreStep(complete)
+  }
+  function restoreSummary(rows: IStudentSummaryRow[]) {
+    for (const row of rows) completed.value[row.id] = row.complete
+  }
+  function advanceAfterSave(recordId?: string, complete = true) {
+    if (!active.value) return
+    draft.markSaved()
+    restoreStep(complete, recordId)
     if (editingFromSummary.value) {
       void router.replace(destinationForStep('summary'))
       return
@@ -142,11 +145,15 @@ export function useStudentOnboarding() {
   )
 
   return {
+    ...draft,
+    finishLater: () => draft.finishLater(() => router.replace({ name: 'student-dashboard' })),
     active,
     replay,
     backTo,
     backLabel,
-    stepCounter: computed(() => `${index.value + 1}/${studentSteps.length}`),
+    stepCounter: computed(
+      () => `Étape ${index.value + 1} sur ${studentSteps.length} · ${active.value?.label}`,
+    ),
     progress,
     savedRecords,
     statusLabels,

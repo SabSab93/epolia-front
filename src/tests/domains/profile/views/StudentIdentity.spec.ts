@@ -20,8 +20,8 @@ enableAutoUnmount(afterEach)
 
 const load = vi.mocked(loadStudentPresentation)
 const save = vi.mocked(saveStudentPresentation)
-const saved = { description: 'Bonjour', travelRadiusKm: 10 }
-const draft = { description: null, travelRadiusKm: null }
+const saved = { isDraft: true, description: 'Bonjour', travelRadiusKm: 10 }
+const draft = { isDraft: true, description: null, travelRadiusKm: null }
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -63,6 +63,7 @@ it('saves the presentation and continues to the next step', async () => {
   expect(save).toHaveBeenCalledWith(
     { description: 'Bonjour', travelRadiusKm: null },
     expect.any(AbortSignal),
+    false,
   )
   expect(saveProfileCity).not.toHaveBeenCalled()
   expect(wrapper.emitted('saved')).toEqual([[undefined, false]])
@@ -105,6 +106,7 @@ it('retains a custom distance and lets the student switch back to a preset', asy
   expect(save).toHaveBeenCalledWith(
     { description: 'Bonjour', travelRadiusKm: 5 },
     expect.any(AbortSignal),
+    false,
   )
 })
 
@@ -124,6 +126,7 @@ it('blocks invalid custom distances and saves whole kilometres', async () => {
   expect(save).toHaveBeenCalledWith(
     { description: 'Bonjour', travelRadiusKm: 22 },
     expect.any(AbortSignal),
+    false,
   )
 })
 
@@ -133,7 +136,7 @@ it('keeps the form open after a failed city update and retries the selected city
   await wrapper.get('input[role="combobox"]').setValue('')
   await wrapper.get('form').trigger('submit')
   await flushPromises()
-  expect(saveProfileCity).toHaveBeenCalledWith(null, expect.any(AbortSignal))
+  expect(saveProfileCity).toHaveBeenCalledWith(null, expect.any(AbortSignal), false)
   expect(wrapper.emitted('saved')).toBeUndefined()
   expect(wrapper.text()).toContain('Échec de l’enregistrement')
   await wrapper.get('form').trigger('submit')
@@ -167,7 +170,7 @@ it('searches locally, ignores accents and only saves a selected municipality', a
   await wrapper.get('[role="option"]').trigger('click')
   await wrapper.get('form').trigger('submit')
   await flushPromises()
-  expect(saveProfileCity).toHaveBeenCalledWith('Échirolles (38)', expect.any(AbortSignal))
+  expect(saveProfileCity).toHaveBeenCalledWith('Échirolles (38)', expect.any(AbortSignal), false)
 })
 
 it('matches the Figma postcode example without saving a district and retries after a lost response', async () => {
@@ -192,12 +195,12 @@ it('matches the Figma postcode example without saving a district and retries aft
   await wrapper.get('[role="option"]').trigger('click')
   await wrapper.get('form').trigger('submit')
   await flushPromises()
-  expect(saveProfileCity).toHaveBeenCalledWith('Grenoble (38)', expect.any(AbortSignal))
+  expect(saveProfileCity).toHaveBeenCalledWith('Grenoble (38)', expect.any(AbortSignal), false)
   expect(wrapper.emitted('saved')).toBeUndefined()
   await field.setValue('')
   await wrapper.get('form').trigger('submit')
   await flushPromises()
-  expect(saveProfileCity).toHaveBeenLastCalledWith(null, expect.any(AbortSignal))
+  expect(saveProfileCity).toHaveBeenLastCalledWith(null, expect.any(AbortSignal), false)
   expect(wrapper.emitted('saved')).toEqual([[undefined, false]])
 })
 

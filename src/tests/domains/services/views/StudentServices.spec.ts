@@ -110,7 +110,7 @@ it('requires confirmation before explicitly replacing a saved service with one f
   expect(confirm).toBeDefined()
   confirm!.click()
   await flushPromises()
-  expect(api.saveServiceSelection).toHaveBeenCalledWith('one', [two.id])
+  expect(api.saveServiceSelection).toHaveBeenCalledWith('one', [two.id], false)
   expect(wrapper.text()).toContain('Vos choix sont enregistrés')
 })
 it('saves a local draft before pricing and restores it only for its owner and education', async () => {
@@ -309,7 +309,7 @@ it('keeps selections on a network failure and retries the same choice', async ()
   expect(localStorage.length).toBe(0)
   await wrapper.get('form').trigger('submit')
   await flushPromises()
-  expect(api.saveServiceSelection).toHaveBeenNthCalledWith(2, 'one', [two.id])
+  expect(api.saveServiceSelection).toHaveBeenNthCalledWith(2, 'one', [two.id], false)
   expect(wrapper.text()).toContain('Vos choix sont enregistrés')
 })
 
@@ -467,7 +467,7 @@ it('keeps a mixed selection local even with a revision and saves once only eligi
   await candidate().setValue(false)
   expect(wrapper.get('button[type=submit]').attributes('disabled')).toBeUndefined()
   await wrapper.get('form').trigger('submit')
-  expect(api.saveServiceSelection).toHaveBeenCalledWith('one', [two.id])
+  expect(api.saveServiceSelection).toHaveBeenCalledWith('one', [two.id], false)
 })
 
 it('keeps focus on the specialty when adding and removing the last selected chip', async () => {
@@ -508,7 +508,7 @@ it('keeps historical specialties and their prices on the account without offerin
   await wrapper.get('input[aria-label="Création de site"]').setValue(true)
   await wrapper.get('form').trigger('submit')
   await flushPromises()
-  expect(api.saveServiceSelection).toHaveBeenCalledWith('one', [two.id])
+  expect(api.saveServiceSelection).toHaveBeenCalledWith('one', [two.id], false)
   expect(wrapper.get('[aria-label="Prestations conservées"]').text()).toContain(legacy.label)
   expect(wrapper.getComponent(BaseModal).props('open')).toBe(false)
 })
@@ -535,7 +535,7 @@ it('saves eligible services from two domains on the account in a single request'
   await wrapper.get('form').trigger('submit')
   await flushPromises()
   expect(api.saveServiceSelection).toHaveBeenCalledOnce()
-  expect(api.saveServiceSelection).toHaveBeenCalledWith('one', [one.id, two.id])
+  expect(api.saveServiceSelection).toHaveBeenCalledWith('one', [one.id, two.id], false)
   expect(wrapper.text()).toContain('Vos choix sont enregistrés')
   vi.mocked(api.loadServiceSelection).mockResolvedValue(updated)
   const reopened = await open()
@@ -764,7 +764,10 @@ it('keeps the draft and permits a retry after a failure or an unrelated acknowle
 })
 
 it.each([
-  ['SPECIALTY_SUGGESTION_ALREADY_EXISTS', 'Vous avez déjà envoyé une demande pour cette spécialité.'],
+  [
+    'SPECIALTY_SUGGESTION_ALREADY_EXISTS',
+    'Vous avez déjà envoyé une demande pour cette spécialité.',
+  ],
   ['SPECIALTY_ALREADY_IN_CATALOG', 'Cette spécialité figure déjà dans ce domaine.'],
 ])('explains the suggestion conflict %s and preserves the fields', async (code, message) => {
   const { write, dialog, name, description, send } = await openSpecialtyRequest()

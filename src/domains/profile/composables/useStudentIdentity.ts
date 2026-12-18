@@ -1,3 +1,5 @@
+import { isDraftConflict } from '@/domains/onboarding/studentDraftRequest'
+import { useStepDraft } from '@/domains/onboarding/composables/useStudentDraft'
 import { computed, onScopeDispose, ref, useId, watch } from 'vue'
 import { loadProfileCity, saveProfileCity } from '@/domains/profile/api/profileCityApi'
 import { useProfileCity } from '@/domains/profile/composables/useProfileCity'
@@ -36,6 +38,32 @@ export function useStudentIdentity(emit: {
   const { signal } = request
   onScopeDispose(() => request.abort())
 
+  const isDraft = ref<boolean>()
+  const currentValues = computed(() =>
+    JSON.stringify([
+      description.value,
+      location.cityQuery.value,
+      location.city.value,
+      radiusChoice.value,
+      radiusChoice.value === 'other' ? customRadius.value : '',
+    ]),
+  )
+  const savedValues = ref('')
+  const writing = ref(false)
+
+  useStepDraft({
+    isDraft: () => isDraft.value,
+    changes: () =>
+      status.value === 'ready' && savedValues.value !== currentValues.value
+        ? currentValues.value
+        : null,
+    busy: () => writing.value,
+    canSave: () =>
+      (!location.cityQuery.value || !!location.city.value) &&
+      (!radiusChoice.value || !!radius.value),
+    save: (automatic) => persist(false, automatic),
+  })
+
   async function load() {
     status.value = 'loading'
     try {
@@ -52,6 +80,8 @@ export function useStudentIdentity(emit: {
         radiusChoice.value = preset ? String(saved.travelRadiusKm) : 'other'
         customRadius.value = preset ? '' : String(saved.travelRadiusKm)
       }
+      isDraft.value = saved.isDraft
+      savedValues.value = currentValues.value
       status.value = 'ready'
       emit('restored', Boolean(description.value.trim() && city && radius.value))
     } catch {
@@ -59,36 +89,48 @@ export function useStudentIdentity(emit: {
     }
   }
 
-  async function save() {
-    if (saving.value || !location.validateCity()) return
+  async function persist(advance: boolean, automatic = false) {
+    if (writing.value || !location.validateCity()) return false
     if (radiusChoice.value && !radius.value) {
       radiusError.value = 'Indiquez un nombre entier de kilomètres supérieur à zéro.'
       document.getElementById(radiusId)?.focus()
-      return
+      return false
     }
-    saving.value = true
+    const values = currentValues.value
+    const complete = Boolean(description.value.trim() && location.city.value && radius.value)
+    writing.value = true
+    saving.value = advance
     error.value = ''
     const city = location.city.value || null
     try {
       await saveStudentPresentation(
         { description: description.value, travelRadiusKm: radius.value },
         signal,
+        automatic,
       )
-      if (signal.aborted) return
+      if (signal.aborted) return false
       if (city !== savedCity) {
         // A lost response can mean the server applied an update we could not confirm.
         savedCity = undefined
-        await saveProfileCity(city, signal)
+        await saveProfileCity(city, signal, automatic)
         savedCity = city
       }
-      if (signal.aborted) return
-      emit('saved', undefined, Boolean(description.value.trim() && city && radius.value))
-    } catch {
-      if (!signal.aborted) {
+      if (signal.aborted) return false
+      savedValues.value = values
+      if (advance) emit('saved', undefined, complete)
+      else emit('restored', complete)
+      return true
+    } catch (cause) {
+      // A partial save or a lost response makes the previous snapshot unreliable.
+      savedValues.value = ''
+      if (isDraftConflict(cause)) throw cause
+      if (!signal.aborted && advance) {
         error.value =
           'Échec de l’enregistrement. Vos réponses de cette étape restent sur cet écran. Vérifiez votre connexion, puis réessayez.'
       }
+      return false
     } finally {
+      writing.value = false
       saving.value = false
     }
   }
@@ -106,7 +148,8 @@ export function useStudentIdentity(emit: {
     saving,
     error,
     load,
-    save,
+    save: () => persist(true),
+    writing,
     ...location,
     radiusId,
     radiusChoice,

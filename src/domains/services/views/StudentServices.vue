@@ -43,7 +43,7 @@
           :value="option.value"
           variant="secondary"
           class="min-w-0 justify-start px-epolia-sm text-start text-epolia-body-small font-normal wrap-anywhere aria-expanded:bg-epolia-secondary-hover aria-expanded:inset-ring-1 aria-expanded:inset-ring-epolia-primary"
-          :disabled="saving || option.disabled"
+          :disabled="lockInputs || option.disabled"
           :aria-expanded="isDomainOpen(option.value)"
           :aria-controls="
             isDomainOpen(option.value)
@@ -87,7 +87,7 @@
       :services="group.services"
       :selected-ids="ids"
       :recommended-ids="recommendedIds"
-      :disabled="saving || catalogueState !== 'ready'"
+      :disabled="lockInputs || catalogueState !== 'ready'"
       :can-request-specialty="canRequestSpecialty(group.value)"
       @toggle="toggle"
       @request-specialty="openSpecialtySuggestion(group)"
@@ -129,7 +129,13 @@
     <BaseButton
       v-if="hasAvailableDomain"
       type="submit"
-      :label="localSaved && !canSaveOnAccount ? 'Brouillon enregistré' : 'Enregistrer mes choix'"
+      :label="
+        localSaved && !canSaveOnAccount
+          ? 'Brouillon enregistré'
+          : managed
+            ? 'Continuer'
+            : 'Enregistrer mes choix'
+      "
       :loading="saving"
       :disabled="!canSave || success || (localSaved && !canSaveOnAccount)"
     />
@@ -143,7 +149,7 @@
         <li v-for="item in removals" :key="item.id">{{ item.label }}</li>
       </ul>
       <template #actions
-        ><BaseButton label="Confirmer le retrait et enregistrer" @click="save"
+        ><BaseButton label="Confirmer le retrait et enregistrer" @click="save()"
       /></template>
     </BaseModal>
   </form>
@@ -170,6 +176,7 @@ import BaseLoader from '@/shared/components/BaseLoader.vue'
 import BaseModal from '@/shared/components/BaseModal.vue'
 const emit = defineEmits<{ saved: []; restored: [saved: boolean] }>()
 const {
+  managed,
   snapshot,
   options,
   visibleDomains,
@@ -195,6 +202,7 @@ const {
   recommendedIds,
   state,
   saving,
+  lockInputs,
   success,
   message,
   confirmRemoval,
