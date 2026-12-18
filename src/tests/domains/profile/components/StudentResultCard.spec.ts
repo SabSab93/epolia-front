@@ -44,7 +44,7 @@ it('prefers exact matches, then prefixes, then the first match in API order', as
   })
   expect(wrapper.text()).toContain('13\u00a0€')
   expect(wrapper.text()).toContain('au forfait')
-  expect(wrapper.text()).not.toContain('/ heure')
+  expect(wrapper.text()).not.toContain('/h')
   expect(wrapper.text()).not.toContain('Création de logo')
   await wrapper.setProps({ query: '  créATION    d ' })
   expect(wrapper.text()).toContain('Création de logo')
