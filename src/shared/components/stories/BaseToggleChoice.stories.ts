@@ -39,3 +39,16 @@ type Story = StoryObj<typeof meta>
 
 export const Default: Story = { name: 'À l’heure ou au forfait' }
 export const Disabled: Story = { name: 'Désactivé', args: { disabled: true } }
+
+export const ExtraSmall: Story = {
+  name: 'Profil actif (XS)',
+  args: {
+    size: 'xs',
+    label: 'Profil actif',
+    options: [
+      { value: 'STUDENT', label: 'Étudiant' },
+      { value: 'CUSTOMER', label: 'Particulier' },
+    ],
+    modelValue: 'STUDENT',
+  },
+}
