@@ -59,10 +59,8 @@ function mountDashboard(verification: Partial<IStudentVerificationDto> | null) {
       ])
     })
   }
-  const push = vi.fn()
   const wrapper = mount(StudentDashboard, {
     global: {
-      mocks: { $router: { push } },
       plugins: [pinia],
       stubs: {
         RouterLink: RouterLinkStub,
@@ -72,45 +70,47 @@ function mountDashboard(verification: Partial<IStudentVerificationDto> | null) {
       },
     },
   })
-  return { wrapper, push }
+  const links = () => wrapper.findAllComponents(RouterLinkStub)
+  const proofLink = () => links().find((item) => item.text().includes('Justificatif étudiant'))!
+  return { wrapper, proofLink }
 }
 
 const button = (wrapper: ReturnType<typeof mount>, label: string) =>
   wrapper.findAll('button').find((item) => item.text() === label)
 
 it('offers to upload a certificate when none was sent yet', async () => {
-  const { wrapper, push } = mountDashboard(null)
+  const { wrapper, proofLink } = mountDashboard(null)
   expect(wrapper.get('.dashboard-header').text()).toContain('epolia.')
   expect(wrapper.get('h1.base-title').text()).toBe('Tableau de bord')
   expect(wrapper.get('section h2.base-title').text()).toBe('Gestion du profil')
-  expect(wrapper.text()).not.toContain('Justificatif étudiant')
-  expect(wrapper.text()).toContain('Études et justificatif')
+  expect(proofLink().text()).toContain('Déposer mon justificatif')
+  expect(wrapper.text()).toContain('Études')
   expect(wrapper.find('.dashboard-header img').exists()).toBe(false)
   expect(button(wrapper, 'Voir le détail')).toBeUndefined()
 
-  await button(wrapper, 'Déposer mon justificatif')!.trigger('click')
-  expect(push).toHaveBeenCalledWith({ name: 'student-verification' })
+  expect(proofLink().props('to')).toEqual({ name: 'student-deposit' })
 })
 
 it('opens the certificate follow-up once one was sent', async () => {
-  const { wrapper, push } = mountDashboard({ status: 'PENDING' })
+  const { wrapper, proofLink } = mountDashboard({ status: 'PENDING' })
   expect(wrapper.text()).toContain('En cours de vérification')
   expect(wrapper.find('[role="radiogroup"]').exists()).toBe(false)
   expect(button(wrapper, 'Déposer mon justificatif')).toBeUndefined()
 
-  await button(wrapper, 'Voir le détail')!.trigger('click')
-  expect(push).toHaveBeenCalledWith({ name: 'student-verification-status' })
+  expect(proofLink().props('to')).toEqual({ name: 'student-verification-status' })
 })
 
-it('shows a rejection beside the studies link without adding a separate row', async () => {
-  const { wrapper } = mountDashboard({ status: 'REJECTED' })
-  const status = wrapper.get('[aria-label="Statut du justificatif"]')
-  expect(status.text()).toBe('Refusé')
-  expect(status.element.parentElement?.previousElementSibling?.textContent).toContain(
-    'Études et justificatif',
-  )
+it('shows the rejection on the certificate link separate from studies', async () => {
+  const { wrapper, proofLink } = mountDashboard({ status: 'REJECTED' })
+  expect(proofLink().get('[aria-label="Statut du justificatif"]').text()).toBe('Refusé')
+  expect(proofLink().text()).not.toContain('Études')
   expect(wrapper.text()).not.toContain('Valide jusqu’au')
-  expect(button(wrapper, 'Voir le détail')).toBeDefined()
+  expect(wrapper.text()).not.toContain('Voir le détail')
+  await wrapper.setProps({ summary: true })
+  expect(proofLink().props('to')).toEqual({
+    name: 'student-verification-status',
+    query: { from: 'profile' },
+  })
 })
 
 it.each(['current', 'removed'])(
@@ -147,9 +147,11 @@ it('puts profile actions before unavailable services and keeps them out of the p
   expect(wrapper.text()).not.toContain('Portefeuille Mangopay')
   for (const label of [
     'Informations personnelles',
-    'Études et justificatif',
+    'Études',
+    'Justificatif étudiant',
     'Compétences et services',
-    'Tarif et disponibilités',
+    'Tarifs',
+    'Mes disponibilités',
     'Portfolio',
     'Avis reçus',
     'Paramètres du compte',

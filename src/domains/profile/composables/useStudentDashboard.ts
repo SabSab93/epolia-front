@@ -1,6 +1,7 @@
 import { computed, onScopeDispose, ref } from 'vue'
 import CalendarIcon from '~icons/material-symbols/calendar-month-outline-rounded'
 import PersonIcon from '~icons/material-symbols/person-outline-rounded'
+import DocumentIcon from '~icons/material-symbols/description-outline-rounded'
 import SchoolIcon from '~icons/material-symbols/school-rounded'
 import SkillsIcon from '~icons/material-symbols/build-rounded'
 import PriceIcon from '~icons/material-symbols/euro-symbol-rounded'
@@ -127,25 +128,35 @@ export function useStudentDashboard(summary: () => boolean) {
       : []),
     {
       label: 'Informations personnelles',
-      to: 'student-identity',
+      to: 'student-edit-identity',
       icon: PersonIcon,
       detail: details.value?.identity?.city || shortName.value,
     },
     {
-      label: 'Études et justificatif',
-      to: 'student-studies',
+      label: 'Études',
+      to: 'student-edit-studies',
       icon: SchoolIcon,
       detail: education.value,
     },
     {
-      label: summary() ? 'Compétences et services' : 'Modifier mes tarifs et compétences',
-      to: 'student-services',
+      label: 'Justificatif étudiant',
+      to: history.verification.value ? 'student-verification-status' : 'student-deposit',
+      icon: DocumentIcon,
+      verification: true,
+      detail:
+        !history.loading.value && !history.error.value && !history.verification.value
+          ? 'Déposer mon justificatif'
+          : '',
+    },
+    {
+      label: 'Compétences et services',
+      to: 'student-edit-services',
       icon: SkillsIcon,
       detail: services.value,
     },
     {
-      label: 'Tarif et disponibilités',
-      to: 'student-pricing',
+      label: 'Tarifs',
+      to: 'student-edit-pricing',
       icon: PriceIcon,
       detail: rates.value,
     },

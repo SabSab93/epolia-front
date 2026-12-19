@@ -39,6 +39,7 @@
     v-else-if="page === 'form'"
     :key="current?.id"
     :education="current"
+    :profile-edit="profileEdit"
     :offer-detail="offerDetail"
     @draft-created="onDraftCreated"
     @saved="onSaved"
@@ -55,7 +56,7 @@ import BaseAlert from '@/shared/components/BaseAlert.vue'
 import BaseButton from '@/shared/components/BaseButton.vue'
 import BaseLoader from '@/shared/components/BaseLoader.vue'
 
-const props = defineProps<{ resumeRecordId?: string }>()
+const props = defineProps<{ resumeRecordId?: string; profileEdit?: boolean }>()
 const emit = defineEmits<{
   saved: [recordId: string]
   restored: [saved: boolean, recordId?: string]

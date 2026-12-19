@@ -11,10 +11,17 @@
   <div v-else-if="!items.length" class="flex flex-col gap-epolia-sm">
     <p>Enregistrez d’abord les prestations que vous souhaitez proposer.</p>
     <RouterLink
-      :to="{ name: 'student-services', query: route.query }"
+      :to="
+        profileEdit
+          ? {
+              name: 'student-edit-services',
+              query: { from: route.query.from, returnTo: 'pricing' },
+            }
+          : { name: 'student-services', query: route.query }
+      "
       class="flex min-h-12 items-center text-epolia-primary underline"
     >
-      Retour à mes prestations
+      {{ profileEdit ? 'Compétences et services' : 'Retour à mes prestations' }}
     </RouterLink>
   </div>
   <div v-else class="flex min-w-0 flex-col gap-epolia-md">
@@ -25,7 +32,7 @@
       class="flex min-w-0 flex-col gap-epolia-md"
       @submit.prevent="submit('final')"
     >
-      <p class="text-epolia-body-small text-epolia-text-secondary">
+      <p v-if="!profileEdit" class="text-epolia-body-small text-epolia-text-secondary">
         Fixez le prix de chaque prestation, à l’heure ou au forfait, et indiquez quand vous êtes
         disponible, autour de vos cours.
       </p>
@@ -140,7 +147,7 @@
         </section>
       </BaseCard>
     </form>
-    <BaseCard role="region" aria-labelledby="availability-title">
+    <BaseCard v-if="!profileEdit" role="region" aria-labelledby="availability-title">
       <template #header>
         <BaseTitle id="availability-title">Vos disponibilités</BaseTitle>
       </template>
@@ -167,7 +174,7 @@
       <BaseButton
         type="submit"
         :form="pricingFormId"
-        label="Continuer"
+        :label="profileEdit ? 'Enregistrer' : 'Continuer'"
         :loading="savingMode === 'final'"
         :disabled="saving || !canSavePrices"
       />
@@ -198,6 +205,7 @@ import BaseTag from '@/shared/components/BaseTag.vue'
 import BaseTitle from '@/shared/components/BaseTitle.vue'
 import BaseToggleChoice from '@/shared/components/BaseToggleChoice.vue'
 
+const props = defineProps<{ profileEdit?: boolean }>()
 const emit = defineEmits<{ saved: []; restored: [saved: boolean] }>()
 const route = useRoute()
 const pricingFormId = useId()
@@ -228,7 +236,7 @@ const {
   validateAmount,
   load,
   submit,
-} = useStudentPricing(emit)
+} = useStudentPricing(emit, props.profileEdit)
 </script>
 
 <style scoped>

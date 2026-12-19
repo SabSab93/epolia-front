@@ -1,12 +1,17 @@
 <template>
   <StudentVerificationForm
-    v-if="showReplacementForm"
+    v-if="showForm"
     :education-id="educationId"
     :steps="[]"
-    @back="replacing = false"
-    @submitted="finishReplacement"
+    submit-label="Envoyer le justificatif"
+    @back="closeForm"
+    @submitted="finish"
+    @already-pending="refreshAfterConflict"
   >
-    <template v-if="educationOptions.length" #education>
+    <template
+      v-if="educationOptions.length && (!firstDeposit || educationOptions.length > 1)"
+      #education
+    >
       <BaseSelect
         v-model="selectedEducationId"
         label="Formation concernée"
@@ -22,10 +27,10 @@
   >
     <header class="mx-auto grid min-h-16 max-w-md grid-cols-[1fr_auto_1fr] items-center">
       <BaseButton
-        label="Retour au tableau de bord"
+        :label="origin.label"
         variant="tertiary"
         class="size-12 p-0 [&>span]:sr-only"
-        @click="goToDashboard"
+        @click="back"
       >
         <template #icon-left><BaseIcon :icon="IconBack" /></template>
       </BaseButton>
@@ -55,7 +60,7 @@
         <BaseAlert :message="error" variant="error" announcement="assertive" />
         <BaseButton label="Réessayer" variant="secondary" @click="reload" />
       </template>
-      <template v-else-if="replacing">
+      <template v-else-if="depositing">
         <BaseTitle level="h1" data-verification-heading tabindex="-1" class="outline-none">
           Votre justificatif d’étudiant
         </BaseTitle>
@@ -75,14 +80,21 @@
           />
           <BaseButton label="Ajouter une formation" variant="secondary" @click="goToStudies" />
         </template>
-        <BaseButton label="Retour au justificatif" variant="tertiary" @click="replacing = false" />
+        <BaseButton
+          v-if="replacing"
+          label="Retour au justificatif"
+          variant="tertiary"
+          @click="replacing = false"
+        />
       </template>
       <p v-else>Aucun justificatif déposé.</p>
     </div>
   </main>
+  <StudentDraftExit v-model:open="confirmExit" @leave="answerExit(true)" />
 </template>
 
 <script setup lang="ts">
+import StudentDraftExit from '@/domains/onboarding/components/StudentDraftExit.vue'
 import IconBack from '~icons/material-symbols/chevron-left'
 import StudentVerificationDecision from '@/domains/verification/components/StudentVerificationDecision.vue'
 import StudentVerificationForm from '@/domains/verification/components/StudentVerificationForm.vue'
@@ -109,10 +121,17 @@ const {
   educationOptions,
   educationState,
   selectedEducationId,
-  showReplacementForm,
+  showForm,
+  depositing,
+  firstDeposit,
+  origin,
+  confirmExit,
+  answerExit,
   retryEducations,
-  finishReplacement,
-  goToDashboard,
+  refreshAfterConflict,
+  closeForm,
+  finish,
+  back,
   goToStudies,
 } = useStudentVerificationStatus()
 </script>

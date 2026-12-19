@@ -103,7 +103,7 @@ it('never offers publication without a complete preview', async () => {
   expect(button(wrapper, 'Réessayer')).toBeDefined()
 })
 
-it('links an unrecognized city to the identity step and counts it only once', async () => {
+it('links an unrecognized city to the profile editor and counts it only once', async () => {
   vi.mocked(loadStudentPublication).mockResolvedValue({
     status: 'DRAFT',
     missing: ['citySelection'],
@@ -112,7 +112,7 @@ it('links an unrecognized city to the identity step and counts it only once', as
   expect(wrapper.text()).toContain('86 %')
   expect(wrapper.text()).toContain('Choisissez une ville dans la liste.')
   expect(wrapper.findAllComponents(RouterLinkStub).map((link) => link.props('to'))).toEqual(
-    expect.arrayContaining([{ name: 'student-identity' }, { name: 'student-resume' }]),
+    expect.arrayContaining([{ name: 'student-edit-identity' }, { name: 'student-resume' }]),
   )
   expect(button(wrapper, 'Publier mon profil')).toBeUndefined()
 })

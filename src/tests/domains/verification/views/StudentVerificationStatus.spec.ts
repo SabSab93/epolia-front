@@ -73,6 +73,7 @@ async function openDashboard(
     role?: 'STUDENT' | 'CUSTOMER'
     entry?:
       | 'student-dashboard'
+      | 'student-profile'
       | 'student-verification-status'
       | 'student-studies'
       | 'student-verification'
@@ -148,8 +149,10 @@ async function openDashboard(
     return wrapper.findAll('button').find((control) => control.text() === label)!
   }
   async function openStatus() {
-    await vi.waitFor(() => expect(wrapper.text()).toContain('Voir le détail'))
-    await button('Voir le détail').trigger('click')
+    await vi.waitFor(() =>
+      expect(wrapper.find('a[href="/compte/justificatif"]').exists()).toBe(true),
+    )
+    await wrapper.get('a[href="/compte/justificatif"]').trigger('click')
     await vi.waitFor(() =>
       expect(router.currentRoute.value.name).toBe('student-verification-status'),
     )
@@ -263,15 +266,15 @@ it('relit la demande si un premier dépôt a été effectué entre-temps', async
   await vi.waitFor(() => expect(wrapper.text()).toContain('Vous avez déjà déposé un justificatif.'))
   expect(wrapper.findComponent(BaseUpload).exists()).toBe(false)
   expect(submit).toHaveBeenCalledExactlyOnceWith('POST', education.id, file)
-  expect(button('Voir le détail')).toBeUndefined()
+  expect(wrapper.find('a[href="/compte/justificatif"]').exists()).toBe(false)
   expect(button('Enregistrer et finir plus tard')).toBeUndefined()
   await button('Continuer').trigger('click')
   await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-services'))
   expect(submit).toHaveBeenCalledTimes(1)
   await button('Enregistrer et finir plus tard').trigger('click')
   await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-dashboard'))
-  await vi.waitFor(() => expect(button('Voir le détail')).toBeDefined())
-  await button('Voir le détail').trigger('click')
+  await vi.waitFor(() => expect(wrapper.find('a[href="/compte/justificatif"]').exists()).toBe(true))
+  await wrapper.get('a[href="/compte/justificatif"]').trigger('click')
   await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-verification-status'))
   await vi.waitFor(() => expect(wrapper.get('h1').text()).toBe('Justificatif envoyé !'))
 })
@@ -462,7 +465,8 @@ it('revient au refus après l’ajout d’une formation depuis le parcours de re
   await vi.waitFor(() => expect(wrapper.text()).toContain('Ajouter une formation'))
   await button('Ajouter une formation').trigger('click')
   await vi.waitFor(() => expect(wrapper.findComponent(StudentEducationForm).exists()).toBe(true))
-  expect(router.currentRoute.value.name).toBe('student-studies')
+  expect(router.currentRoute.value.name).toBe('student-edit-studies')
+  expect(wrapper.text()).not.toContain('Étape 2 sur 6')
 
   educations.push(education)
   wrapper.getComponent(StudentEducationForm).vm.$emit('saved', education)
@@ -480,8 +484,49 @@ it('redirects a customer to public results without requesting verification histo
   expect(router.currentRoute.value.name).toBe('home')
   await router.push({ name: 'student-verification-status' })
   expect(router.currentRoute.value.name).toBe('home')
-  expect(wrapper.text()).not.toContain('Voir le détail')
+  expect(wrapper.find('a[href="/compte/justificatif"]').exists()).toBe(false)
   expect(new Set(request.mock.calls.map(([url]) => new URL(String(url)).pathname))).toEqual(
     new Set(['/api/auth/me', '/api/student-profiles']),
   )
+})
+
+it('sends a first certificate explicitly and returns to the profile without entering onboarding', async () => {
+  const { wrapper, router, submit, fillDeposit } = await openDashboard([], {
+    entry: 'student-profile',
+    educations: [education],
+  })
+  await vi.waitFor(() => expect(wrapper.text()).toContain('Déposer mon justificatif'))
+  await wrapper.get('a[href="/compte/justificatif/depot?from=profile"]').trigger('click')
+  await vi.waitFor(() => expect(wrapper.findComponent(BaseUpload).exists()).toBe(true))
+  expect(wrapper.find('[aria-current="step"]').exists()).toBe(false)
+  expect(wrapper.text()).not.toContain('Continuer')
+  const file = await fillDeposit()
+  expect(submit).not.toHaveBeenCalled()
+  expect(wrapper.get('button[type="submit"]').text()).toBe('Envoyer le justificatif')
+  await wrapper.get('form').trigger('submit')
+  await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-profile'))
+  expect(submit).toHaveBeenCalledExactlyOnceWith('POST', education.id, file)
+  await vi.waitFor(() => expect(wrapper.text()).toContain('En cours de vérification'))
+  await wrapper.get('a[href="/compte/justificatif?from=profile"]').trigger('click')
+  await vi.waitFor(() => expect(wrapper.get('h1').text()).toBe('Justificatif envoyé !'))
+  await wrapper.get('header button').trigger('click')
+  await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-profile'))
+})
+
+it('links a missing education to the standalone study form and back to the deposit', async () => {
+  const educations: IEducationDto[] = []
+  const { wrapper, router, button, submit } = await openDashboard([], { educations })
+  await vi.waitFor(() => expect(wrapper.text()).toContain('Déposer mon justificatif'))
+  await wrapper.get('a[href="/compte/justificatif/depot"]').trigger('click')
+  await vi.waitFor(() => expect(button('Ajouter une formation')).toBeDefined())
+  await button('Ajouter une formation').trigger('click')
+  await vi.waitFor(() => expect(wrapper.findComponent(StudentEducationForm).exists()).toBe(true))
+  expect(wrapper.get('h1').text()).toBe('Études')
+  expect(wrapper.find('[aria-current="step"]').exists()).toBe(false)
+  expect(button('Enregistrer')).toBeDefined()
+  educations.push(education)
+  wrapper.getComponent(StudentEducationForm).vm.$emit('saved', education)
+  await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-deposit'))
+  await vi.waitFor(() => expect(wrapper.findComponent(BaseUpload).exists()).toBe(true))
+  expect(submit).not.toHaveBeenCalled()
 })

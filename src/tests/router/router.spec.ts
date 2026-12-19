@@ -117,9 +117,9 @@ describe('private routes', () => {
     expect(wrapper.text()).not.toContain('Anna L.')
   })
 
-  it.each([true, false])(
-    'returns to the dashboard from availability with or without prior navigation (%s)',
-    async (viaDashboard) => {
+  it.each(['student-dashboard', 'student-profile', 'student-availabilities'])(
+    'returns from availability to the right section when opened via %s',
+    async (start) => {
       const { auth, router, pinia } = setup()
       auth.user = {
         id: 'student',
@@ -132,21 +132,88 @@ describe('private routes', () => {
         if (path.startsWith('/api/student-availabilities/me')) return Response.json([])
         throw new Error('Other dashboard data unavailable')
       })
-      await router.push({ name: viaDashboard ? 'student-dashboard' : 'student-availabilities' })
+      const fromProfile = start === 'student-profile'
+      await router.push({ name: start })
       const wrapper = mount(App, { attachTo: document.body, global: { plugins: [pinia, router] } })
-      if (viaDashboard) {
-        const link = wrapper.get('a[href="/compte/disponibilites"]')
+      if (start !== 'student-availabilities') {
+        const link = wrapper.get('a[href^="/compte/disponibilites"]')
         expect(link.text()).toContain('Mes disponibilités')
         await link.trigger('click')
       }
       await vi.waitFor(() => expect(wrapper.get('h1').text()).toBe('Mes disponibilités'))
+      expect(wrapper.find('[aria-current="step"]').exists()).toBe(false)
+      expect(wrapper.find('input[id^="price-"]').exists()).toBe(false)
       const back = wrapper.get('header button')
-      expect(back.text()).toBe('Retour au tableau de bord')
+      expect(back.text()).toBe(fromProfile ? 'Retour à mon profil' : 'Retour au tableau de bord')
       await back.trigger('click')
-      await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-dashboard'))
+      await vi.waitFor(() =>
+        expect(router.currentRoute.value.name).toBe(
+          fromProfile ? 'student-profile' : 'student-dashboard',
+        ),
+      )
       expect(document.activeElement).toBe(wrapper.get('h1').element)
     },
   )
+
+  it('edits prices from the profile without loading the calendar or starting onboarding', async () => {
+    const { auth, router, pinia } = setup()
+    auth.user = {
+      id: 'student',
+      roles: [AccountRoleEnum.Student],
+      email: null,
+      emailVerified: true,
+    }
+    vi.spyOn(auth, 'restore').mockResolvedValue()
+    const request = vi
+      .spyOn(auth, 'authenticatedFetch')
+      .mockImplementation(async (path, options) => {
+        if (path !== '/api/student-service-prices/me') throw new Error('Other data unavailable')
+        return Response.json([
+          {
+            id: 'photo',
+            label: 'Photo',
+            domainId: 'art',
+            domainLabel: 'Art',
+            eligible: true,
+            pricingType: 'HOURLY',
+            priceCents: options?.method === 'PUT' ? 2800 : 2700,
+            guides: [
+              {
+                pricingType: 'HOURLY',
+                baseCents: 2700,
+                minCents: 2600,
+                maxCents: 2900,
+                area: null,
+                qualification: null,
+                details: null,
+              },
+            ],
+          },
+        ])
+      })
+    await router.push({ name: 'student-edit-pricing', query: { from: 'profile' } })
+    const wrapper = mount(App, { global: { plugins: [pinia, router] } })
+    await vi.waitFor(() => expect(wrapper.get('#price-photo')).toBeTruthy())
+    expect(wrapper.get('h1').text()).toBe('Tarifs')
+    expect(wrapper.text()).not.toContain('disponibilités')
+    expect(wrapper.find('[aria-current="step"]').exists()).toBe(false)
+    await wrapper.get('#price-photo').setValue('28')
+    expect(request).toHaveBeenCalledTimes(1)
+    await wrapper.get('form').trigger('submit')
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-profile'))
+    expect(request).toHaveBeenCalledWith(
+      '/api/student-service-prices/me',
+      expect.objectContaining({
+        method: 'PUT',
+        body: JSON.stringify({
+          prices: [{ id: 'photo', pricingType: 'HOURLY', priceCents: 2800 }],
+        }),
+      }),
+    )
+    expect(
+      request.mock.calls.some(([path]) => path.startsWith('/api/student-availabilities')),
+    ).toBe(false)
+  })
 
   it('blocks customer access before requesting any calendar data', async () => {
     const { auth, router } = setup()
@@ -520,6 +587,11 @@ describe('adding a role to the current account', () => {
     '/compte/tableau-de-bord',
     '/compte/profil-etudiant',
     '/compte/justificatif',
+    '/compte/justificatif/depot',
+    '/compte/modifier/identity',
+    '/compte/modifier/studies',
+    '/compte/modifier/services',
+    '/compte/modifier/pricing',
     '/compte/disponibilites',
     '/compte/etudes',
     '/compte/parcours-etudiant/reprendre',
