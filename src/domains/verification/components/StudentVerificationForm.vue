@@ -138,15 +138,13 @@
             <BaseIcon :icon="IconLock" :size="20" class="text-epolia-primary" />
             <div class="flex flex-col gap-epolia-xs">
               <p>
-                Un membre de l’équipe Epolia vérifie votre document. Si votre justificatif est
-                accepté et que votre adresse est vérifiée, vous recevrez un e-mail. Vous pouvez
-                compléter la suite de votre profil en attendant.
+                Poursuivez votre inscription sans attendre. Si notre équipe accepte votre
+                justificatif, vous recevrez un e-mail à votre adresse vérifiée.
               </p>
               <p>
-                Le fichier est supprimé après la décision, ou au bout de 30 jours sans décision. La
-                trace est conservée 90 jours à compter du refus, de la fin du délai sans décision
-                ou, en cas d’acceptation, de la fin de la période pendant laquelle le justificatif
-                couvre votre profil.
+                Le fichier est supprimé après décision ou, à défaut, après 30 jours. Une trace est
+                conservée 90 jours après le refus, la fin de ce délai ou la fin de couverture du
+                profil.
               </p>
             </div>
           </div>
