@@ -1,7 +1,7 @@
 <template>
   <nav
     aria-label="Navigation principale"
-    class="customer-navigation @container border-t border-epolia-border bg-epolia-surface"
+    class="profile-navigation @container border-t border-epolia-border bg-epolia-surface"
   >
     <div class="mx-auto grid max-w-md grid-cols-2 gap-epolia-xs @2xs:grid-cols-4">
       <RouterLink :to="{ name: 'home' }" class="destination">
@@ -50,44 +50,4 @@ const upcoming = [
 ]
 </script>
 
-<style scoped>
-.customer-navigation {
-  padding: var(--spacing-epolia-xs) calc(var(--spacing-epolia-xs) + env(safe-area-inset-right, 0px))
-    calc(var(--spacing-epolia-xs) + env(safe-area-inset-bottom, 0px))
-    calc(var(--spacing-epolia-xs) + env(safe-area-inset-left, 0px));
-}
-
-.destination {
-  display: flex;
-  min-height: 3.5rem;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--spacing-epolia-2xs);
-  color: var(--color-epolia-text-secondary);
-  font-size: 0.75rem;
-  font-weight: 500;
-  text-align: center;
-  overflow-wrap: anywhere;
-}
-
-.destination svg {
-  box-sizing: content-box;
-  padding: var(--spacing-epolia-2xs) var(--spacing-epolia-sm);
-  border-radius: 2rem;
-}
-
-.destination[aria-current='page'] {
-  color: var(--color-epolia-primary);
-  font-weight: 700;
-}
-
-.destination[aria-current='page'] svg,
-.destination:active svg {
-  background: var(--color-epolia-secondary-active);
-}
-
-.destination:focus-visible {
-  outline: 2px solid var(--color-epolia-focus);
-  outline-offset: 2px;
-}
-</style>
+<style scoped src="./profileNavigation.css"></style>

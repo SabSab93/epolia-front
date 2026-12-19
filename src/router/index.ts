@@ -7,7 +7,7 @@ import {
   firstStudentStepDestination,
 } from '@/domains/onboarding/studentSteps'
 import { parseAccountRole } from '@/domains/auth/accountRole'
-import { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
+import { privateRedirect } from '@/router/privateRoute'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
 
 declare module 'vue-router' {
@@ -64,6 +64,13 @@ export function createAppRouter(history: RouterHistory, pinia?: Pinia) {
         path: '/compte/tableau-de-bord',
         name: 'student-dashboard',
         meta: { title: 'Tableau de bord', requiresAuth: true, studentOnly: true },
+        component: () => import('@/domains/profile/views/StudentDashboard.vue'),
+      },
+      {
+        path: '/compte/profil-etudiant',
+        name: 'student-profile',
+        meta: { title: 'Mon profil', requiresAuth: true, studentOnly: true },
+        props: { summary: true },
         component: () => import('@/domains/profile/views/StudentDashboard.vue'),
       },
       {
@@ -128,16 +135,8 @@ export function createAppRouter(history: RouterHistory, pinia?: Pinia) {
     if (to.matched.some(({ meta }) => meta.requiresAuth)) {
       const auth = useAuthStore(pinia)
       await auth.restore()
-      if (!auth.isAuthenticated) return { name: 'login', replace: true }
-      if (to.name !== 'email-verification' && !auth.user?.emailVerified) {
-        return { name: 'email-verification', replace: true }
-      }
-      if (to.meta.studentOnly && !auth.user?.roles.includes(AccountRoleEnum.Student)) {
-        return { name: 'home', replace: true }
-      }
-      if (to.meta.customerOnly && !auth.user?.roles.includes(AccountRoleEnum.Customer)) {
-        return { name: 'home', replace: true }
-      }
+      const redirect = privateRedirect(to.name, to.meta, auth.user)
+      if (redirect) return { name: redirect, replace: true }
     }
   })
 

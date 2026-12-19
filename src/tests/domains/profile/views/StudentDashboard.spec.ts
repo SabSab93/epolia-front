@@ -1,6 +1,9 @@
-import { enableAutoUnmount, mount } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import { afterEach, expect, it, vi } from 'vitest'
+import { createPinia } from 'pinia'
 import { computed, ref } from 'vue'
+import { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
+import { useAuthStore } from '@/domains/auth/stores/authStore'
 import StudentDashboard from '@/domains/profile/views/StudentDashboard.vue'
 import { useStudentVerificationHistory } from '@/domains/verification/composables/useStudentVerificationHistory'
 import type { IStudentVerificationDto } from '@/domains/verification/models/dtos/studentVerification.dto'
@@ -12,16 +15,61 @@ enableAutoUnmount(afterEach)
 
 function mountDashboard(verification: Partial<IStudentVerificationDto> | null) {
   vi.mocked(useStudentVerificationHistory).mockReturnValue({
+    validUntil: ref('31 août 2027'),
+    allowsPublicProfile: ref(true),
     verification: computed(() => verification),
     loading: ref(false),
     error: ref(''),
     reload: vi.fn(),
   } as unknown as ReturnType<typeof useStudentVerificationHistory>)
+  const pinia = createPinia()
+  if (verification?.educationId) {
+    const auth = useAuthStore(pinia)
+    auth.user = {
+      id: 'student',
+      roles: [AccountRoleEnum.Student],
+      email: null,
+      emailVerified: true,
+    }
+    vi.spyOn(auth, 'authenticatedFetch').mockImplementation(async (path) => {
+      if (path === '/api/user-profiles/me')
+        return Response.json({ userId: 'student', firstName: 'Camille', lastName: 'Laurent' })
+      if (path === '/api/student-service-prices/me') return Response.json([])
+      if (path === '/api/student-service-selection/me')
+        return Response.json({
+          revision: '0',
+          domainId: null,
+          domains: [],
+          eligible: [],
+          selected: [],
+        })
+      return Response.json([
+        {
+          id: 'current',
+          title: 'Design',
+          school: 'École',
+          source: 'MANUAL',
+          startDate: '2020-09-01',
+          level: null,
+          endDate: null,
+          catalogCampusId: null,
+          catalogOfferId: null,
+          studyFieldId: null,
+        },
+      ])
+    })
+  }
   const push = vi.fn()
   const wrapper = mount(StudentDashboard, {
     global: {
       mocks: { $router: { push } },
-      stubs: { AppHeader: true, StudentPublicationCard: true },
+      plugins: [pinia],
+      stubs: {
+        RouterLink: RouterLinkStub,
+        AppHeader: true,
+        StudentNavigation: true,
+        StudentPublicationCard: true,
+      },
     },
   })
   return { wrapper, push }
@@ -32,6 +80,8 @@ const button = (wrapper: ReturnType<typeof mount>, label: string) =>
 
 it('offers to upload a certificate when none was sent yet', async () => {
   const { wrapper, push } = mountDashboard(null)
+  expect(wrapper.get('.dashboard-header').text()).toContain('epolia.')
+  expect(wrapper.find('.dashboard-header img').exists()).toBe(false)
   expect(button(wrapper, 'Voir le statut')).toBeUndefined()
 
   await button(wrapper, 'Déposer mon justificatif')!.trigger('click')
@@ -46,3 +96,15 @@ it('opens the certificate follow-up once one was sent', async () => {
   await button(wrapper, 'Voir le statut')!.trigger('click')
   expect(push).toHaveBeenCalledWith({ name: 'student-verification-status' })
 })
+
+it.each(['current', 'removed'])(
+  'only marks the education covered by the approved certificate (%s)',
+  async (educationId) => {
+    const { wrapper } = mountDashboard({ status: 'APPROVED', educationId })
+    await wrapper.setProps({ summary: true })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Design')
+    expect(wrapper.text().includes('Valide jusqu’au')).toBe(educationId === 'current')
+    expect(wrapper.text().includes('Justificatif accepté')).toBe(educationId === 'current')
+  },
+)
