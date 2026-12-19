@@ -1,4 +1,5 @@
 import { computed, onScopeDispose, ref } from 'vue'
+import CalendarIcon from '~icons/material-symbols/calendar-month-outline-rounded'
 import PersonIcon from '~icons/material-symbols/person-outline-rounded'
 import SchoolIcon from '~icons/material-symbols/school-rounded'
 import SkillsIcon from '~icons/material-symbols/build-rounded'
@@ -52,6 +53,7 @@ export function useStudentDashboard(summary: () => boolean) {
     request?.abort()
     request = new AbortController()
     const { signal } = request
+    details.value = undefined
     pending.value = true
     failed.value = false
     try {
@@ -86,14 +88,14 @@ export function useStudentDashboard(summary: () => boolean) {
     const studies = details.value?.studies ?? []
     const current = studies.filter(isCompleteCurrentEducation)
     const study = linkedEducation.value ?? (current.length === 1 ? current[0] : undefined)
-    return [study?.title, study?.school].filter(Boolean).join(' · ')
+    return [study?.title, study?.school].filter(Boolean).join(', ')
   })
   const services = computed(() => {
     const selection = details.value?.selection
     return selection
       ? savedServiceChoices(selection)
           .map((item) => item.label)
-          .join(' · ')
+          .join(', ')
       : ''
   })
   const rates = computed(() =>
@@ -107,47 +109,39 @@ export function useStudentDashboard(summary: () => boolean) {
           ]
         }),
       ),
-    ].join(' · '),
+    ].join(', '),
   )
 
-  const links = computed(() =>
-    summary()
-      ? [
-          {
-            label: 'Informations personnelles',
-            to: 'student-identity',
-            icon: PersonIcon,
-            detail: details.value?.identity?.city || shortName.value,
-          },
-          {
-            label: 'Études et justificatif',
-            to: 'student-studies',
-            icon: SchoolIcon,
-            detail: education.value,
-          },
-          {
-            label: 'Compétences et services',
-            to: 'student-services',
-            icon: SkillsIcon,
-            detail: services.value,
-          },
-          {
-            label: 'Tarif et disponibilités',
-            to: 'student-pricing',
-            icon: PriceIcon,
-            detail: rates.value,
-          },
-        ]
-      : [
-          { label: 'Mon profil', to: 'student-profile', icon: PersonIcon, detail: '' },
-          {
-            label: 'Modifier mes tarifs et compétences',
-            to: 'student-services',
-            icon: SkillsIcon,
-            detail: services.value,
-          },
-        ],
-  )
+  const links = computed(() => [
+    ...(!summary()
+      ? [{ label: 'Mon profil', to: 'student-profile', icon: PersonIcon, detail: '' }]
+      : []),
+    {
+      label: 'Informations personnelles',
+      to: 'student-identity',
+      icon: PersonIcon,
+      detail: details.value?.identity?.city || shortName.value,
+    },
+    {
+      label: 'Études et justificatif',
+      to: 'student-studies',
+      icon: SchoolIcon,
+      detail: education.value,
+    },
+    {
+      label: summary() ? 'Compétences et services' : 'Modifier mes tarifs et compétences',
+      to: 'student-services',
+      icon: SkillsIcon,
+      detail: services.value,
+    },
+    {
+      label: 'Tarif et disponibilités',
+      to: 'student-pricing',
+      icon: PriceIcon,
+      detail: rates.value,
+    },
+    { label: 'Mes disponibilités', to: 'student-availabilities', icon: CalendarIcon, detail: '' },
+  ])
   // A submitted document completes onboarding even while its decision is pending.
   // The publication endpoint alone cannot tell whether every service has a price.
   const needsResume = computed(() => {

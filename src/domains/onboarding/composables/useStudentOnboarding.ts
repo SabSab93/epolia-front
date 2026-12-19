@@ -172,7 +172,7 @@ export function useStudentOnboarding() {
     onBackClick,
     backLabel,
     stepCounter: computed(
-      () => `Étape ${index.value + 1} sur ${studentSteps.length} · ${active.value?.label}`,
+      () => `Étape ${index.value + 1} sur ${studentSteps.length}, ${active.value?.label}`,
     ),
     progress,
     savedRecords,

@@ -40,11 +40,12 @@ export function useStudentPublication() {
     }
   }
 
-  const publicValues = computed(() => {
-    const preview = publication.value?.publicationPreview
-    if (!preview) return ''
-    return `${preview.firstName} ${preview.lastNameInitial}. · ${preview.city} · ${preview.travelRadiusKm} km`
-  })
+  const canPublish = computed(
+    () =>
+      publication.value?.status === 'DRAFT' &&
+      !publication.value.missing.length &&
+      !!publication.value.publicationPreview,
+  )
 
   async function publish() {
     const current = publication.value
@@ -90,7 +91,7 @@ export function useStudentPublication() {
     saving,
     actionError,
     reload: load,
-    publicValues,
+    canPublish,
     publish,
     unpublish: () => change(unpublishStudentProfile, 'Le retrait a échoué. Réessayez.'),
   }

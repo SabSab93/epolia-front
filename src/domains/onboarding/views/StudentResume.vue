@@ -10,7 +10,7 @@
           >Reprendre votre inscription</BaseTitle
         >
         <p class="text-epolia-text-secondary">
-          Vous en étiez à l’étape {{ stepIndex + 1 }} sur {{ studentSteps.length }} ·
+          Vous en étiez à l’étape {{ stepIndex + 1 }} sur {{ studentSteps.length }},
           {{ step.label }}. Vos réponses précédentes sont conservées.
         </p>
         <BaseButton label="Reprendre" @click="resume" />

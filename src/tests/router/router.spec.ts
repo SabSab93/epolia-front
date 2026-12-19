@@ -93,11 +93,20 @@ describe('private routes', () => {
     await router.push({ name: 'student-dashboard' })
     const wrapper = mount(App, { attachTo: document.body, global: { plugins: [pinia, router] } })
     await vi.waitFor(() => expect(wrapper.text()).toContain('Bonjour Camille'))
-    expect(wrapper.text()).not.toContain('Publier mon profil')
+    expect(wrapper.findAll('nav .destination').map((item) => item.text())).toEqual([
+      'Missions',
+      'Dashboard',
+      'Messages',
+    ])
     expect(wrapper.get('nav [aria-current="page"]').text()).toBe('Dashboard')
     await wrapper.get('a[href="/compte/profil-etudiant"]').trigger('click')
     await vi.waitFor(() => expect(wrapper.get('h1').text()).toBe('Mon profil'))
-    expect(wrapper.get('nav [aria-current="page"]').text()).toBe('Profil')
+    expect(wrapper.findAll('nav .destination').map((item) => item.text())).toEqual([
+      'Missions',
+      'Dashboard',
+      'Messages',
+    ])
+    expect(wrapper.get('nav a').attributes('href')).toBe('/compte/tableau-de-bord')
     expect(wrapper.text()).toContain('Camille L.')
     firstName = 'Anna'
     auth.user = { ...user, id: 'second' }
@@ -106,6 +115,52 @@ describe('private routes', () => {
     auth.user = { ...user, id: 'second', roles: [AccountRoleEnum.Customer] }
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('home'))
     expect(wrapper.text()).not.toContain('Anna L.')
+  })
+
+  it.each([true, false])(
+    'returns to the dashboard from availability with or without prior navigation (%s)',
+    async (viaDashboard) => {
+      const { auth, router, pinia } = setup()
+      auth.user = {
+        id: 'student',
+        roles: [AccountRoleEnum.Student],
+        email: null,
+        emailVerified: true,
+      }
+      vi.spyOn(auth, 'restore').mockResolvedValue()
+      vi.spyOn(auth, 'authenticatedFetch').mockImplementation(async (path) => {
+        if (path.startsWith('/api/student-availabilities/me')) return Response.json([])
+        throw new Error('Other dashboard data unavailable')
+      })
+      await router.push({ name: viaDashboard ? 'student-dashboard' : 'student-availabilities' })
+      const wrapper = mount(App, { attachTo: document.body, global: { plugins: [pinia, router] } })
+      if (viaDashboard) {
+        const link = wrapper.get('a[href="/compte/disponibilites"]')
+        expect(link.text()).toContain('Mes disponibilités')
+        await link.trigger('click')
+      }
+      await vi.waitFor(() => expect(wrapper.get('h1').text()).toBe('Mes disponibilités'))
+      const back = wrapper.get('header button')
+      expect(back.text()).toBe('Retour au tableau de bord')
+      await back.trigger('click')
+      await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-dashboard'))
+      expect(document.activeElement).toBe(wrapper.get('h1').element)
+    },
+  )
+
+  it('blocks customer access before requesting any calendar data', async () => {
+    const { auth, router } = setup()
+    auth.user = {
+      id: 'customer',
+      roles: [AccountRoleEnum.Customer],
+      email: null,
+      emailVerified: true,
+    }
+    vi.spyOn(auth, 'restore').mockResolvedValue()
+    const request = vi.spyOn(auth, 'authenticatedFetch')
+    await router.push('/compte/disponibilites')
+    expect(router.currentRoute.value.name).toBe('home')
+    expect(request).not.toHaveBeenCalled()
   })
 
   it('keeps a customer-only account out of the studies form', async () => {
@@ -449,7 +504,7 @@ describe('adding a role to the current account', () => {
     await wrapper.get('input[name="code"]').setValue('482917')
     await wrapper.get('form').trigger('submit')
     await vi.waitFor(() => expect(wrapper.get('h1').text()).toBe('Reprendre votre inscription'))
-    expect(wrapper.text()).toContain('étape 1 sur 6 · Identité')
+    expect(wrapper.text()).toContain('étape 1 sur 6, Identité')
     await wrapper.get('main button').trigger('click')
     await vi.waitFor(() => expect(wrapper.get('h1').text()).toBe(studentSteps[0].title))
     await router.push('/')

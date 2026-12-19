@@ -81,6 +81,9 @@ const button = (wrapper: ReturnType<typeof mount>, label: string) =>
 it('offers to upload a certificate when none was sent yet', async () => {
   const { wrapper, push } = mountDashboard(null)
   expect(wrapper.get('.dashboard-header').text()).toContain('epolia.')
+  expect(wrapper.get('h1.base-title').text()).toBe('Tableau de bord')
+  expect(wrapper.get('section h2.base-title').text()).toBe('Gestion du profil')
+  expect(wrapper.get('h3.base-title').text()).toBe('Justificatif étudiant')
   expect(wrapper.find('.dashboard-header img').exists()).toBe(false)
   expect(button(wrapper, 'Voir le statut')).toBeUndefined()
 
@@ -108,3 +111,38 @@ it.each(['current', 'removed'])(
     expect(wrapper.text().includes('Justificatif accepté')).toBe(educationId === 'current')
   },
 )
+
+it('puts profile actions before unavailable services and keeps them out of the private summary', async () => {
+  const { wrapper } = mountDashboard(null)
+  const dashboard = wrapper.text()
+  expect(dashboard.indexOf('Gestion du profil')).toBeLessThan(dashboard.indexOf('Avis certifiés'))
+  expect(dashboard).toContain('Ajouter une réalisation à mon portfolio')
+  expect(dashboard).toContain('Portefeuille Mangopay')
+  expect(dashboard).toContain('Missions en cours')
+  expect(dashboard).toContain('Indisponible')
+  expect(dashboard).not.toContain('€')
+  for (const label of [
+    'Voir mon portefeuille',
+    'À valider',
+    'En attente',
+    'Historique',
+    'Donner mon avis',
+  ]) {
+    expect(button(wrapper, label)?.element.disabled).toBe(true)
+  }
+  await wrapper.setProps({ summary: true })
+  expect(wrapper.text()).not.toContain('Portefeuille Mangopay')
+  for (const label of [
+    'Informations personnelles',
+    'Études et justificatif',
+    'Compétences et services',
+    'Tarif et disponibilités',
+    'Portfolio',
+    'Avis reçus',
+    'Paramètres du compte',
+    'Aide et contact',
+    'Se déconnecter',
+  ])
+    expect(wrapper.text()).toContain(label)
+  expect(button(wrapper, 'Voir mon profil comme un client')?.element.disabled).toBe(true)
+})

@@ -104,6 +104,9 @@ it('saves hourly and fixed rates in cents and restores them on a later visit', a
     .mockResolvedValueOnce(Response.json(saved))
   const wrapper = open()
   await flushPromises()
+  expect(wrapper.get('[aria-labelledby="availability-title"]').text()).toContain(
+    'Ces créneaux sont modifiables à tout moment depuis votre tableau de bord.',
+  )
   expect(wrapper.get('#pricing-list-title').text()).toBe('Votre tarif par prestation')
   expect(wrapper.text()).toContain('Aucun tarif ne peut être défini')
   expect(wrapper.text()).not.toMatch(/Détail du repère|Base de référence|Tarif conseillé/)

@@ -145,6 +145,9 @@
         <BaseTitle id="availability-title">Vos disponibilités</BaseTitle>
       </template>
       <StudentAvailabilityCalendar />
+      <p class="text-epolia-body-small text-epolia-text-secondary">
+        Ces créneaux sont modifiables à tout moment depuis votre tableau de bord.
+      </p>
     </BaseCard>
     <BaseAlert v-if="message" variant="error" announcement="assertive" :message="message" />
     <BaseAlert

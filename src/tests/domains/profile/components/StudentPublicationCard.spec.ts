@@ -6,6 +6,7 @@ import {
   unpublishStudentProfile,
 } from '@/domains/profile/api/studentPublicationApi'
 import StudentPublicationCard from '@/domains/profile/components/StudentPublicationCard.vue'
+import { deferred } from '@/tests/deferred'
 import { ApiError } from '@/shared/api/apiClient'
 import BaseModal from '@/shared/components/BaseModal.vue'
 
@@ -47,10 +48,10 @@ it('offers to publish a complete draft and shows the server state afterwards', a
     .mockResolvedValueOnce({ status: 'VISIBLE', missing: [] })
   const wrapper = await mountCard()
   expect(wrapper.text()).toContain('Profil non publié')
-  const description = button(wrapper, 'Publier mon profil')!.attributes('aria-describedby')
-  const preview = wrapper.get('[id="' + description + '"]')
-  expect(preview.text()).toContain('Ces informations seront publiques')
-  expect(preview.text()).toContain('Camille L. · Grenoble · 10 km')
+  expect(wrapper.text()).not.toContain('Ces informations seront publiques')
+  expect(wrapper.text()).not.toContain('Camille L.')
+  expect(wrapper.text()).not.toContain('Grenoble')
+  expect(wrapper.text()).not.toContain('10 km')
   expect(publishStudentProfile).not.toHaveBeenCalled()
 
   await button(wrapper, 'Publier mon profil')!.trigger('click')
@@ -77,9 +78,18 @@ it('requires a new click on refreshed values after a conflict', async () => {
   await flushPromises()
   expect(wrapper.text()).toContain('Vos informations ont changé. Vérifiez-les avant de publier.')
   expect(wrapper.text()).not.toContain('Grenoble')
-  expect(wrapper.text()).toContain('Camille L. · Ajaccio · 15 km')
-  expect(document.activeElement?.textContent).toContain('Camille L. · Ajaccio · 15 km')
-  expect(document.activeElement?.tagName).toBe('P')
+  expect(wrapper.text()).not.toContain('Ajaccio')
+  expect(wrapper.emitted('refreshDetails')).toHaveLength(1)
+  const refresh = deferred<void>()
+  await wrapper.setProps({ detailsUnavailable: true })
+  const restored = refresh.promise.then(() => wrapper.setProps({ detailsUnavailable: false }))
+  expect(button(wrapper, 'Publier mon profil')!.element.disabled).toBe(true)
+  await button(wrapper, 'Publier mon profil')!.trigger('click')
+  expect(publishStudentProfile).toHaveBeenCalledOnce()
+  refresh.resolve()
+  await restored
+  expect(button(wrapper, 'Publier mon profil')!.element.disabled).toBe(false)
+  expect(document.activeElement?.textContent).toContain('Vos informations ont changé.')
   expect(publishStudentProfile).toHaveBeenCalledOnce()
   await button(wrapper, 'Publier mon profil')!.trigger('click')
   await flushPromises()
@@ -310,15 +320,18 @@ it('offers resume when prices are incomplete even if publication has no gaps', a
   expect(publishStudentProfile).not.toHaveBeenCalled()
 })
 
-it('opens the private profile for deliberate publication from the dashboard', async () => {
+it('shows completion only when the server reports missing requirements', async () => {
+  vi.mocked(loadStudentPublication).mockResolvedValue({ status: 'DRAFT', missing: ['description'] })
+  const incomplete = await mountCard(true)
+  expect(incomplete.text()).toContain('Profil complété à')
+  expect(button(incomplete, 'Publier mon profil')).toBeUndefined()
   vi.mocked(loadStudentPublication).mockResolvedValue({
     status: 'DRAFT',
     missing: [],
     publicationPreview,
   })
-  const wrapper = await mountCard()
-  await wrapper.setProps({ compact: true })
-  expect(wrapper.getComponent(RouterLinkStub).props('to')).toEqual({ name: 'student-profile' })
-  expect(button(wrapper, 'Publier mon profil')).toBeUndefined()
+  const complete = await mountCard()
+  expect(complete.text()).not.toContain('Profil complété à')
+  expect(button(complete, 'Publier mon profil')).toBeDefined()
   expect(publishStudentProfile).not.toHaveBeenCalled()
 })
