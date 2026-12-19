@@ -1,5 +1,6 @@
 import { enableAutoUnmount, mount } from '@vue/test-utils'
 import { afterEach, expect, it, vi } from 'vitest'
+import { createPinia } from 'pinia'
 import { computed, ref } from 'vue'
 import StudentDashboard from '@/domains/profile/views/StudentDashboard.vue'
 import { useStudentVerificationHistory } from '@/domains/verification/composables/useStudentVerificationHistory'
@@ -21,7 +22,13 @@ function mountDashboard(verification: Partial<IStudentVerificationDto> | null) {
   const wrapper = mount(StudentDashboard, {
     global: {
       mocks: { $router: { push } },
-      stubs: { AppHeader: true, StudentPublicationCard: true },
+      plugins: [createPinia()],
+      stubs: {
+        RouterLink: true,
+        AppHeader: true,
+        StudentNavigation: true,
+        StudentPublicationCard: true,
+      },
     },
   })
   return { wrapper, push }

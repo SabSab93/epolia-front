@@ -1,13 +1,23 @@
 <template>
-  <BaseCard>
-    <BaseTitle level="h3" class="font-epolia-body! text-epolia-body! font-semibold!">
+  <BaseCard
+    class="rounded-2xl px-3.5!"
+    :class="{ 'bg-epolia-secondary-hover! border-transparent! py-2!': compact }"
+  >
+    <BaseTitle
+      ref="heading"
+      tabindex="-1"
+      level="h2"
+      :class="error ? 'font-epolia-body! text-epolia-body! font-semibold!' : 'sr-only'"
+    >
       Visibilité du profil
     </BaseTitle>
     <!-- Always on the page so that screen readers announce the new state after an action. -->
-    <div role="status" aria-atomic="true">
+    <div v-if="!compact" role="status" aria-atomic="true">
       <template v-if="!loading && !error && publication">
-        <p class="text-epolia-body-small font-semibold">{{ state.label }}</p>
-        <p class="text-epolia-body-small text-epolia-text-secondary">{{ state.detail }}</p>
+        <p class="text-epolia-body font-semibold">{{ state.label }}</p>
+        <p v-if="state.detail" class="text-epolia-body-small text-epolia-text-secondary">
+          {{ state.detail }}
+        </p>
       </template>
     </div>
     <BaseLoader v-if="loading" label="Chargement de l’état du profil…" />
@@ -17,9 +27,25 @@
         label="Réessayer"
         variant="tertiary"
         class="justify-self-start px-0"
-        @click="reload"
+        @click="retry"
       />
     </template>
+    <RouterLink
+      v-else-if="compact"
+      :to="{ name: 'student-profile' }"
+      class="flex min-h-11 items-center gap-epolia-xs text-epolia-body-small font-medium"
+    >
+      <span
+        class="size-3 shrink-0 rounded-full"
+        :class="
+          publication?.status === 'VISIBLE' && !publication.missing.length
+            ? 'bg-epolia-primary'
+            : 'bg-epolia-text-secondary'
+        "
+      ></span>
+      {{ state.label }}
+      <BaseIcon :icon="ChevronIcon" :size="20" class="ms-auto" />
+    </RouterLink>
     <p v-else-if="!publication" class="text-epolia-body-small text-epolia-text-secondary">
       Terminez votre inscription pour pouvoir publier votre profil.
     </p>
@@ -53,6 +79,12 @@
       />
     </template>
 
+    <RouterLink
+      v-if="!loading && !error && showResume"
+      :to="{ name: 'student-resume' }"
+      class="inline-flex min-h-12 items-center justify-center rounded-epolia font-semibold text-epolia-primary underline"
+      >Reprendre votre inscription</RouterLink
+    >
     <BaseModal
       v-model:open="confirming"
       title="Retirer votre profil ?"
@@ -70,7 +102,7 @@
     </BaseModal>
   </BaseCard>
 
-  <BaseCard v-if="showCompletion">
+  <BaseCard v-if="showCompletion && !compact" class="rounded-2xl p-3.5!">
     <p class="text-epolia-body-small font-semibold">Profil complété à {{ completion }} %</p>
     <BaseProgressBar :value="completion" />
     <div v-if="missingLabels.length > 0">
@@ -94,6 +126,8 @@
 <script setup lang="ts">
 import { computed, ref, useId, useTemplateRef, watch } from 'vue'
 import { RouterLink } from 'vue-router'
+import ChevronIcon from '~icons/material-symbols/chevron-right-rounded'
+import BaseIcon from '@/shared/components/BaseIcon.vue'
 import { useStudentPublication } from '@/domains/profile/composables/useStudentPublication'
 import BaseAlert from '@/shared/components/BaseAlert.vue'
 import BaseButton from '@/shared/components/BaseButton.vue'
@@ -103,6 +137,12 @@ import BaseModal from '@/shared/components/BaseModal.vue'
 import BaseProgressBar from '@/shared/components/BaseProgressBar.vue'
 import BaseTitle from '@/shared/components/BaseTitle.vue'
 
+const props = defineProps<{ needsResume?: boolean; compact?: boolean }>()
+const heading = useTemplateRef<InstanceType<typeof BaseTitle>>('heading')
+function retry() {
+  heading.value?.$el.focus()
+  void reload()
+}
 const previewId = useId()
 const {
   publicValues,
@@ -115,6 +155,12 @@ const {
   publish,
   unpublish,
 } = useStudentPublication()
+const showResume = computed(
+  () =>
+    !publication.value ||
+    (publication.value.status === 'DRAFT' &&
+      (props.needsResume || publication.value.missing.some((gap) => gap !== 'verification'))),
+)
 const confirming = ref(false)
 const preview = useTemplateRef('preview')
 
@@ -213,7 +259,7 @@ const state = computed(() => {
   }
   return {
     label: 'Profil non publié',
-    detail: 'Votre profil est complet. Publiez-le quand vous le souhaitez.',
+    detail: showResume.value ? '' : 'Votre profil est complet. Publiez-le quand vous le souhaitez.',
   }
 })
 

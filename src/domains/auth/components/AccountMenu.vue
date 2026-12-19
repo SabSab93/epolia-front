@@ -3,7 +3,9 @@
     <PopoverTrigger
       aria-label="Options du compte"
       class="inline-grid size-12 place-items-center rounded-epolia text-epolia-primary before:h-px before:w-4 before:bg-current before:[box-shadow:0_-4px_currentColor,0_4px_currentColor] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-epolia-focus"
-    />
+      :class="{ 'before:hidden text-epolia-text': settings }"
+      ><BaseIcon v-if="settings" :icon="SettingsIcon"
+    /></PopoverTrigger>
     <PopoverPortal>
       <PopoverContent
         aria-label="Options du compte"
@@ -21,9 +23,11 @@
 </template>
 
 <script setup lang="ts">
+import BaseIcon from '@/shared/components/BaseIcon.vue'
+import SettingsIcon from '~icons/material-symbols/settings-rounded'
 import { PopoverClose, PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
 import type { AccountMenuLinkTypes } from '@/domains/auth/models/types/accountMenuLink.type'
 import AuthLink from '@/domains/auth/components/AuthLink.vue'
 
-defineProps<{ links: AccountMenuLinkTypes[] }>()
+defineProps<{ settings?: boolean; links: AccountMenuLinkTypes[] }>()
 </script>

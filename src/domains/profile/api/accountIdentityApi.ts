@@ -31,5 +31,9 @@ export async function loadAccountIdentity(
   ) {
     throw new Error('Invalid account identity')
   }
-  return { firstName: profile.firstName.trim(), lastName: profile.lastName?.trim() || null }
+  return {
+    firstName: profile.firstName.trim(),
+    city: 'city' in profile && typeof profile.city === 'string' ? profile.city.trim() : undefined,
+    lastName: profile.lastName?.trim() || null,
+  }
 }

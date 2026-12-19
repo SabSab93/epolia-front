@@ -43,6 +43,71 @@ function setup() {
 }
 
 describe('private routes', () => {
+  it('discards the previous dashboard when the account or student role changes', async () => {
+    vi.mocked(readAccessToken).mockResolvedValue('stored-token')
+    const user = {
+      id: 'first',
+      email: 'student@example.test',
+      emailVerified: true,
+      roles: [AccountRoleEnum.Student],
+    }
+    let firstName = 'Camille'
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>(async (url) => {
+        const path = new URL(String(url)).pathname
+        if (path === '/api/user-profiles/me')
+          return Response.json({
+            userId: auth.user?.id,
+            firstName,
+            lastName: 'Laurent',
+            city: 'Grenoble',
+          })
+        if (path === '/api/student-educations/me' || path === '/api/student-service-prices/me')
+          return Response.json([])
+        if (path === '/api/student-service-selection/me')
+          return Response.json({
+            revision: '0',
+            domainId: null,
+            domains: [],
+            eligible: [],
+            selected: [],
+          })
+        if (path === '/api/student-profiles/me')
+          return Response.json({
+            status: 'DRAFT',
+            missing: [],
+            publicationPreview: {
+              firstName,
+              lastNameInitial: 'L',
+              city: 'Grenoble',
+              travelRadiusKm: 10,
+            },
+          })
+        if (path === '/api/student-verifications/me')
+          return Response.json({ code: 'STUDENT_PROFILE_NOT_FOUND' }, { status: 404 })
+        return Response.json(user)
+      }),
+    )
+    const { auth, router, pinia } = setup()
+    await router.push({ name: 'student-dashboard' })
+    const wrapper = mount(App, { attachTo: document.body, global: { plugins: [pinia, router] } })
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Bonjour Camille'))
+    expect(wrapper.text()).not.toContain('Publier mon profil')
+    expect(wrapper.get('nav [aria-current="page"]').text()).toBe('Dashboard')
+    await wrapper.get('a[href="/compte/profil-etudiant"]').trigger('click')
+    await vi.waitFor(() => expect(wrapper.get('h1').text()).toBe('Mon profil'))
+    expect(wrapper.get('nav [aria-current="page"]').text()).toBe('Profil')
+    expect(wrapper.text()).toContain('Camille L.')
+    firstName = 'Anna'
+    auth.user = { ...user, id: 'second' }
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Anna L.'))
+    expect(wrapper.text()).not.toContain('Camille L.')
+    auth.user = { ...user, id: 'second', roles: [AccountRoleEnum.Customer] }
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('home'))
+    expect(wrapper.text()).not.toContain('Anna L.')
+  })
+
   it('keeps a customer-only account out of the studies form', async () => {
     vi.mocked(readAccessToken).mockResolvedValue('stored-token')
     vi.stubGlobal(
@@ -398,6 +463,7 @@ describe('adding a role to the current account', () => {
 
   it.each([
     '/compte/tableau-de-bord',
+    '/compte/profil-etudiant',
     '/compte/justificatif',
     '/compte/disponibilites',
     '/compte/etudes',

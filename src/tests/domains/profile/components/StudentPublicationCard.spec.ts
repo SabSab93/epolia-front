@@ -27,8 +27,9 @@ afterEach(() => {
   vi.resetAllMocks()
 })
 
-async function mountCard() {
+async function mountCard(needsResume = false) {
   const wrapper = mount(StudentPublicationCard, {
+    props: { needsResume },
     attachTo: document.body,
     global: { stubs: { RouterLink: RouterLinkStub } },
   })
@@ -100,7 +101,9 @@ it('links an unrecognized city to the identity step and counts it only once', as
   const wrapper = await mountCard()
   expect(wrapper.text()).toContain('86 %')
   expect(wrapper.text()).toContain('Choisissez une ville dans la liste.')
-  expect(wrapper.getComponent(RouterLinkStub).props('to')).toEqual({ name: 'student-identity' })
+  expect(wrapper.findAllComponents(RouterLinkStub).map((link) => link.props('to'))).toEqual(
+    expect.arrayContaining([{ name: 'student-identity' }, { name: 'student-resume' }]),
+  )
   expect(button(wrapper, 'Publier mon profil')).toBeUndefined()
 })
 
@@ -173,6 +176,7 @@ it('asks to finish the onboarding when the profile does not exist yet', async ()
   vi.mocked(loadStudentPublication).mockResolvedValue(null)
   const wrapper = await mountCard()
   expect(wrapper.text()).toContain('Terminez votre inscription')
+  expect(wrapper.getComponent(RouterLinkStub).props('to')).toEqual({ name: 'student-resume' })
 })
 
 it('offers to retry when the state cannot be loaded', async () => {
@@ -278,4 +282,41 @@ it('keeps the status region on the page while the state reloads', async () => {
 
   expect(wrapper.get('[role="status"]').element).toBe(region)
   expect(region.textContent).toContain('Profil en ligne')
+})
+
+it('distinguishes a missing upload from a decision still pending or refused', async () => {
+  vi.mocked(loadStudentPublication).mockResolvedValue({
+    status: 'DRAFT',
+    missing: ['verification'],
+  })
+  const wrapper = await mountCard(true)
+  expect(wrapper.text()).toContain('Reprendre votre inscription')
+  await wrapper.setProps({ needsResume: false })
+  await flushPromises()
+  expect(wrapper.text()).not.toContain('Reprendre votre inscription')
+  expect(button(wrapper, 'Publier mon profil')).toBeUndefined()
+})
+
+it('offers resume when prices are incomplete even if publication has no gaps', async () => {
+  vi.mocked(loadStudentPublication).mockResolvedValue({
+    status: 'DRAFT',
+    missing: [],
+    publicationPreview,
+  })
+  const wrapper = await mountCard(true)
+  expect(wrapper.text()).toContain('Reprendre votre inscription')
+  expect(publishStudentProfile).not.toHaveBeenCalled()
+})
+
+it('opens the private profile for deliberate publication from the dashboard', async () => {
+  vi.mocked(loadStudentPublication).mockResolvedValue({
+    status: 'DRAFT',
+    missing: [],
+    publicationPreview,
+  })
+  const wrapper = await mountCard()
+  await wrapper.setProps({ compact: true })
+  expect(wrapper.getComponent(RouterLinkStub).props('to')).toEqual({ name: 'student-profile' })
+  expect(button(wrapper, 'Publier mon profil')).toBeUndefined()
+  expect(publishStudentProfile).not.toHaveBeenCalled()
 })
