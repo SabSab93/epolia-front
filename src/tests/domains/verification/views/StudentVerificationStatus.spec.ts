@@ -241,7 +241,8 @@ it('keeps the offline warning without offering to save an unsent document', asyn
   try {
     window.dispatchEvent(new Event('offline'))
     await wrapper.get('input[name="validFrom"]').setValue('2099-09-01')
-    expect(wrapper.text()).toContain('Vous êtes hors connexion')
+    const warning = wrapper.findAll('p').find((item) => item.text() === 'Vous êtes hors connexion')
+    expect(warning?.isVisible()).toBe(true)
     expect(button('Enregistrer et finir plus tard')).toBeUndefined()
     expect(submit).not.toHaveBeenCalled()
   } finally {
