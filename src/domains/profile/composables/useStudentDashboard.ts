@@ -112,50 +112,36 @@ export function useStudentDashboard(summary: () => boolean) {
     ].join(', '),
   )
 
-  const links = computed(() =>
-    summary()
-      ? [
-          {
-            label: 'Informations personnelles',
-            to: 'student-identity',
-            icon: PersonIcon,
-            detail: details.value?.identity?.city || shortName.value,
-          },
-          {
-            label: 'Études et justificatif',
-            to: 'student-studies',
-            icon: SchoolIcon,
-            detail: education.value,
-          },
-          {
-            label: 'Compétences et services',
-            to: 'student-services',
-            icon: SkillsIcon,
-            detail: services.value,
-          },
-          {
-            label: 'Tarif et disponibilités',
-            to: 'student-pricing',
-            icon: PriceIcon,
-            detail: rates.value,
-          },
-        ]
-      : [
-          { label: 'Mon profil', to: 'student-profile', icon: PersonIcon, detail: '' },
-          {
-            label: 'Modifier mes tarifs et compétences',
-            to: 'student-services',
-            icon: SkillsIcon,
-            detail: services.value,
-          },
-          {
-            label: 'Mes disponibilités',
-            to: 'student-availabilities',
-            icon: CalendarIcon,
-            detail: '',
-          },
-        ],
-  )
+  const links = computed(() => [
+    ...(!summary()
+      ? [{ label: 'Mon profil', to: 'student-profile', icon: PersonIcon, detail: '' }]
+      : []),
+    {
+      label: 'Informations personnelles',
+      to: 'student-identity',
+      icon: PersonIcon,
+      detail: details.value?.identity?.city || shortName.value,
+    },
+    {
+      label: 'Études et justificatif',
+      to: 'student-studies',
+      icon: SchoolIcon,
+      detail: education.value,
+    },
+    {
+      label: summary() ? 'Compétences et services' : 'Modifier mes tarifs et compétences',
+      to: 'student-services',
+      icon: SkillsIcon,
+      detail: services.value,
+    },
+    {
+      label: 'Tarif et disponibilités',
+      to: 'student-pricing',
+      icon: PriceIcon,
+      detail: rates.value,
+    },
+    { label: 'Mes disponibilités', to: 'student-availabilities', icon: CalendarIcon, detail: '' },
+  ])
   // A submitted document completes onboarding even while its decision is pending.
   // The publication endpoint alone cannot tell whether every service has a price.
   const needsResume = computed(() => {

@@ -93,11 +93,20 @@ describe('private routes', () => {
     await router.push({ name: 'student-dashboard' })
     const wrapper = mount(App, { attachTo: document.body, global: { plugins: [pinia, router] } })
     await vi.waitFor(() => expect(wrapper.text()).toContain('Bonjour Camille'))
-    expect(wrapper.text()).not.toContain('Publier mon profil')
+    expect(wrapper.findAll('nav .destination').map((item) => item.text())).toEqual([
+      'Missions',
+      'Dashboard',
+      'Messages',
+    ])
     expect(wrapper.get('nav [aria-current="page"]').text()).toBe('Dashboard')
     await wrapper.get('a[href="/compte/profil-etudiant"]').trigger('click')
     await vi.waitFor(() => expect(wrapper.get('h1').text()).toBe('Mon profil'))
-    expect(wrapper.get('nav [aria-current="page"]').text()).toBe('Profil')
+    expect(wrapper.findAll('nav .destination').map((item) => item.text())).toEqual([
+      'Missions',
+      'Dashboard',
+      'Messages',
+    ])
+    expect(wrapper.get('nav a').attributes('href')).toBe('/compte/tableau-de-bord')
     expect(wrapper.text()).toContain('Camille L.')
     firstName = 'Anna'
     auth.user = { ...user, id: 'second' }

@@ -132,5 +132,17 @@ it('puts profile actions before unavailable services and keeps them out of the p
   }
   await wrapper.setProps({ summary: true })
   expect(wrapper.text()).not.toContain('Portefeuille Mangopay')
+  for (const label of [
+    'Informations personnelles',
+    'Études et justificatif',
+    'Compétences et services',
+    'Tarif et disponibilités',
+    'Portfolio',
+    'Avis reçus',
+    'Paramètres du compte',
+    'Aide et contact',
+    'Se déconnecter',
+  ])
+    expect(wrapper.text()).toContain(label)
   expect(button(wrapper, 'Voir mon profil comme un client')?.element.disabled).toBe(true)
 })

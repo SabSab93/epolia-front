@@ -16,34 +16,38 @@
         <div class="shrink-0"><AppHeader :settings="summary" /></div>
       </div>
       <div class="grid gap-epolia-md pt-epolia-2xs pb-epolia-lg">
-        <div
-          class="flex flex-wrap items-center gap-epolia-sm"
-          :class="{ 'rounded-2xl border border-epolia-border bg-epolia-surface p-3.5': summary }"
-        >
-          <BaseLoader v-if="pending" loading label="Chargement du profil…" />
-          <template v-else-if="failed">
-            <BaseAlert message="Impossible de charger votre profil." variant="error" />
-            <BaseButton label="Réessayer" variant="tertiary" @click="retryProfile" />
-          </template>
-          <template v-else>
-            <BaseAvatar v-if="initials" alt="" :initials="initials" :size="summary ? 'lg' : 'md'" />
-            <div class="min-w-0 flex-1 basis-32 wrap-anywhere">
-              <BaseTitle level="h2">
-                {{
-                  summary
-                    ? shortName || 'Profil étudiant'
-                    : 'Bonjour' + (firstName ? ' ' + firstName : '')
-                }}
-              </BaseTitle>
-              <p v-if="education" class="mt-1 text-epolia-body-small text-epolia-text-secondary">
-                {{ education }}
-              </p>
-              <BaseTag v-if="verifiedEducation" label="Justificatif accepté" class="profile-tag">
-                <template #icon><BaseIcon :icon="VerifiedIcon" :size="20" /></template>
-              </BaseTag>
-            </div>
-          </template>
-          <div v-if="summary" class="grid w-full min-w-0 gap-epolia-2xs">
+        <BaseCard class="rounded-2xl">
+          <div class="flex flex-wrap items-center gap-epolia-sm">
+            <BaseLoader v-if="pending" loading label="Chargement du profil…" />
+            <template v-else-if="failed">
+              <BaseAlert message="Impossible de charger votre profil." variant="error" />
+              <BaseButton label="Réessayer" variant="tertiary" @click="retryProfile" />
+            </template>
+            <template v-else>
+              <BaseAvatar
+                v-if="initials"
+                alt=""
+                :initials="initials"
+                :size="summary ? 'lg' : 'md'"
+              />
+              <div class="min-w-0 flex-1 basis-32 wrap-anywhere">
+                <BaseTitle level="h2">
+                  {{
+                    summary
+                      ? shortName || 'Profil étudiant'
+                      : 'Bonjour' + (firstName ? ' ' + firstName : '')
+                  }}
+                </BaseTitle>
+                <p v-if="education" class="mt-1 text-epolia-body-small text-epolia-text-secondary">
+                  {{ education }}
+                </p>
+                <BaseTag v-if="verifiedEducation" label="Justificatif accepté" class="profile-tag">
+                  <template #icon><BaseIcon :icon="VerifiedIcon" :size="20" /></template>
+                </BaseTag>
+              </div>
+            </template>
+          </div>
+          <div class="grid w-full min-w-0 gap-epolia-2xs">
             <BaseButton
               label="Voir mon profil comme un client"
               disabled
@@ -54,9 +58,8 @@
               Indisponible
             </p>
           </div>
-        </div>
+        </BaseCard>
         <StudentPublicationCard
-          :compact="!summary"
           :needs-resume="needsResume"
           :details-unavailable="pending || failed"
           @refresh-details="load"
@@ -127,23 +130,31 @@
                   @click="$router.push({ name: 'student-verification' })"
                 />
               </div>
-              <div v-if="!summary" class="profile-row">
+              <div class="profile-row">
                 <span class="row-icon"><BaseIcon :icon="PortfolioIcon" :size="20" /></span>
                 <span class="min-w-0 flex-1"
-                  >Ajouter une réalisation à mon portfolio<span class="row-detail"
-                    >Indisponible</span
-                  ></span
+                  >{{ summary ? 'Portfolio' : 'Ajouter une réalisation à mon portfolio'
+                  }}<span class="row-detail">Indisponible</span></span
+                >
+              </div>
+              <div v-if="summary" class="profile-row">
+                <span class="row-icon"><BaseIcon :icon="StarIcon" :size="20" /></span>
+                <span class="min-w-0 flex-1"
+                  >Avis reçus<span class="row-detail">Indisponible</span></span
                 >
               </div>
             </div>
           </BaseCard>
         </section>
         <StudentDashboardActivity v-if="!summary" />
-        <BaseCard v-if="summary" class="rounded-2xl px-3.5! py-1!">
+        <BaseCard class="rounded-2xl px-3.5! py-1!">
           <div class="divide-y divide-epolia-border">
-            <RouterLink class="profile-row" :to="{ name: 'student-dashboard' }">
-              <BaseIcon :icon="BackIcon" :size="20" />Tableau de bord
-            </RouterLink>
+            <div v-for="item in accountOptions" :key="item.label" class="profile-row">
+              <BaseIcon :icon="item.icon" :size="20" />
+              <span class="min-w-0 flex-1"
+                >{{ item.label }}<span class="row-detail">Indisponible</span></span
+              >
+            </div>
             <button
               type="button"
               class="profile-row w-full text-epolia-error"
@@ -169,7 +180,9 @@
 </template>
 <script setup lang="ts">
 import { ref, useTemplateRef, watch } from 'vue'
-import BackIcon from '~icons/material-symbols/arrow-back-rounded'
+import StarIcon from '~icons/material-symbols/star-rounded'
+import SettingsIcon from '~icons/material-symbols/settings-rounded'
+import HelpIcon from '~icons/material-symbols/help-outline-rounded'
 import ChevronIcon from '~icons/material-symbols/chevron-right-rounded'
 import LogoutIcon from '~icons/material-symbols/logout-rounded'
 import SchoolIcon from '~icons/material-symbols/school-rounded'
@@ -194,6 +207,10 @@ import BaseTitle from '@/shared/components/BaseTitle.vue'
 const props = defineProps<{ summary?: boolean }>()
 const auth = useAuthStore()
 const confirmLogout = ref(false)
+const accountOptions = [
+  { label: 'Paramètres du compte', icon: SettingsIcon },
+  { label: 'Aide et contact', icon: HelpIcon },
+]
 const {
   firstName,
   shortName,

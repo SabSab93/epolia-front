@@ -1,13 +1,10 @@
 <template>
-  <BaseCard
-    class="rounded-2xl px-3.5!"
-    :class="{ 'bg-epolia-secondary-hover! border-transparent! py-2!': compact }"
-  >
+  <BaseCard class="rounded-2xl">
     <BaseTitle ref="heading" tabindex="-1" level="h2" :class="{ 'sr-only': !error }">
       Visibilité du profil
     </BaseTitle>
     <!-- Always on the page so that screen readers announce the new state after an action. -->
-    <div v-if="!compact" role="status" aria-atomic="true">
+    <div role="status" aria-atomic="true">
       <template v-if="!loading && !error && publication">
         <BaseTitle level="h2">{{ state.label }}</BaseTitle>
         <p v-if="state.detail" class="text-epolia-body-small text-epolia-text-secondary">
@@ -25,22 +22,6 @@
         @click="retry"
       />
     </template>
-    <RouterLink
-      v-else-if="compact"
-      :to="{ name: 'student-profile' }"
-      class="flex min-h-11 items-center gap-epolia-xs text-epolia-body-small font-medium"
-    >
-      <span
-        class="size-3 shrink-0 rounded-full"
-        :class="
-          publication?.status === 'VISIBLE' && !publication.missing.length
-            ? 'bg-epolia-primary'
-            : 'bg-epolia-text-secondary'
-        "
-      ></span>
-      {{ state.label }}
-      <BaseIcon :icon="ChevronIcon" :size="20" class="ms-auto" />
-    </RouterLink>
     <p v-else-if="!publication" class="text-epolia-body-small text-epolia-text-secondary">
       Terminez votre inscription pour pouvoir publier votre profil.
     </p>
@@ -93,7 +74,7 @@
     </BaseModal>
   </BaseCard>
 
-  <BaseCard v-if="showCompletion && !compact" class="rounded-2xl p-3.5!">
+  <BaseCard v-if="showCompletion" class="rounded-2xl p-3.5!">
     <BaseTitle level="h2">Profil complété à {{ completion }} %</BaseTitle>
     <BaseProgressBar :value="completion" />
     <div v-if="missingLabels.length > 0">
@@ -117,8 +98,6 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef, watch } from 'vue'
 import { RouterLink } from 'vue-router'
-import ChevronIcon from '~icons/material-symbols/chevron-right-rounded'
-import BaseIcon from '@/shared/components/BaseIcon.vue'
 import { useStudentPublication } from '@/domains/profile/composables/useStudentPublication'
 import BaseAlert from '@/shared/components/BaseAlert.vue'
 import BaseButton from '@/shared/components/BaseButton.vue'
@@ -131,7 +110,6 @@ import BaseTitle from '@/shared/components/BaseTitle.vue'
 const emit = defineEmits<{ refreshDetails: [] }>()
 const props = defineProps<{
   needsResume?: boolean
-  compact?: boolean
   detailsUnavailable?: boolean
 }>()
 const heading = useTemplateRef<InstanceType<typeof BaseTitle>>('heading')

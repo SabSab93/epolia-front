@@ -320,15 +320,18 @@ it('offers resume when prices are incomplete even if publication has no gaps', a
   expect(publishStudentProfile).not.toHaveBeenCalled()
 })
 
-it('opens the private profile for deliberate publication from the dashboard', async () => {
+it('shows completion only when the server reports missing requirements', async () => {
+  vi.mocked(loadStudentPublication).mockResolvedValue({ status: 'DRAFT', missing: ['description'] })
+  const incomplete = await mountCard(true)
+  expect(incomplete.text()).toContain('Profil complété à')
+  expect(button(incomplete, 'Publier mon profil')).toBeUndefined()
   vi.mocked(loadStudentPublication).mockResolvedValue({
     status: 'DRAFT',
     missing: [],
     publicationPreview,
   })
-  const wrapper = await mountCard()
-  await wrapper.setProps({ compact: true })
-  expect(wrapper.getComponent(RouterLinkStub).props('to')).toEqual({ name: 'student-profile' })
-  expect(button(wrapper, 'Publier mon profil')).toBeUndefined()
+  const complete = await mountCard()
+  expect(complete.text()).not.toContain('Profil complété à')
+  expect(button(complete, 'Publier mon profil')).toBeDefined()
   expect(publishStudentProfile).not.toHaveBeenCalled()
 })
