@@ -84,6 +84,15 @@ export function useStudentDashboard(summary: () => boolean) {
       history.verification.value?.status === 'APPROVED' &&
       history.allowsPublicProfile.value,
   )
+  const verificationLabel = computed(() => {
+    const status = history.verification.value?.status
+    if (status === 'PENDING') return 'En cours de vérification'
+    if (status === 'REJECTED') return 'Refusé'
+    if (status !== 'APPROVED') return ''
+    return verifiedEducation.value && history.validUntil.value
+      ? 'Valide jusqu’au ' + history.validUntil.value
+      : 'Accepté'
+  })
   const education = computed(() => {
     const studies = details.value?.studies ?? []
     const current = studies.filter(isCompleteCurrentEducation)
@@ -162,6 +171,7 @@ export function useStudentDashboard(summary: () => boolean) {
     initials,
     education,
     verifiedEducation,
+    verificationLabel,
     links,
     needsResume,
     pending,

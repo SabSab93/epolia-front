@@ -83,9 +83,10 @@ it('offers to upload a certificate when none was sent yet', async () => {
   expect(wrapper.get('.dashboard-header').text()).toContain('epolia.')
   expect(wrapper.get('h1.base-title').text()).toBe('Tableau de bord')
   expect(wrapper.get('section h2.base-title').text()).toBe('Gestion du profil')
-  expect(wrapper.get('h3.base-title').text()).toBe('Justificatif étudiant')
+  expect(wrapper.text()).not.toContain('Justificatif étudiant')
+  expect(wrapper.text()).toContain('Études et justificatif')
   expect(wrapper.find('.dashboard-header img').exists()).toBe(false)
-  expect(button(wrapper, 'Voir le statut')).toBeUndefined()
+  expect(button(wrapper, 'Voir le détail')).toBeUndefined()
 
   await button(wrapper, 'Déposer mon justificatif')!.trigger('click')
   expect(push).toHaveBeenCalledWith({ name: 'student-verification' })
@@ -94,10 +95,22 @@ it('offers to upload a certificate when none was sent yet', async () => {
 it('opens the certificate follow-up once one was sent', async () => {
   const { wrapper, push } = mountDashboard({ status: 'PENDING' })
   expect(wrapper.text()).toContain('En cours de vérification')
+  expect(wrapper.find('[role="radiogroup"]').exists()).toBe(false)
   expect(button(wrapper, 'Déposer mon justificatif')).toBeUndefined()
 
-  await button(wrapper, 'Voir le statut')!.trigger('click')
+  await button(wrapper, 'Voir le détail')!.trigger('click')
   expect(push).toHaveBeenCalledWith({ name: 'student-verification-status' })
+})
+
+it('shows a rejection beside the studies link without adding a separate row', async () => {
+  const { wrapper } = mountDashboard({ status: 'REJECTED' })
+  const status = wrapper.get('[aria-label="Statut du justificatif"]')
+  expect(status.text()).toBe('Refusé')
+  expect(status.element.parentElement?.previousElementSibling?.textContent).toContain(
+    'Études et justificatif',
+  )
+  expect(wrapper.text()).not.toContain('Valide jusqu’au')
+  expect(button(wrapper, 'Voir le détail')).toBeDefined()
 })
 
 it.each(['current', 'removed'])(
