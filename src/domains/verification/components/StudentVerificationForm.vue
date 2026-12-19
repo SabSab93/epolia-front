@@ -142,9 +142,9 @@
                 justificatif, vous recevrez un e-mail à votre adresse vérifiée.
               </p>
               <p>
-                Le fichier est supprimé après décision ou, à défaut, après 30 jours. Une trace est
-                conservée 90 jours après le refus, la fin de ce délai ou la fin de couverture du
-                profil.
+                Le fichier est supprimé après décision ou, à défaut, après 30&nbsp;jours. Une trace
+                est conservée 90&nbsp;jours après le refus, la fin de ce délai ou la fin de
+                couverture du profil.
               </p>
             </div>
           </div>
