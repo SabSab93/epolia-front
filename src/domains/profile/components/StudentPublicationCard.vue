@@ -102,7 +102,7 @@
     >
     <RouterLink
       v-if="publication?.missing.includes('citySelection')"
-      :to="{ name: 'student-identity' }"
+      :to="studentSectionLink('student-edit-identity', fromProfile)"
       class="relative inline-flex min-h-11 items-center text-epolia-primary underline"
       >Choisissez une ville dans la liste.</RouterLink
     >
@@ -112,6 +112,7 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef, watch } from 'vue'
 import { RouterLink } from 'vue-router'
+import { studentSectionLink } from '@/domains/profile/studentSections'
 import { useStudentPublication } from '@/domains/profile/composables/useStudentPublication'
 import BaseAlert from '@/shared/components/BaseAlert.vue'
 import BaseButton from '@/shared/components/BaseButton.vue'
@@ -123,6 +124,7 @@ import BaseTitle from '@/shared/components/BaseTitle.vue'
 
 const emit = defineEmits<{ refreshDetails: [] }>()
 const props = defineProps<{
+  fromProfile?: boolean
   needsResume?: boolean
   detailsUnavailable?: boolean
 }>()

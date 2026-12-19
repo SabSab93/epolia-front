@@ -70,7 +70,12 @@
       />
     </fieldset>
     <BaseAlert :message="error" variant="error" announcement="assertive" />
-    <BaseButton type="submit" label="Continuer" :loading="saving" :disabled="writing" />
+    <BaseButton
+      type="submit"
+      :label="profileEdit ? 'Enregistrer' : 'Continuer'"
+      :loading="saving"
+      :disabled="writing"
+    />
   </form>
 </template>
 
@@ -85,6 +90,7 @@ import BaseLoader from '@/shared/components/BaseLoader.vue'
 import BaseSearch from '@/shared/components/BaseSearch.vue'
 import BaseSearchOption from '@/shared/components/BaseSearchOption.vue'
 
+defineProps<{ profileEdit?: boolean }>()
 const emit = defineEmits<{
   saved: [recordId: undefined, complete: boolean]
   restored: [saved: boolean]

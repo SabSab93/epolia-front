@@ -1,11 +1,16 @@
 import { computed, ref, useTemplateRef, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
+import { useStudentSection } from '@/domains/profile/composables/useStudentSection'
+import { useAuthLayout } from '@/domains/auth/composables/useAuthLayout'
 import { listEducations } from '@/domains/studies/api/studiesApi'
 import { useStudentVerificationHistory } from '@/domains/verification/composables/useStudentVerificationHistory'
 import type { SelectOption } from '@/shared/models/types/selectOption.type'
 
 export function useStudentVerificationStatus() {
   const router = useRouter()
+  const route = useRoute()
+  const { goBack } = useAuthLayout()
+  const { origin, finish, confirmExit, answerExit, guard } = useStudentSection()
   const {
     verification,
     previousRequests,
@@ -30,18 +35,19 @@ export function useStudentVerificationStatus() {
       ? selectedEducationId.value
       : ''
   })
-  const showReplacementForm = computed(
-    () =>
-      replacing.value &&
-      !!rejected.value &&
-      (!!rejected.value.educationId || educationOptions.value.length > 0),
+  const firstDeposit = computed(
+    () => route.name === 'student-deposit' && !loading.value && !error.value && !verification.value,
+  )
+  const depositing = computed(() => firstDeposit.value || (replacing.value && !!rejected.value))
+  const showForm = computed(
+    () => depositing.value && (!!rejected.value?.educationId || educationOptions.value.length > 0),
   )
 
-  watch([replacing, rejected, educationAttempt], async ([isReplacing, refusal], _, onCleanup) => {
+  watch([depositing, rejected, educationAttempt], async ([active, refusal], _, onCleanup) => {
     educationOptions.value = []
     selectedEducationId.value = ''
     educationState.value = 'idle'
-    if (!isReplacing || !refusal || refusal.educationId) return
+    if (!active || refusal?.educationId) return
 
     const request = new AbortController()
     onCleanup(() => request.abort())
@@ -53,6 +59,8 @@ export function useStudentVerificationStatus() {
         value: id,
         label: [title, school, startDate?.slice(0, 4)].filter(Boolean).join(' — '),
       }))
+      if (firstDeposit.value && educations.length === 1)
+        selectedEducationId.value = educations[0]!.id
       educationState.value = 'ready'
     } catch {
       if (!request.signal.aborted) educationState.value = 'error'
@@ -64,6 +72,27 @@ export function useStudentVerificationStatus() {
     ([element]) => element?.querySelector<HTMLElement>('[data-verification-heading]')?.focus(),
     { flush: 'post' },
   )
+
+  function back() {
+    goBack(origin.value.to)
+  }
+
+  async function closeForm() {
+    if (firstDeposit.value) back()
+    else if (await guard()) replacing.value = false
+  }
+
+  function refreshAfterConflict() {
+    replacing.value = false
+    reload()
+  }
+
+  function goToStudies() {
+    void router.push({
+      name: 'student-edit-studies',
+      query: { from: route.query.from, returnTo: firstDeposit.value ? 'deposit' : 'verification' },
+    })
+  }
 
   return {
     verification,
@@ -78,12 +107,19 @@ export function useStudentVerificationStatus() {
     educationOptions,
     educationState,
     selectedEducationId,
-    showReplacementForm,
+    showForm,
+    depositing,
+    firstDeposit,
+    origin,
+    confirmExit,
+    answerExit,
+    refreshAfterConflict,
+    closeForm,
+    finish,
+    back,
+    goToStudies,
     retryEducations: () => {
       educationAttempt.value += 1
     },
-    finishReplacement: () => router.replace({ name: 'student-dashboard' }),
-    goToDashboard: () => router.push({ name: 'student-dashboard' }),
-    goToStudies: () => router.push({ name: 'student-studies', query: { retour: 'justificatif' } }),
   }
 }

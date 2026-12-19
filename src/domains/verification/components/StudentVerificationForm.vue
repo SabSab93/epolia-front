@@ -138,8 +138,11 @@
             <BaseIcon :icon="IconLock" :size="20" class="text-epolia-primary" />
             <div class="flex flex-col gap-epolia-xs">
               <p>
-                Poursuivez votre inscription sans attendre. Si notre équipe accepte votre
-                justificatif, vous recevrez un e-mail à votre adresse vérifiée.
+                <template v-if="embedded || steps.length"
+                  >Poursuivez votre inscription sans attendre.
+                </template>
+                Si notre équipe accepte votre justificatif, vous recevrez un e-mail à votre adresse
+                vérifiée.
               </p>
               <p>
                 Le fichier est supprimé après décision ou, à défaut, après 30&nbsp;jours. Une trace
@@ -157,7 +160,7 @@
           :class="{ 'sr-only': !error }"
         />
         <BaseButton
-          label="Continuer"
+          :label="submitLabel ?? 'Continuer'"
           type="submit"
           class="w-full"
           :disabled="!canSubmit"
@@ -193,6 +196,7 @@ const props = defineProps<{
   educationId: string
   steps: readonly StepperStep[]
   embedded?: boolean
+  submitLabel?: string
 }>()
 const emit = defineEmits<{
   back: []

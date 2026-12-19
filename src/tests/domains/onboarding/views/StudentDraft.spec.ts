@@ -236,3 +236,33 @@ it('creates a course once and retains its identifier for the proof step', async 
   expect(request.mock.calls.filter(([, options]) => options?.method)).toHaveLength(1)
   expect(sessionStorage.getItem('epolia:active-education:["student",false]')).toBe('course')
 })
+
+it.each(['DRAFT', 'VISIBLE'])(
+  'saves identity only on request in the %s profile editor',
+  async (status) => {
+    const { wrapper, write, tick, action, router } = await setup(status, 'edit-identity')
+    expect(wrapper.get('h1').text()).toBe('Informations personnelles')
+    expect(wrapper.text()).not.toContain('Enregistrer et finir plus tard')
+    expect(wrapper.find('[aria-current="step"]').exists()).toBe(false)
+    const input = wrapper.get('textarea')
+    await input.setValue('Updated description')
+    await tick()
+    expect(write).not.toHaveBeenCalled()
+    vi.useRealTimers()
+    await action('Retour au tableau de bord').trigger('click')
+    await vi.waitFor(() => expect(document.querySelector('[role="alertdialog"]')).toBeTruthy())
+    const stay = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button'),
+    ).find((button) => button.textContent?.trim() === 'Rester')
+    stay!.click()
+    await vi.waitFor(() => expect(document.querySelector('[role="alertdialog"]')).toBeNull())
+    expect(input.element.value).toBe('Updated description')
+    expect(write).not.toHaveBeenCalled()
+    await action('Enregistrer').trigger('click')
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-dashboard'))
+    expect(write).toHaveBeenCalledExactlyOnceWith({
+      description: 'Updated description',
+      travelRadiusKm: null,
+    })
+  },
+)

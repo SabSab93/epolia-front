@@ -86,16 +86,7 @@
           </p>
         </div>
       </template>
-      <BaseModal
-        v-model:open="confirmExit"
-        title="Ces informations ne sont pas encore enregistrées."
-        confirmation
-        cancel-label="Rester"
-      >
-        <template #actions>
-          <BaseButton label="Quitter sans enregistrer" variant="danger" @click="answerExit(true)" />
-        </template>
-      </BaseModal>
+      <StudentDraftExit v-model:open="confirmExit" @leave="answerExit(true)" />
     </div>
   </main>
 </template>
@@ -107,7 +98,7 @@ import CloudDoneIcon from '~icons/material-symbols/cloud-done'
 import BaseAlert from '@/shared/components/BaseAlert.vue'
 import BaseButton from '@/shared/components/BaseButton.vue'
 import BaseIcon from '@/shared/components/BaseIcon.vue'
-import BaseModal from '@/shared/components/BaseModal.vue'
+import StudentDraftExit from '@/domains/onboarding/components/StudentDraftExit.vue'
 import backIcon from '@/assets/svg/back.svg'
 import { useStudentOnboarding } from '@/domains/onboarding/composables/useStudentOnboarding'
 import BaseStepper from '@/shared/components/BaseStepper.vue'

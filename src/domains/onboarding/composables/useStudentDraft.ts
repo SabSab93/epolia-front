@@ -27,7 +27,7 @@ export function useStepDraft(draft: IStudentDraft) {
   return !!register
 }
 
-export function useStudentDraft() {
+export function useStudentDraft(mode: 'onboarding' | 'manual' = 'onboarding') {
   const auth = useAuthStore()
   const ownerId = auth.user?.id
   const current = shallowRef<IStudentDraft>()
@@ -47,7 +47,9 @@ export function useStudentDraft() {
   const busy = computed(() => pending.value || !!current.value?.busy())
   const changes = computed(() => current.value?.changes() ?? null)
   const editing = computed(() => !!current.value?.editing?.())
-  const canSave = computed(() => !!current.value?.save && !!current.value.canSave?.())
+  const canSave = computed(
+    () => mode === 'onboarding' && !!current.value?.save && !!current.value.canSave?.(),
+  )
   let timer: ReturnType<typeof setTimeout> | undefined
   let resolveExit: ((leave: boolean) => void) | undefined
   let completed = false
@@ -201,7 +203,7 @@ export function useStudentDraft() {
   onBeforeRouteLeave(guard)
   onBeforeRouteUpdate(
     (to, from) =>
-      (to.name === from.name && to.query.recommencer === from.query.recommencer) || guard(),
+      (to.path === from.path && to.query.recommencer === from.query.recommencer) || guard(),
   )
 
   function updateConnection() {
@@ -230,6 +232,7 @@ export function useStudentDraft() {
     online,
     confirmExit,
     answerExit,
+    guard,
     retrySave: () => saveDraft(lastSaveWasExplicit),
     markSaved,
     finishLater,

@@ -77,6 +77,7 @@
           </div>
         </BaseCard>
         <StudentPublicationCard
+          :from-profile="summary"
           :needs-resume="needsResume"
           :details-unavailable="pending || failed"
           @refresh-details="load"
@@ -85,36 +86,31 @@
           <BaseTitle level="h2" :class="{ 'sr-only': summary }">Gestion du profil</BaseTitle>
           <BaseCard class="rounded-2xl px-3.5! py-1!">
             <div class="divide-y divide-epolia-border">
-              <div v-for="row in links" :key="row.to">
-                <RouterLink :to="{ name: row.to }" class="profile-row">
+              <div v-for="row in links" :key="row.label">
+                <RouterLink :to="row.to" class="profile-row">
                   <span class="row-icon"><BaseIcon :icon="row.icon" :size="20" /></span>
                   <span class="min-w-0 flex-1">
                     {{ row.label }}
                     <span v-if="row.detail" class="row-detail">{{ row.detail }}</span>
+                    <span
+                      v-if="row.verification"
+                      ref="verificationStatus"
+                      role="status"
+                      aria-label="Statut du justificatif"
+                      aria-atomic="true"
+                      :class="verificationLabel ? 'row-detail' : 'sr-only'"
+                    >
+                      <BaseTag
+                        v-if="verification"
+                        class="min-h-0 rounded-full border-transparent px-epolia-xs text-xs"
+                        :label="verificationLabel"
+                        :class="statusStyles[verification.status]"
+                      />
+                    </span>
                   </span>
                   <BaseIcon :icon="ChevronIcon" :size="20" class="text-epolia-text-secondary" />
                 </RouterLink>
-                <div
-                  v-if="row.to === 'student-studies'"
-                  ref="verificationStatus"
-                  class="study-status"
-                  tabindex="-1"
-                  role="group"
-                  aria-label="Suivi du justificatif"
-                >
-                  <div
-                    role="status"
-                    aria-label="Statut du justificatif"
-                    aria-atomic="true"
-                    :class="{ 'sr-only': !verificationLabel }"
-                  >
-                    <BaseTag
-                      v-if="verification"
-                      class="min-h-0 rounded-full border-transparent px-epolia-xs text-xs"
-                      :label="verificationLabel"
-                      :class="statusStyles[verification.status]"
-                    />
-                  </div>
+                <template v-if="row.verification">
                   <BaseLoader v-if="loading" label="Chargement du statut…" />
                   <template v-else-if="error">
                     <BaseAlert :message="error" variant="error" announcement="polite" />
@@ -125,19 +121,7 @@
                       @click="retryVerification"
                     />
                   </template>
-                  <BaseButton
-                    v-else
-                    :label="verification ? 'Voir le détail' : 'Déposer mon justificatif'"
-                    :aria-label="verification ? 'Voir le détail du justificatif' : undefined"
-                    variant="tertiary"
-                    class="px-0 text-epolia-body-small"
-                    @click="
-                      $router.push({
-                        name: verification ? 'student-verification-status' : 'student-verification',
-                      })
-                    "
-                  />
-                </div>
+                </template>
               </div>
               <div class="profile-row">
                 <span class="row-icon"><BaseIcon :icon="PortfolioIcon" :size="20" /></span>
@@ -251,7 +235,7 @@ function retryProfile() {
   void load()
 }
 function retryVerification() {
-  verificationStatus.value?.[0]?.focus()
+  verificationStatus.value?.[0]?.closest('a')?.focus()
   reload()
 }
 const statusStyles = {
@@ -285,15 +269,6 @@ const statusStyles = {
 }
 .profile-tag {
   @apply mt-epolia-2xs min-h-0 rounded-full border-transparent text-epolia-body-small;
-}
-.study-status {
-  @apply flex flex-wrap items-center justify-between gap-x-epolia-xs pb-epolia-xs;
-  margin-top: calc(-1 * var(--spacing-epolia-xs));
-}
-@container (min-width: 17rem) {
-  .study-status {
-    padding-inline-start: calc(2.25rem + var(--spacing-epolia-sm));
-  }
 }
 .profile-row {
   display: flex;

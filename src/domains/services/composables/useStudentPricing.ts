@@ -39,10 +39,13 @@ function parsePriceInRange(amount: string, { minCents, maxCents }: IServicePrice
   return cents !== null && cents >= minCents && cents <= maxCents ? cents : null
 }
 
-export function useStudentPricing(emit: {
-  (event: 'saved'): void
-  (event: 'restored', saved: boolean): void
-}) {
+export function useStudentPricing(
+  emit: {
+    (event: 'saved'): void
+    (event: 'restored', saved: boolean): void
+  },
+  profileEdit = false,
+) {
   const items = ref<IServicePriceDto[]>([])
   const drafts = ref<Record<string, IPriceDraft>>({})
   const status = ref<'loading' | 'ready' | 'error'>('loading')
@@ -130,8 +133,12 @@ export function useStudentPricing(emit: {
       applyPrices(prices)
       emit('restored', hasSavedPrices(prices))
       status.value = 'ready'
-    } catch {
-      if (!signal.aborted) status.value = 'error'
+    } catch (error) {
+      if (signal.aborted) return
+      status.value =
+        profileEdit && error instanceof ApiError && error.code === 'STUDENT_PROFILE_NOT_FOUND'
+          ? 'ready'
+          : 'error'
     }
   }
 

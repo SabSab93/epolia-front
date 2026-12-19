@@ -115,12 +115,12 @@
       </ul>
     </section>
     <p v-if="valid && !canSave && catalogueState === 'ready'" role="status">
-      Votre compte ou votre formation n’a pas pu être identifié. Rouvrez l’étape pour enregistrer
-      vos choix.
+      Votre compte ou votre formation n’a pas pu être identifié.
+      <template v-if="!profileEdit">Rouvrez l’étape pour enregistrer vos choix.</template>
     </p>
     <BaseAlert v-if="message" variant="warning" announcement="assertive" :message="message" />
     <BaseAlert
-      v-if="success"
+      v-if="success && !profileEdit"
       variant="success"
       announcement="polite"
       message="Vos choix sont enregistrés dans votre brouillon."
@@ -132,9 +132,11 @@
       :label="
         localSaved && !canSaveOnAccount
           ? 'Brouillon enregistré'
-          : managed
-            ? 'Continuer'
-            : 'Enregistrer mes choix'
+          : profileEdit
+            ? 'Enregistrer'
+            : managed
+              ? 'Continuer'
+              : 'Enregistrer mes choix'
       "
       :loading="saving"
       :disabled="!canSave || success || (localSaved && !canSaveOnAccount)"
@@ -174,6 +176,7 @@ import ServiceSpecialties from '@/domains/services/components/ServiceSpecialties
 import ServiceSpecialtyRequestModal from '@/domains/services/components/ServiceSpecialtyRequestModal.vue'
 import BaseLoader from '@/shared/components/BaseLoader.vue'
 import BaseModal from '@/shared/components/BaseModal.vue'
+defineProps<{ profileEdit?: boolean }>()
 const emit = defineEmits<{ saved: []; restored: [saved: boolean] }>()
 const {
   managed,

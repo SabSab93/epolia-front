@@ -8,6 +8,7 @@ import {
 } from '@/domains/onboarding/studentSteps'
 import { parseAccountRole } from '@/domains/auth/accountRole'
 import { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
+import { studentSectionOrigin } from '@/domains/profile/studentSections'
 import { privateRedirect } from '@/router/privateRoute'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
 
@@ -19,6 +20,13 @@ declare module 'vue-router' {
     studentStep?: string
     backLink?: { to: RouteLocationRaw; label: string }
   }
+}
+
+const sectionTitles = {
+  identity: 'Informations personnelles',
+  studies: 'Études',
+  services: 'Compétences et services',
+  pricing: 'Tarifs',
 }
 
 export function createAppRouter(history: RouterHistory, pinia?: Pinia) {
@@ -76,6 +84,30 @@ export function createAppRouter(history: RouterHistory, pinia?: Pinia) {
         component: () => import('@/domains/profile/views/StudentDashboard.vue'),
       },
       {
+        path: '/compte/modifier',
+        component: () => import('@/domains/profile/views/StudentProfileSection.vue'),
+        meta: { requiresAuth: true, studentOnly: true },
+        redirect: { name: 'student-profile' },
+        children: studentSteps.flatMap((step) => {
+          if (step.id === 'summary' || step.id === 'verification') return []
+          return [
+            {
+              path: step.id === 'studies' ? 'studies/:educationId?' : step.id,
+              name: 'student-edit-' + step.id,
+              component: step.component,
+              props: { profileEdit: true },
+              meta: { title: sectionTitles[step.id] },
+            },
+          ]
+        }),
+      },
+      {
+        path: '/compte/justificatif/depot',
+        name: 'student-deposit',
+        meta: { title: 'Votre justificatif d’étudiant', requiresAuth: true, studentOnly: true },
+        component: () => import('@/domains/verification/views/StudentVerificationStatus.vue'),
+      },
+      {
         path: '/compte/justificatif',
         name: 'student-verification-status',
         meta: { title: 'Justificatif étudiant', requiresAuth: true, studentOnly: true },
@@ -113,7 +145,6 @@ export function createAppRouter(history: RouterHistory, pinia?: Pinia) {
           title: 'Mes disponibilités',
           requiresAuth: true,
           studentOnly: true,
-          backLink: { to: { name: 'student-dashboard' }, label: 'Retour au tableau de bord' },
         },
         component: () => import('@/domains/availability/views/StudentAvailabilities.vue'),
       },
@@ -139,6 +170,7 @@ export function createAppRouter(history: RouterHistory, pinia?: Pinia) {
     if (to.name === 'additional-role' && !parseAccountRole(to.params.role)) {
       return { name: 'home', replace: true }
     }
+    if (to.name === 'student-availabilities') to.meta.backLink = studentSectionOrigin(to.query)
     if (to.matched.some(({ meta }) => meta.requiresAuth)) {
       const auth = useAuthStore(pinia)
       await auth.restore()

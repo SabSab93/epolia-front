@@ -178,7 +178,7 @@
     <BaseAlert :message="error" announcement="assertive" variant="error" />
     <BaseButton
       type="submit"
-      :label="managed ? 'Continuer' : 'Enregistrer ma formation'"
+      :label="profileEdit ? 'Enregistrer' : managed ? 'Continuer' : 'Enregistrer ma formation'"
       :disabled="!canSave"
       :loading="saving"
     />
@@ -199,7 +199,12 @@ import BaseChoiceButtons from '@/shared/components/BaseChoiceButtons.vue'
 import BaseSelect from '@/shared/components/BaseSelect.vue'
 import BaseTitle from '@/shared/components/BaseTitle.vue'
 
-const props = defineProps<{ education?: IEducationDto; reference?: string; offerDetail?: string }>()
+const props = defineProps<{
+  profileEdit?: boolean
+  education?: IEducationDto
+  reference?: string
+  offerDetail?: string
+}>()
 const emit = defineEmits<{
   saved: [row: IEducationDto]
   draftCreated: [row: IEducationDto]

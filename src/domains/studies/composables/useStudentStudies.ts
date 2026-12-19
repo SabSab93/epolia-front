@@ -62,7 +62,13 @@ export function useStudentStudies(
     try {
       const result = await listEducations(controller.signal)
       if (controller.signal.aborted) return
-      const remembered = result.find((record) => record.id === resumeRecordId)
+      const requestedId = route.params.educationId
+      const remembered = result.find((record) => record.id === (requestedId || resumeRecordId))
+      // Never edit another course if the one shown on the profile has been removed.
+      if (requestedId && !remembered) {
+        page.value = 'error'
+        return
+      }
       const resume =
         remembered ??
         (isStudentReplay(route.query)
