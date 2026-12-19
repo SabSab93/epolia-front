@@ -5,7 +5,7 @@
     </BaseTitle>
     <!-- Always on the page so that screen readers announce the new state after an action. -->
     <div role="status" aria-atomic="true">
-      <template v-if="!loading && !error && publication">
+      <template v-if="!loading && !error">
         <BaseTitle level="h2">{{ state.label }}</BaseTitle>
         <p v-if="state.detail" class="text-epolia-body-small text-epolia-text-secondary">
           {{ state.detail }}
@@ -22,10 +22,7 @@
         @click="retry"
       />
     </template>
-    <p v-else-if="!publication" class="text-epolia-body-small text-epolia-text-secondary">
-      Terminez votre inscription pour pouvoir publier votre profil.
-    </p>
-    <template v-else>
+    <template v-else-if="publication">
       <BaseAlert
         ref="feedback"
         :tabindex="actionError ? -1 : undefined"
@@ -51,12 +48,6 @@
       />
     </template>
 
-    <RouterLink
-      v-if="!loading && !error && showResume"
-      :to="{ name: 'student-resume' }"
-      class="inline-flex min-h-12 items-center justify-center rounded-epolia font-semibold text-epolia-primary underline"
-      >Reprendre votre inscription</RouterLink
-    >
     <BaseModal
       v-model:open="confirming"
       title="Retirer votre profil ?"
@@ -74,24 +65,47 @@
     </BaseModal>
   </BaseCard>
 
-  <BaseCard v-if="showCompletion" class="rounded-2xl p-3.5!">
-    <BaseTitle level="h2">Profil complété à {{ completion }} %</BaseTitle>
-    <BaseProgressBar :value="completion" />
-    <div v-if="missingLabels.length > 0">
-      <p class="text-epolia-body-small">Il manque encore :</p>
-      <ul class="list-disc ps-epolia-md text-epolia-body-small">
-        <li v-for="label in missingLabels" :key="label">{{ label }}</li>
-      </ul>
+  <BaseCard
+    v-if="!loading && !error && (showResume || showCompletion)"
+    class="relative rounded-2xl p-3.5!"
+    :class="showResume && 'hover:border-epolia-primary'"
+  >
+    <div class="flex flex-wrap items-baseline justify-between gap-epolia-xs">
+      <BaseTitle level="h2">{{
+        showResume ? 'Profil à compléter' : 'Profil complété à ' + completion + ' %'
+      }}</BaseTitle>
+      <span v-if="showResume && showCompletion" class="text-epolia-body-small font-medium"
+        >{{ completion }} %</span
+      >
     </div>
+    <BaseProgressBar v-if="showCompletion" :value="completion" />
+    <p v-if="showResume" class="text-epolia-body-small text-epolia-text-secondary">
+      Il vous reste quelques étapes pour compléter votre profil.
+    </p>
+    <p
+      v-else-if="publication?.missing.includes('verification')"
+      class="text-epolia-body-small text-epolia-text-secondary"
+    >
+      Votre profil ne pourra être visible qu’une fois votre justificatif accepté.
+    </p>
+    <p
+      v-if="publication?.missing.includes('specialtyEligibility')"
+      class="text-epolia-body-small text-epolia-text-secondary"
+    >
+      Une prestation n’est plus couverte par vos études.
+    </p>
+    <RouterLink
+      v-if="showResume"
+      :to="{ name: 'student-resume' }"
+      class="inline-flex min-h-12 items-center justify-center rounded-epolia font-semibold text-epolia-primary underline after:absolute after:inset-0 after:rounded-2xl focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-epolia-focus"
+      >Reprendre votre inscription</RouterLink
+    >
     <RouterLink
       v-if="publication?.missing.includes('citySelection')"
       :to="{ name: 'student-identity' }"
-      class="inline-flex min-h-11 items-center text-epolia-primary underline"
+      class="relative inline-flex min-h-11 items-center text-epolia-primary underline"
       >Choisissez une ville dans la liste.</RouterLink
     >
-    <p v-if="waitsForCertificate" class="text-epolia-body-small text-epolia-text-secondary">
-      Votre profil ne pourra être visible qu’une fois votre justificatif accepté.
-    </p>
   </BaseCard>
 </template>
 
@@ -140,17 +154,6 @@ watch(
   { flush: 'post' },
 )
 
-// Codes sent by the API in `missing` (readPublication in epolia-back).
-const gapLabels: Record<string, string> = {
-  firstName: 'Votre prénom',
-  lastName: 'Votre nom',
-  city: 'Votre ville',
-  travelRadiusKm: 'Votre rayon de déplacement',
-  description: 'Votre présentation',
-  specialty: 'Au moins une prestation avec son tarif',
-  specialtyEligibility: 'Une prestation n’est plus couverte par vos études',
-}
-
 // The 7 requirements checked by the API. `specialty` and `specialtyEligibility`
 // are the same requirement (priced services allowed by a current education).
 const requirements = [
@@ -180,23 +183,10 @@ const completion = computed(() => {
 
 const showCompletion = computed(
   () =>
-    !loading.value &&
-    !error.value &&
     publication.value !== null &&
     publication.value.status !== 'SUSPENDED' &&
     publication.value.missing.length > 0,
 )
-
-// The certificate has its own card on the dashboard: it is not repeated in the list.
-const waitsForCertificate = computed(() => publication.value?.missing.includes('verification'))
-
-const missingLabels = computed(() => [
-  ...new Set(
-    (publication.value?.missing ?? [])
-      .filter((gap) => gap !== 'verification' && gap !== 'citySelection')
-      .map((gap) => gapLabels[gap] ?? 'Un autre élément de votre profil'),
-  ),
-])
 
 const state = computed(() => {
   const status = publication.value?.status
@@ -217,12 +207,16 @@ const state = computed(() => {
   if (status === 'VISIBLE') {
     return { label: 'Profil en ligne', detail: 'Les particuliers peuvent voir votre profil.' }
   }
+  if (showResume.value && !canPublish.value) {
+    return {
+      label: 'Profil non publié',
+      detail: 'Terminez votre inscription pour pouvoir publier votre profil.',
+    }
+  }
   if (missing > 0) {
     return {
       label: 'Profil non publié',
-      detail: showResume.value
-        ? 'Les particuliers ne voient pas encore votre profil. Complétez-le pour pouvoir le publier.'
-        : 'Les particuliers ne voient pas encore votre profil.',
+      detail: 'Les particuliers ne voient pas encore votre profil.',
     }
   }
   return {
