@@ -64,7 +64,7 @@
             class="account-row"
             :to="
               isStudent
-                ? { name: 'student-dashboard' }
+                ? studentEntry
                 : { name: 'additional-role', params: { role: AccountRoleEnum.Student } }
             "
           >
@@ -116,6 +116,7 @@ import LockIcon from '~icons/material-symbols/lock-outline'
 import LogoutIcon from '~icons/material-symbols/logout-rounded'
 import CameraIcon from '~icons/material-symbols/photo-camera-outline-rounded'
 import SwitchIcon from '~icons/material-symbols/swap-horiz-rounded'
+import { studentEntry } from '@/domains/auth/accountRole'
 import { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
 import CustomerNavigation from '@/domains/profile/components/CustomerNavigation.vue'

@@ -148,8 +148,8 @@ async function openDashboard(
     return wrapper.findAll('button').find((control) => control.text() === label)!
   }
   async function openStatus() {
-    await vi.waitFor(() => expect(wrapper.text()).toContain('Voir le statut'))
-    await button('Voir le statut').trigger('click')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Voir le détail'))
+    await button('Voir le détail').trigger('click')
     await vi.waitFor(() =>
       expect(router.currentRoute.value.name).toBe('student-verification-status'),
     )
@@ -240,11 +240,11 @@ it('relit la demande si un premier dépôt a été effectué entre-temps', async
   await vi.waitFor(() => expect(wrapper.text()).toContain('Vous avez déjà déposé un justificatif.'))
   expect(wrapper.findComponent(BaseUpload).exists()).toBe(false)
   expect(submit).toHaveBeenCalledExactlyOnceWith('POST', education.id, file)
-  expect(button('Voir le statut')).toBeUndefined()
+  expect(button('Voir le détail')).toBeUndefined()
   await button('Enregistrer et finir plus tard').trigger('click')
   await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-dashboard'))
-  await vi.waitFor(() => expect(button('Voir le statut')).toBeDefined())
-  await button('Voir le statut').trigger('click')
+  await vi.waitFor(() => expect(button('Voir le détail')).toBeDefined())
+  await button('Voir le détail').trigger('click')
   await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-verification-status'))
   await vi.waitFor(() => expect(wrapper.get('h1').text()).toBe('Justificatif envoyé !'))
 })
@@ -453,7 +453,7 @@ it('redirects a customer to public results without requesting verification histo
   expect(router.currentRoute.value.name).toBe('home')
   await router.push({ name: 'student-verification-status' })
   expect(router.currentRoute.value.name).toBe('home')
-  expect(wrapper.text()).not.toContain('Voir le statut')
+  expect(wrapper.text()).not.toContain('Voir le détail')
   expect(new Set(request.mock.calls.map(([url]) => new URL(String(url)).pathname))).toEqual(
     new Set(['/api/auth/me', '/api/student-profiles']),
   )

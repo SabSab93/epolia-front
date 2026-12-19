@@ -5,11 +5,14 @@ import { createMemoryHistory } from 'vue-router'
 import App from '@/App.vue'
 import { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
+import { loadStudentProgress } from '@/domains/onboarding/studentProgress'
 import { createAppRouter } from '@/router'
 import { deferred } from '@/tests/deferred'
 
+vi.mock('@/domains/onboarding/studentProgress', () => ({ loadStudentProgress: vi.fn() }))
 enableAutoUnmount(afterEach)
 afterEach(() => {
+  vi.resetAllMocks()
   vi.unstubAllGlobals()
   sessionStorage.clear()
 })
@@ -28,6 +31,8 @@ async function openAccount(
   const readProfile = vi.fn(profile)
   const request = vi.fn<typeof fetch>(async (url, options) => {
     const path = new URL(String(url)).pathname
+    if (path === '/api/auth/login')
+      return Response.json({ user: { ...user, status: 'ACTIVE' }, accessToken: 'new-test-token' })
     if (path === '/api/auth/me') return Response.json(user)
     if (path === '/api/user-profiles/me' && !options?.method) return readProfile()
     throw new Error('Unexpected request: ' + path)
@@ -118,18 +123,33 @@ it('opens the current home from Explorer and returns through the active account 
 })
 
 it('switches between both active profiles without starting a registration', async () => {
-  const { wrapper, router, request } = await openAccount([Customer, Student])
+  vi.mocked(loadStudentProgress).mockResolvedValue({
+    hasAnswers: true,
+    needsEducationChoice: false,
+    rows: [{ id: 'pricing', label: 'Tarifs et disponibilités', complete: true, detail: '15 €' }],
+  })
+  const { wrapper, router, request, auth } = await openAccount([Customer, Student])
+  expect(auth.activeProfile).toBe(Customer)
   const link = wrapper.get('main a')
   expect(link.text()).toBe('Passer au profil étudiant')
   await link.trigger('click')
   await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-dashboard'))
+  expect(auth.activeProfile).toBe(Student)
   await wrapper.get('button[aria-label="Options du compte"]').trigger('click')
-  const back = document.querySelector<HTMLAnchorElement>(
-    '[role="dialog"] a[href="/compte/particulier"]',
+  const back = Array.from(document.querySelectorAll<HTMLAnchorElement>('[role="dialog"] a')).find(
+    (link) => link.textContent?.trim() === 'Passer au profil particulier',
   )
-  expect(back?.textContent?.trim()).toBe('Mon compte particulier')
   back!.click()
-  await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('customer-account'))
+  await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('home'))
+  expect(auth.activeProfile).toBe(Customer)
+  expect(wrapper.text()).toContain('Profil particulier')
+  expect(wrapper.get('nav [aria-current="page"]').text()).toBe('Explorer')
+  router.back()
+  await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-dashboard'))
+  expect(auth.activeProfile).toBe(Student)
+  router.forward()
+  await vi.waitFor(() => expect(auth.activeProfile).toBe(Customer))
+  expect(auth.user?.id).toBe('owner')
   expect(request.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false)
 })
 
@@ -191,4 +211,59 @@ it('dismisses the logout confirmation if the account changes', async () => {
   expect(document.querySelector('[role="alertdialog"]')).toBeNull()
   expect(wrapper.text()).toContain('Lou Martin')
   expect(readProfile).toHaveBeenCalledTimes(2)
+})
+
+it('resumes incomplete studies when switching from a customer account', async () => {
+  vi.mocked(loadStudentProgress).mockResolvedValue({
+    hasAnswers: true,
+    needsEducationChoice: false,
+    rows: [{ id: 'studies', label: 'Études', detail: '', complete: false }],
+  })
+  const { wrapper, auth } = await openAccount([Customer, Student])
+  await wrapper.get('main a').trigger('click')
+  await vi.waitFor(() => expect(wrapper.text()).toContain('étape 2 sur 6, Études'))
+  expect(auth.activeProfile).toBe(Student)
+})
+
+it('announces the current profile and opens the list with the dashboard selector', async () => {
+  const { wrapper, router, auth } = await openAccount([Student, Customer])
+  vi.spyOn(auth, 'authenticatedFetch').mockImplementation(async (path) => {
+    if (path === '/api/user-profiles/me') return Response.json(identity)
+    if (path === '/api/student-educations/me') return Response.json([])
+    if (path === '/api/student-service-prices/me') return Response.json([])
+    if (path === '/api/student-service-selection/me')
+      return Response.json({
+        revision: '0',
+        domainId: null,
+        domains: [],
+        eligible: [],
+        selected: [],
+      })
+    throw new Error('Unavailable')
+  })
+  await router.push({ name: 'student-dashboard' })
+  await flushPromises()
+  expect(wrapper.get('[role="radiogroup"]').attributes('data-size')).toBe('xs')
+  expect(wrapper.get('[role="radio"][aria-checked="true"]').text()).toBe('Étudiant')
+  await wrapper.get('[role="radio"][aria-checked="false"]').trigger('click')
+  await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('home'))
+  expect(auth.activeProfile).toBe(Customer)
+  expect(wrapper.text()).toContain('Profil particulier')
+})
+
+it('starts on the student dashboard after signing in again with two complete profiles', async () => {
+  vi.mocked(loadStudentProgress).mockResolvedValue({
+    hasAnswers: true,
+    needsEducationChoice: false,
+    rows: [{ id: 'pricing', label: 'Tarifs et disponibilités', complete: true, detail: '15 €' }],
+  })
+  const { router, wrapper, auth } = await openAccount([Customer, Student])
+  expect(auth.activeProfile).toBe(Customer)
+  await auth.logout()
+  await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('login'))
+  await wrapper.get('input[name=email]').setValue('owner@example.test')
+  await wrapper.get('input[name=password]').setValue('test-password')
+  await wrapper.get('form').trigger('submit')
+  await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-dashboard'))
+  expect(auth.activeProfile).toBe(Student)
 })

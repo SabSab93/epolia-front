@@ -3,7 +3,7 @@ import { useRouter } from 'vue-router'
 import { useContactReturn } from '@/domains/auth/composables/useContactReturn'
 import { useVerificationCooldown } from '@/domains/auth/composables/useVerificationCooldown'
 import { isValidEmail } from '@/domains/auth/email'
-import { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
+import { sessionDestination } from '@/domains/auth/accountRole'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
 import { ApiError } from '@/shared/api/apiClient'
 import type BaseAlert from '@/shared/components/BaseAlert.vue'
@@ -241,8 +241,9 @@ export function useEmailVerification() {
           void router.replace(destination.fullPath)
           return
         }
-        const student = auth.user?.roles.includes(AccountRoleEnum.Student)
-        void router.replace(returnProfile.value ?? { name: student ? 'student-resume' : 'home' })
+        void router.replace(
+          returnProfile.value ?? sessionDestination(auth.activeProfile, auth.hasBothProfiles),
+        )
       }
     },
     { immediate: true },

@@ -4,17 +4,25 @@
     :aria-label="label"
     :disabled="disabled"
     orientation="horizontal"
-    class="relative grid min-w-0 grid-cols-2 gap-epolia-2xs rounded-epolia bg-epolia-secondary-hover p-epolia-2xs"
+    :data-size="size"
+    class="relative grid min-w-0 grid-cols-2 gap-epolia-2xs"
+    :class="
+      size === 'xs'
+        ? 'px-0.5 before:absolute before:inset-x-0 before:inset-y-1 before:rounded-full before:bg-epolia-secondary-hover'
+        : 'rounded-epolia bg-epolia-secondary-hover p-epolia-2xs'
+    "
     @update:model-value="choice = String($event)"
   >
     <div
       v-if="selectedIndex >= 0"
       aria-hidden="true"
-      class="pointer-events-none absolute inset-epolia-2xs grid grid-cols-2 gap-epolia-2xs"
+      class="pointer-events-none absolute grid grid-cols-2 gap-epolia-2xs"
+      :class="size === 'xs' ? 'inset-x-0.5 inset-y-1.5' : 'inset-epolia-2xs'"
     >
       <span
-        class="rounded-epolia transition-transform duration-200 ease-out motion-reduce:transition-none"
+        class="transition-transform duration-200 ease-out motion-reduce:transition-none"
         :class="[
+          size === 'xs' ? 'rounded-full' : 'rounded-epolia',
           selectionDisabled ? 'bg-epolia-input-disabled' : 'bg-epolia-primary',
           selectedIndex === 1 && 'toggle-indicator-end',
         ]"
@@ -32,12 +40,13 @@
         :label="option.label"
         variant="tertiary"
         :disabled="itemDisabled"
-        class="relative min-w-0 px-epolia-2xs py-epolia-xs text-epolia-body-small font-normal focus-visible:z-10 forced-colors:aria-checked:underline"
-        :class="
+        class="relative min-w-0 px-epolia-2xs py-epolia-xs font-normal focus-visible:z-10 forced-colors:aria-checked:underline"
+        :class="[
+          size === 'xs' ? 'min-h-11 rounded-full text-xs' : 'text-epolia-body-small',
           checked &&
-          !itemDisabled &&
-          'text-epolia-primary-text hover:text-epolia-primary-text active:text-epolia-primary-text'
-        "
+            !itemDisabled &&
+            'text-epolia-primary-text hover:text-epolia-primary-text active:text-epolia-primary-text',
+        ]"
       />
     </RadioGroupItem>
   </RadioGroupRoot>
@@ -53,9 +62,10 @@ const props = withDefaults(
   defineProps<{
     label: string
     options: readonly [SelectOption, SelectOption]
+    size?: 'default' | 'xs'
     disabled?: boolean
   }>(),
-  { disabled: false },
+  { disabled: false, size: 'default' },
 )
 
 const choice = defineModel<string>()

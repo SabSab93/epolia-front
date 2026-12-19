@@ -7,6 +7,7 @@ import {
   firstStudentStepDestination,
 } from '@/domains/onboarding/studentSteps'
 import { parseAccountRole } from '@/domains/auth/accountRole'
+import { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
 import { privateRedirect } from '@/router/privateRoute'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
 
@@ -148,6 +149,9 @@ export function createAppRouter(history: RouterHistory, pinia?: Pinia) {
 
   router.afterEach((to, _from, failure) => {
     if (failure) return
+    // Record a switch only after all guards, including unsaved edits, have passed.
+    if (to.meta.studentOnly) useAuthStore(pinia).selectProfile(AccountRoleEnum.Student)
+    if (to.meta.customerOnly) useAuthStore(pinia).selectProfile(AccountRoleEnum.Customer)
     const title = to.meta.title
     document.title = typeof title === 'string' ? `${title} · Epolia` : 'Epolia'
   })

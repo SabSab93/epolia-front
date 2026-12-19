@@ -314,3 +314,72 @@ it.each([401, 429])(
     expect(auth.verificationRetryAt).toBe(0)
   },
 )
+
+describe('active profile', () => {
+  const { Student, Customer } = AccountRoleEnum
+  const dual = { ...user, emailVerified: true, roles: [Customer, Student] }
+  afterEach(() => sessionStorage.clear())
+
+  it('restores a choice in the same tab only for the same verified account', async () => {
+    vi.mocked(readAccessToken).mockResolvedValue('stored-token')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async () => json(dual)),
+    )
+    const auth = useAuthStore(createPinia())
+    await auth.restore()
+    expect(auth.activeProfile).toBe(Student)
+    auth.selectProfile(Customer)
+    const reloaded = useAuthStore(createPinia())
+    await reloaded.restore()
+    expect(reloaded.activeProfile).toBe(Customer)
+    reloaded.user = { ...dual, id: 'another' }
+    expect(reloaded.activeProfile).toBe(Student)
+    reloaded.user = dual
+    expect(reloaded.activeProfile).toBe(Student)
+    reloaded.selectProfile(Customer)
+    await reloaded.logout()
+    expect(reloaded.activeProfile).toBeUndefined()
+    const fresh = useAuthStore(createPinia())
+    await fresh.restore()
+    expect(fresh.activeProfile).toBe(Student)
+  })
+
+  it('drops the previous choice on a fresh login, role removal or loss of verification', async () => {
+    const auth = useAuthStore(createPinia())
+    auth.user = dual
+    auth.selectProfile(Customer)
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(json({ ...signedIn, user: { ...dual, status: 'ACTIVE' } })),
+    )
+    await auth.login(loginInput)
+    expect(auth.activeProfile).toBe(Student)
+    auth.selectProfile(Customer)
+    auth.user = { ...dual, roles: [Student] }
+    auth.selectProfile(Customer)
+    expect(auth.activeProfile).toBe(Student)
+    auth.user = dual
+    expect(auth.activeProfile).toBe(Student)
+    auth.selectProfile(Customer)
+    auth.user = { ...dual, emailVerified: false }
+    expect(auth.activeProfile).toBeUndefined()
+    auth.user = dual
+    expect(auth.activeProfile).toBe(Student)
+  })
+  it('keeps switching available when session storage is disabled', () => {
+    const storage = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('Blocked')
+    })
+    try {
+      const auth = useAuthStore(createPinia())
+      auth.user = dual
+      auth.selectProfile(Customer)
+      expect(auth.activeProfile).toBe(Customer)
+      auth.selectProfile(Student)
+      expect(auth.activeProfile).toBe(Student)
+    } finally {
+      storage.mockRestore()
+    }
+  })
+})

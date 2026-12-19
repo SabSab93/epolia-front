@@ -1,5 +1,6 @@
 import type { AccountMenuLinkTypes } from '@/domains/auth/models/types/accountMenuLink.type'
 import { computed } from 'vue'
+import { customerEntry, studentEntry } from '@/domains/auth/accountRole'
 import { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
 import { firstStudentStepDestination } from '@/domains/onboarding/studentSteps'
@@ -16,6 +17,10 @@ export function useAppHeader() {
     }
 
     if (!user.roles.includes(AccountRoleEnum.Student)) return links
+    if (auth.activeProfile === AccountRoleEnum.Customer) {
+      links.push({ label: 'Passer au profil étudiant', to: studentEntry })
+      return links
+    }
     links.push({ label: 'Mon tableau de bord', to: { name: 'student-dashboard' } })
     links.push({ label: 'Mon parcours étudiant', to: { name: 'student-resume' } })
     if (import.meta.env.DEV) {
@@ -25,7 +30,7 @@ export function useAppHeader() {
       })
     }
     if (user.roles.includes(AccountRoleEnum.Customer)) {
-      links.push({ label: 'Mon compte particulier', to: { name: 'customer-account' } })
+      links.push({ label: 'Passer au profil particulier', to: customerEntry })
     } else {
       links.push({
         label: 'M’inscrire comme particulier',

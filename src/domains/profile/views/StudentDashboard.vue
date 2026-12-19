@@ -31,17 +31,34 @@
                 :size="summary ? 'lg' : 'md'"
               />
               <div class="min-w-0 flex-1 basis-32 wrap-anywhere">
-                <BaseTitle level="h2">
-                  {{
-                    summary
-                      ? shortName || 'Profil étudiant'
-                      : 'Bonjour' + (firstName ? ' ' + firstName : '')
-                  }}
-                </BaseTitle>
+                <div class="flex flex-wrap gap-epolia-xs items-center">
+                  <BaseTitle level="h2" class="min-w-0 flex-1 basis-20">
+                    {{
+                      summary
+                        ? shortName || 'Profil étudiant'
+                        : 'Bonjour' + (firstName ? ' ' + firstName : '')
+                    }}
+                  </BaseTitle>
+                  <BaseToggleChoice
+                    v-if="!summary && auth.hasBothProfiles"
+                    label="Profil actif, changer de profil ouvre son espace"
+                    :options="profileOptions"
+                    :model-value="auth.activeProfile"
+                    size="xs"
+                    class="w-38 max-w-full"
+                    @update:model-value="
+                      $event === AccountRoleEnum.Customer && $router.push(customerEntry)
+                    "
+                  />
+                </div>
                 <p v-if="education" class="mt-1 text-epolia-body-small text-epolia-text-secondary">
                   {{ education }}
                 </p>
-                <BaseTag v-if="verifiedEducation" label="Justificatif accepté" class="profile-tag">
+                <BaseTag
+                  v-if="verifiedEducation"
+                  label="Justificatif accepté"
+                  class="profile-tag text-epolia-primary"
+                >
                   <template #icon><BaseIcon :icon="VerifiedIcon" :size="20" /></template>
                 </BaseTag>
               </div>
@@ -68,67 +85,59 @@
           <BaseTitle level="h2" :class="{ 'sr-only': summary }">Gestion du profil</BaseTitle>
           <BaseCard class="rounded-2xl px-3.5! py-1!">
             <div class="divide-y divide-epolia-border">
-              <RouterLink
-                v-for="row in links"
-                :key="row.to"
-                :to="{ name: row.to }"
-                class="profile-row"
-              >
-                <span class="row-icon"><BaseIcon :icon="row.icon" :size="20" /></span>
-                <span class="min-w-0 flex-1"
-                  >{{ row.label }}<span v-if="row.detail" class="row-detail">{{ row.detail }}</span
-                  ><BaseTag
-                    v-if="row.to === 'student-studies' && validUntil && verifiedEducation"
-                    class="profile-tag"
-                    :label="'Valide jusqu’au ' + validUntil"
-                /></span>
-                <BaseIcon :icon="ChevronIcon" :size="20" class="text-epolia-text-secondary" />
-              </RouterLink>
-              <div class="profile-row flex-wrap">
-                <span class="row-icon"><BaseIcon :icon="SchoolIcon" :size="20" /></span>
-                <div class="min-w-0 flex-1 basis-28">
-                  <BaseTitle ref="verificationHeading" tabindex="-1" level="h3"
-                    >Justificatif étudiant</BaseTitle
-                  >
+              <div v-for="row in links" :key="row.to">
+                <RouterLink :to="{ name: row.to }" class="profile-row">
+                  <span class="row-icon"><BaseIcon :icon="row.icon" :size="20" /></span>
+                  <span class="min-w-0 flex-1">
+                    {{ row.label }}
+                    <span v-if="row.detail" class="row-detail">{{ row.detail }}</span>
+                  </span>
+                  <BaseIcon :icon="ChevronIcon" :size="20" class="text-epolia-text-secondary" />
+                </RouterLink>
+                <div
+                  v-if="row.to === 'student-studies'"
+                  ref="verificationStatus"
+                  class="study-status"
+                  tabindex="-1"
+                  role="group"
+                  aria-label="Suivi du justificatif"
+                >
                   <div
                     role="status"
                     aria-label="Statut du justificatif"
                     aria-atomic="true"
-                    :class="{ 'sr-only': !verification }"
+                    :class="{ 'sr-only': !verificationLabel }"
                   >
-                    <p
+                    <BaseTag
                       v-if="verification"
-                      class="text-epolia-body-small"
+                      class="min-h-0 rounded-full border-transparent px-epolia-xs text-xs"
+                      :label="verificationLabel"
                       :class="statusStyles[verification.status]"
-                    >
-                      {{ statusLabels[verification.status] }}
-                    </p>
+                    />
                   </div>
-                </div>
-                <BaseLoader v-if="loading" label="Chargement du statut…" />
-                <template v-else-if="error">
-                  <BaseAlert :message="error" variant="error" announcement="polite" />
+                  <BaseLoader v-if="loading" label="Chargement du statut…" />
+                  <template v-else-if="error">
+                    <BaseAlert :message="error" variant="error" announcement="polite" />
+                    <BaseButton
+                      label="Réessayer"
+                      variant="tertiary"
+                      class="px-0"
+                      @click="retryVerification"
+                    />
+                  </template>
                   <BaseButton
-                    label="Réessayer"
+                    v-else
+                    :label="verification ? 'Voir le détail' : 'Déposer mon justificatif'"
+                    :aria-label="verification ? 'Voir le détail du justificatif' : undefined"
                     variant="tertiary"
-                    class="px-0"
-                    @click="retryVerification"
+                    class="px-0 text-epolia-body-small"
+                    @click="
+                      $router.push({
+                        name: verification ? 'student-verification-status' : 'student-verification',
+                      })
+                    "
                   />
-                </template>
-                <BaseButton
-                  v-else-if="verification"
-                  label="Voir le statut"
-                  variant="tertiary"
-                  class="px-0 text-epolia-body-small"
-                  @click="$router.push({ name: 'student-verification-status' })"
-                />
-                <BaseButton
-                  v-else
-                  label="Déposer mon justificatif"
-                  variant="tertiary"
-                  class="px-0 text-epolia-body-small"
-                  @click="$router.push({ name: 'student-verification' })"
-                />
+                </div>
               </div>
               <div class="profile-row">
                 <span class="row-icon"><BaseIcon :icon="PortfolioIcon" :size="20" /></span>
@@ -185,9 +194,10 @@ import SettingsIcon from '~icons/material-symbols/settings-rounded'
 import HelpIcon from '~icons/material-symbols/help-outline-rounded'
 import ChevronIcon from '~icons/material-symbols/chevron-right-rounded'
 import LogoutIcon from '~icons/material-symbols/logout-rounded'
-import SchoolIcon from '~icons/material-symbols/school-rounded'
 import VerifiedIcon from '~icons/material-symbols/verified-rounded'
 import AppHeader from '@/AppHeader.vue'
+import { customerEntry } from '@/domains/auth/accountRole'
+import { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
 import StudentNavigation from '@/domains/profile/components/StudentNavigation.vue'
 import StudentPublicationCard from '@/domains/profile/components/StudentPublicationCard.vue'
@@ -202,11 +212,16 @@ import BaseIcon from '@/shared/components/BaseIcon.vue'
 import BaseLoader from '@/shared/components/BaseLoader.vue'
 import BaseModal from '@/shared/components/BaseModal.vue'
 import BaseTag from '@/shared/components/BaseTag.vue'
+import BaseToggleChoice from '@/shared/components/BaseToggleChoice.vue'
 import BaseTitle from '@/shared/components/BaseTitle.vue'
 
 const props = defineProps<{ summary?: boolean }>()
 const auth = useAuthStore()
 const confirmLogout = ref(false)
+const profileOptions = [
+  { label: 'Étudiant', value: AccountRoleEnum.Student },
+  { label: 'Particulier', value: AccountRoleEnum.Customer },
+] as const
 const accountOptions = [
   { label: 'Paramètres du compte', icon: SettingsIcon },
   { label: 'Aide et contact', icon: HelpIcon },
@@ -217,7 +232,7 @@ const {
   initials,
   education,
   links,
-  validUntil,
+  verificationLabel,
   needsResume,
   pending,
   failed,
@@ -229,20 +244,15 @@ const {
   reload,
 } = useStudentDashboard(() => props.summary)
 const heading = useTemplateRef<InstanceType<typeof BaseTitle>>('heading')
-const verificationHeading = useTemplateRef<InstanceType<typeof BaseTitle>>('verificationHeading')
+const verificationStatus = useTemplateRef<globalThis.HTMLElement[]>('verificationStatus')
 watch([heading, () => props.summary], () => heading.value?.$el.focus(), { flush: 'post' })
 function retryProfile() {
   heading.value?.$el.focus()
   void load()
 }
 function retryVerification() {
-  verificationHeading.value?.$el.focus()
+  verificationStatus.value?.[0]?.focus()
   reload()
-}
-const statusLabels = {
-  PENDING: 'En cours de vérification',
-  APPROVED: 'Accepté',
-  REJECTED: 'Refusé',
 }
 const statusStyles = {
   PENDING: 'text-epolia-text-secondary',
@@ -274,7 +284,16 @@ const statusStyles = {
   grid-column: 1/-1;
 }
 .profile-tag {
-  @apply mt-epolia-2xs min-h-0 rounded-full border-transparent text-epolia-body-small text-epolia-primary;
+  @apply mt-epolia-2xs min-h-0 rounded-full border-transparent text-epolia-body-small;
+}
+.study-status {
+  @apply flex flex-wrap items-center justify-between gap-x-epolia-xs pb-epolia-xs;
+  margin-top: calc(-1 * var(--spacing-epolia-xs));
+}
+@container (min-width: 17rem) {
+  .study-status {
+    padding-inline-start: calc(2.25rem + var(--spacing-epolia-sm));
+  }
 }
 .profile-row {
   display: flex;
