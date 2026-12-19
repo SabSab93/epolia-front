@@ -47,12 +47,14 @@
       </RouterView>
       <template v-if="active.id !== 'summary'">
         <BaseButton
+          v-if="active.id !== 'verification'"
           label="Enregistrer et finir plus tard"
           variant="secondary"
           :disabled="busy"
           @click="finishLater"
         />
         <div
+          v-if="active.id !== 'verification' || !online"
           v-show="automatic || unsaved || pending || failed || savedAt"
           ref="saveFeedback"
           tabindex="-1"
