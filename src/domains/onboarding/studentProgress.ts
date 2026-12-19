@@ -75,7 +75,7 @@ export async function loadStudentProgress(signal: AbortSignal, educationId?: str
       label: 'Identité',
       detail: [
         !profile.requiresCitySelection && city,
-        radius && 'se déplace jusqu’à ' + radius + ' km',
+        radius && 'se déplace jusqu’à ' + radius + '\u00a0km',
       ]
         .filter(Boolean)
         .join(' · '),

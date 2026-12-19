@@ -1,4 +1,4 @@
-import { computed, provide, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, provide, ref, useTemplateRef, watch } from 'vue'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
 import type BaseTitle from '@/shared/components/BaseTitle.vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -53,6 +53,14 @@ export function useStudentOnboarding() {
   const editingFromSummary = computed(
     () => active.value?.id !== 'summary' && route.query.returnTo === 'summary',
   )
+  function canGoBackToSummary() {
+    return editingFromSummary.value && router.options.history.state.fromStudentSummary === true
+  }
+  function onBackClick(event: MouseEvent) {
+    if (!canGoBackToSummary()) return
+    event.preventDefault()
+    router.back()
+  }
   const backTo = computed(() => {
     if (returnToVerification.value) return verificationDestination
     if (editingFromSummary.value) return destinationForStep('summary')
@@ -118,15 +126,26 @@ export function useStudentOnboarding() {
       }
     }
   }
-  function restoreSummary(rows: IStudentSummaryRow[]) {
+  let editedStep: string | undefined
+  watch([active, editingFromSummary], ([step], [previousStep, wasEditing]) => {
+    editedStep = step?.id === 'summary' && wasEditing ? previousStep?.id : undefined
+  })
+  async function restoreSummary(rows: IStudentSummaryRow[]) {
     for (const row of rows) completed.value[row.id] = row.complete
+    if (!editedStep) return
+    await nextTick()
+    if (document.activeElement === heading.value?.$el) {
+      document.querySelector<HTMLElement>(`[data-summary-step="${editedStep}"]`)?.focus()
+    }
   }
   function advanceAfterSave(recordId?: string, complete = true) {
     if (!active.value) return
     draft.markSaved()
     restoreStep(complete, recordId)
     if (editingFromSummary.value) {
-      void router.replace(destinationForStep('summary'))
+      // A direct edit URL has no summary entry to return to.
+      if (canGoBackToSummary()) router.back()
+      else void router.replace(destinationForStep('summary'))
       return
     }
     if (returnToVerification.value) {
@@ -150,6 +169,7 @@ export function useStudentOnboarding() {
     active,
     replay,
     backTo,
+    onBackClick,
     backLabel,
     stepCounter: computed(
       () => `Étape ${index.value + 1} sur ${studentSteps.length} · ${active.value?.label}`,

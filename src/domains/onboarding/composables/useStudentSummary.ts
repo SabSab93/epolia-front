@@ -29,8 +29,8 @@ export function useStudentSummary(onProgress: (rows: IStudentSummaryRow[]) => vo
       const { rows: result } = await loadStudentProgress(request.signal, records?.value.studies)
       if (request.signal.aborted) return
       rows.value = result
-      onProgress(result)
       state.value = 'ready'
+      onProgress(result)
     } catch {
       if (!request.signal.aborted) state.value = 'error'
     }
@@ -39,6 +39,7 @@ export function useStudentSummary(onProgress: (rows: IStudentSummaryRow[]) => vo
   function editDestination(id: SummaryStepTypes) {
     return {
       ...stepDestination(id),
+      state: { fromStudentSummary: true },
       query: { returnTo: 'summary', ...(isStudentReplay(route.query) ? { recommencer: '1' } : {}) },
     }
   }

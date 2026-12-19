@@ -11,6 +11,7 @@
           :replace="editingFromSummary"
           :aria-label="backLabel"
           class="flex min-h-12 min-w-12 items-center justify-center justify-self-start rounded-epolia focus-visible:outline-2 focus-visible:outline-epolia-primary"
+          @click.capture.left.exact="onBackClick"
         >
           <img :src="backIcon" alt="" />
         </RouterLink>
@@ -114,6 +115,7 @@ const {
   active,
   replay,
   backTo,
+  onBackClick,
   backLabel,
   stepCounter,
   progress,

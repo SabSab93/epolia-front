@@ -10,14 +10,18 @@
   </div>
   <template v-else>
     <BaseCard>
-      <ul class="divide-y divide-epolia-border">
+      <ul class="@container divide-y divide-epolia-border">
         <li
           v-for="row in rows"
           :key="row.id"
-          class="flex items-center gap-epolia-xs py-epolia-sm first:pt-0 last:pb-0"
+          class="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-epolia-xs py-epolia-sm first:pt-0 last:pb-0 @max-[17rem]:grid-cols-[auto_minmax(0,1fr)] @max-[12rem]:block"
         >
-          <BaseIcon :icon="icons[row.id]" :size="20" class="text-epolia-primary" />
-          <div class="min-w-0 flex-1">
+          <BaseIcon
+            :icon="icons[row.id]"
+            :size="20"
+            class="text-epolia-primary @max-[12rem]:hidden"
+          />
+          <div class="min-w-0 wrap-anywhere">
             <p class="font-semibold">{{ row.label }}</p>
             <p v-if="row.detail" class="text-epolia-body-small text-epolia-text-secondary">
               {{ row.detail }}
@@ -25,10 +29,10 @@
             <BaseTag v-if="!row.complete" label="À compléter" variant="warning" />
           </div>
           <RouterLink
-            replace
+            :data-summary-step="row.id"
             :to="editDestination(row.id)"
             :aria-label="'Modifier ' + row.label"
-            class="flex min-h-12 items-center rounded-epolia font-semibold text-epolia-primary focus-visible:outline-2 focus-visible:outline-epolia-primary"
+            class="flex min-h-12 items-center w-fit max-w-full justify-self-start rounded-epolia wrap-anywhere font-semibold text-epolia-primary focus-visible:outline-2 focus-visible:outline-epolia-primary @max-[17rem]:col-start-2"
           >
             Modifier
           </RouterLink>
