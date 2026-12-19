@@ -117,15 +117,25 @@ it('links an unrecognized city to the identity step and counts it only once', as
   expect(button(wrapper, 'Publier mon profil')).toBeUndefined()
 })
 
-it('lists what is missing in French and hides the publish button', async () => {
+it('keeps the resume link with progress instead of listing missing fields', async () => {
   vi.mocked(loadStudentPublication).mockResolvedValue({
     status: 'DRAFT',
     missing: ['travelRadiusKm', 'verification', 'somethingNew'],
   })
   const wrapper = await mountCard()
 
-  expect(wrapper.text()).toContain('Votre rayon de déplacement')
-  expect(wrapper.text()).toContain('Un autre élément de votre profil')
+  const cards = wrapper.findAll('.base-card')
+  expect(cards[0]!.text()).toContain(
+    'Terminez votre inscription pour pouvoir publier votre profil.',
+  )
+  expect(cards[0]!.find('a').exists()).toBe(false)
+  const progress = cards[1]!
+  expect(progress.text()).toContain('Profil à compléter')
+  expect(progress.text()).toContain('Il vous reste quelques étapes pour compléter votre profil.')
+  expect(progress.getComponent(RouterLinkStub).props('to')).toEqual({ name: 'student-resume' })
+  expect(progress.text()).not.toContain('Il manque encore')
+  expect(progress.find('ul').exists()).toBe(false)
+  expect(wrapper.findAllComponents(RouterLinkStub)).toHaveLength(1)
   expect(button(wrapper, 'Publier mon profil')).toBeUndefined()
 })
 
@@ -186,6 +196,8 @@ it('asks to finish the onboarding when the profile does not exist yet', async ()
   vi.mocked(loadStudentPublication).mockResolvedValue(null)
   const wrapper = await mountCard()
   expect(wrapper.text()).toContain('Terminez votre inscription')
+  expect(wrapper.text()).toContain('Profil à compléter')
+  expect(wrapper.find('.base-progress-bar').exists()).toBe(false)
   expect(wrapper.getComponent(RouterLinkStub).props('to')).toEqual({ name: 'student-resume' })
 })
 
@@ -201,7 +213,7 @@ it('offers to retry when the state cannot be loaded', async () => {
   expect(wrapper.text()).toContain('Profil non publié')
 })
 
-it('points to the certificate card instead of listing the certificate again', async () => {
+it('explains a pending certificate without offering another registration', async () => {
   vi.mocked(loadStudentPublication).mockResolvedValue({
     status: 'DRAFT',
     missing: ['verification'],
@@ -209,6 +221,7 @@ it('points to the certificate card instead of listing the certificate again', as
   const wrapper = await mountCard()
   expect(wrapper.text()).toContain('une fois votre justificatif accepté')
   expect(wrapper.text()).not.toContain('Il manque encore')
+  expect(wrapper.findComponent(RouterLinkStub).exists()).toBe(false)
   expect(button(wrapper, 'Publier mon profil')).toBeUndefined()
 })
 
@@ -227,9 +240,8 @@ it('shows how complete the profile is, out of the 7 requirements of the API', as
     missing: ['description'],
   })
   const wrapper = await mountCard()
-  expect(wrapper.text()).toContain('Complétez-le pour pouvoir le publier')
-  expect(wrapper.text()).toContain('Profil complété à 86 %')
-  expect(wrapper.text()).toContain('Votre présentation')
+  expect(wrapper.text()).toContain('Terminez votre inscription')
+  expect(wrapper.text()).toContain('86 %')
   expect(wrapper.get('.base-progress-bar-fill').attributes('style')).toContain('inline-size: 86%')
 })
 
@@ -239,8 +251,8 @@ it('counts the certificate in the completion without listing it', async () => {
     missing: ['description', 'verification'],
   })
   const wrapper = await mountCard()
-  expect(wrapper.text()).toContain('Profil complété à 71 %')
-  expect(wrapper.findAll('li')).toHaveLength(1)
+  expect(wrapper.text()).toContain('71 %')
+  expect(wrapper.findAll('li')).toHaveLength(0)
 })
 
 it('hides the completion once nothing is missing', async () => {
@@ -301,9 +313,9 @@ it('distinguishes a missing upload from a decision still pending or refused', as
   })
   const wrapper = await mountCard(true)
   expect(wrapper.text()).toContain('Reprendre votre inscription')
-  expect(wrapper.text()).toContain('Complétez-le')
+  expect(wrapper.text()).toContain('Terminez votre inscription')
   await wrapper.setProps({ needsResume: false })
-  expect(wrapper.text()).not.toContain('Complétez-le')
+  expect(wrapper.text()).not.toContain('Terminez votre inscription')
   await flushPromises()
   expect(wrapper.text()).not.toContain('Reprendre votre inscription')
   expect(button(wrapper, 'Publier mon profil')).toBeUndefined()
@@ -317,13 +329,15 @@ it('offers resume when prices are incomplete even if publication has no gaps', a
   })
   const wrapper = await mountCard(true)
   expect(wrapper.text()).toContain('Reprendre votre inscription')
+  expect(wrapper.text()).not.toContain('100 %')
+  expect(wrapper.text()).not.toContain('Terminez votre inscription')
   expect(publishStudentProfile).not.toHaveBeenCalled()
 })
 
 it('shows completion only when the server reports missing requirements', async () => {
   vi.mocked(loadStudentPublication).mockResolvedValue({ status: 'DRAFT', missing: ['description'] })
   const incomplete = await mountCard(true)
-  expect(incomplete.text()).toContain('Profil complété à')
+  expect(incomplete.text()).toContain('Profil à compléter')
   expect(button(incomplete, 'Publier mon profil')).toBeUndefined()
   vi.mocked(loadStudentPublication).mockResolvedValue({
     status: 'DRAFT',
@@ -331,7 +345,7 @@ it('shows completion only when the server reports missing requirements', async (
     publicationPreview,
   })
   const complete = await mountCard()
-  expect(complete.text()).not.toContain('Profil complété à')
+  expect(complete.text()).not.toContain('Profil à compléter')
   expect(button(complete, 'Publier mon profil')).toBeDefined()
   expect(publishStudentProfile).not.toHaveBeenCalled()
 })
