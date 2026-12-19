@@ -580,3 +580,36 @@ describe('adding a role to the current account', () => {
     expect(router.currentRoute.value.name).toBe('login')
   })
 })
+
+it.each([true, false])(
+  'uses the customer link after restore only if still open (stay: %s)',
+  async (stay) => {
+    const account = deferred<Response>()
+    vi.mocked(readAccessToken).mockResolvedValue('stored-token')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => account.promise),
+    )
+    const { pinia, router, auth } = setup()
+    await router.push('/?profile=CUSTOMER')
+    const wrapper = mount(App, { global: { plugins: [pinia, router] } })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Liste des étudiants')
+    expect(auth.activeProfile).toBeUndefined()
+    if (!stay) await router.replace('/')
+    account.resolve(
+      Response.json({
+        id: 'restored',
+        email: null,
+        emailVerified: true,
+        roles: [AccountRoleEnum.Customer, AccountRoleEnum.Student],
+      }),
+    )
+    await vi.waitFor(() =>
+      expect(auth.activeProfile).toBe(stay ? AccountRoleEnum.Customer : AccountRoleEnum.Student),
+    )
+    expect(wrapper.text()).toContain(stay ? 'Profil particulier' : 'Profil étudiant')
+    expect(wrapper.find('a[href="/compte/particulier"]').exists()).toBe(stay)
+    await auth.logout()
+  },
+)
