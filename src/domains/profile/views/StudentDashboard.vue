@@ -87,7 +87,7 @@
           <BaseCard class="rounded-2xl px-3.5! py-1!">
             <div class="divide-y divide-epolia-border">
               <div v-for="row in links" :key="row.label">
-                <RouterLink :to="studentSectionLink(row.to, summary)" class="profile-row">
+                <RouterLink :to="row.to" class="profile-row">
                   <span class="row-icon"><BaseIcon :icon="row.icon" :size="20" /></span>
                   <span class="min-w-0 flex-1">
                     {{ row.label }}
@@ -185,7 +185,6 @@ import { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
 import StudentNavigation from '@/domains/profile/components/StudentNavigation.vue'
 import StudentPublicationCard from '@/domains/profile/components/StudentPublicationCard.vue'
-import { studentSectionLink } from '@/domains/profile/studentSections'
 import { useStudentDashboard } from '@/domains/profile/composables/useStudentDashboard'
 import PortfolioIcon from '~icons/material-symbols/image-outline-rounded'
 import StudentDashboardActivity from '@/domains/profile/components/StudentDashboardActivity.vue'

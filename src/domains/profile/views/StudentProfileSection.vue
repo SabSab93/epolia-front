@@ -1,6 +1,6 @@
 <template>
   <AuthLayout
-    :key="$route.name"
+    :key="$route.path"
     :title="String($route.meta.title)"
     :back-to="origin.to"
     :back-label="origin.label"

@@ -101,7 +101,7 @@ async function openDashboard(
       case '/api/student-profiles/me':
         return Response.json({ description: null, travelRadiusKm: null })
       case '/api/user-profiles/me':
-        return Response.json({ city: null })
+        return Response.json({ userId: user.id, firstName: 'Alex', lastName: null, city: null })
       case '/api/student-service-prices/me':
         return Response.json([])
       case '/api/student-service-selection/me':
@@ -489,6 +489,33 @@ it('redirects a customer to public results without requesting verification histo
     new Set(['/api/auth/me', '/api/student-profiles']),
   )
 })
+
+it.each([false, true])(
+  'targets only the education shown next to the certificate (removed: %s)',
+  async (removed) => {
+    const educations = [{ ...education, id: 'other', title: 'Design' }, education]
+    const { wrapper } = await openDashboard(
+      [{ ...documentFor('APPROVED'), educationId: education.id }],
+      { entry: 'student-profile', educations },
+    )
+    const link = () => wrapper.get('a[href^="/compte/modifier/studies"]')
+    await vi.waitFor(() => expect(link().text()).toContain(education.title))
+    if (removed) educations.pop()
+    await link().trigger('click')
+    if (removed) {
+      await vi.waitFor(() =>
+        expect(wrapper.text()).toContain('Impossible de charger vos formations'),
+      )
+      expect(wrapper.findComponent(StudentEducationForm).exists()).toBe(false)
+    } else {
+      await vi.waitFor(() =>
+        expect(wrapper.getComponent(StudentEducationForm).props('education')?.id).toBe(
+          education.id,
+        ),
+      )
+    }
+  },
+)
 
 it('sends a first certificate explicitly and returns to the profile without entering onboarding', async () => {
   const { wrapper, router, submit, fillDeposit } = await openDashboard([], {

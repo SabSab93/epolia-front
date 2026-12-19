@@ -92,7 +92,7 @@ export function createAppRouter(history: RouterHistory, pinia?: Pinia) {
           if (step.id === 'summary' || step.id === 'verification') return []
           return [
             {
-              path: step.id,
+              path: step.id === 'studies' ? 'studies/:educationId?' : step.id,
               name: 'student-edit-' + step.id,
               component: step.component,
               props: { profileEdit: true },

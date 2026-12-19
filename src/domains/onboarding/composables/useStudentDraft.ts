@@ -203,7 +203,7 @@ export function useStudentDraft(mode: 'onboarding' | 'manual' = 'onboarding') {
   onBeforeRouteLeave(guard)
   onBeforeRouteUpdate(
     (to, from) =>
-      (to.name === from.name && to.query.recommencer === from.query.recommencer) || guard(),
+      (to.path === from.path && to.query.recommencer === from.query.recommencer) || guard(),
   )
 
   function updateConnection() {
