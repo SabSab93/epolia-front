@@ -55,6 +55,7 @@
       <BaseButton
         v-if="canPublish"
         label="Publier mon profil"
+        :disabled="detailsUnavailable"
         :loading="saving"
         class="w-full"
         @click="publish"
@@ -128,7 +129,11 @@ import BaseProgressBar from '@/shared/components/BaseProgressBar.vue'
 import BaseTitle from '@/shared/components/BaseTitle.vue'
 
 const emit = defineEmits<{ refreshDetails: [] }>()
-const props = defineProps<{ needsResume?: boolean; compact?: boolean }>()
+const props = defineProps<{
+  needsResume?: boolean
+  compact?: boolean
+  detailsUnavailable?: boolean
+}>()
 const heading = useTemplateRef<InstanceType<typeof BaseTitle>>('heading')
 function retry() {
   heading.value?.$el.focus()

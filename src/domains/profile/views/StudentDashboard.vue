@@ -58,6 +58,7 @@
         <StudentPublicationCard
           :compact="!summary"
           :needs-resume="needsResume"
+          :details-unavailable="pending || failed"
           @refresh-details="load"
         />
         <section class="grid min-w-0 gap-epolia-xs">

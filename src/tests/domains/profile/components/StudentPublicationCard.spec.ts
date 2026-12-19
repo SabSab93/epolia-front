@@ -6,6 +6,7 @@ import {
   unpublishStudentProfile,
 } from '@/domains/profile/api/studentPublicationApi'
 import StudentPublicationCard from '@/domains/profile/components/StudentPublicationCard.vue'
+import { deferred } from '@/tests/deferred'
 import { ApiError } from '@/shared/api/apiClient'
 import BaseModal from '@/shared/components/BaseModal.vue'
 
@@ -79,6 +80,15 @@ it('requires a new click on refreshed values after a conflict', async () => {
   expect(wrapper.text()).not.toContain('Grenoble')
   expect(wrapper.text()).not.toContain('Ajaccio')
   expect(wrapper.emitted('refreshDetails')).toHaveLength(1)
+  const refresh = deferred<void>()
+  await wrapper.setProps({ detailsUnavailable: true })
+  const restored = refresh.promise.then(() => wrapper.setProps({ detailsUnavailable: false }))
+  expect(button(wrapper, 'Publier mon profil')!.element.disabled).toBe(true)
+  await button(wrapper, 'Publier mon profil')!.trigger('click')
+  expect(publishStudentProfile).toHaveBeenCalledOnce()
+  refresh.resolve()
+  await restored
+  expect(button(wrapper, 'Publier mon profil')!.element.disabled).toBe(false)
   expect(document.activeElement?.textContent).toContain('Vos informations ont changé.')
   expect(publishStudentProfile).toHaveBeenCalledOnce()
   await button(wrapper, 'Publier mon profil')!.trigger('click')

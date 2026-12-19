@@ -53,6 +53,7 @@ export function useStudentDashboard(summary: () => boolean) {
     request?.abort()
     request = new AbortController()
     const { signal } = request
+    details.value = undefined
     pending.value = true
     failed.value = false
     try {
