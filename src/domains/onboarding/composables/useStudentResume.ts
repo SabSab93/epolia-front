@@ -12,6 +12,7 @@ import {
 export function useStudentResume() {
   const router = useRouter()
   const auth = useAuthStore()
+  const fromAccount = router.currentRoute.value.query.entry === 'account' && auth.hasBothProfiles
   const stepIndex = ref(-1)
   const step = computed(() => studentSteps[stepIndex.value])
   const failed = ref(false)
@@ -32,7 +33,9 @@ export function useStudentResume() {
       }
       const next = rows.find((row) => !row.complete)
       if (!next) {
-        await router.replace(stepDestination('summary'))
+        await router.replace(
+          fromAccount ? { name: 'student-dashboard' } : stepDestination('summary'),
+        )
         return
       }
       const destination = next.id === 'verification' && needsEducationChoice ? 'studies' : next.id

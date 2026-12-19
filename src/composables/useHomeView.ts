@@ -10,9 +10,7 @@ export function useHomeView() {
   const signingOut = ref(false)
   const signedOut = ref(false)
   const checkingSession = computed(() => auth.isRestoring && auth.status !== 'unavailable')
-  const showCustomerNavigation = computed(
-    () => auth.user?.emailVerified && auth.user.roles.includes(AccountRoleEnum.Customer),
-  )
+  const showCustomerNavigation = computed(() => auth.activeProfile === AccountRoleEnum.Customer)
 
   onMounted(() => content.value?.focus())
 

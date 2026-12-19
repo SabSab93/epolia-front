@@ -12,7 +12,15 @@
           <span class="hero-rays"></span>
         </div>
         <div class="flex flex-wrap items-center justify-between gap-epolia-xs pt-epolia-sm">
-          <span class="font-epolia-heading text-[1.625rem] font-extrabold">epolia.</span>
+          <div>
+            <span class="font-epolia-heading text-[1.625rem] font-extrabold">epolia.</span>
+            <p
+              v-if="auth.hasBothProfiles"
+              class="text-epolia-body-small text-epolia-text-secondary"
+            >
+              {{ showCustomerNavigation ? 'Profil particulier' : 'Profil étudiant' }}
+            </p>
+          </div>
           <div class="ms-auto flex max-w-full flex-wrap items-center justify-end gap-epolia-xs">
             <AppHeader class="w-auto!" />
             <BaseButton

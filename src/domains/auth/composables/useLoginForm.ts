@@ -1,6 +1,7 @@
 import { computed, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRouter, type RouteLocationNormalizedLoaded } from 'vue-router'
 import { useContactReturn } from '@/domains/auth/composables/useContactReturn'
+import { sessionDestination } from '@/domains/auth/accountRole'
 import { isValidEmail } from '@/domains/auth/email'
 import { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
@@ -109,7 +110,9 @@ export function useLoginForm() {
       await router.replace({ name: 'email-verification', query: contactQuery.value })
       return
     }
-    await router.replace(returnProfile.value ?? { name: student ? 'student-resume' : 'home' })
+    await router.replace(
+      returnProfile.value ?? sessionDestination(auth.activeProfile, auth.hasBothProfiles),
+    )
   }
 
   return {

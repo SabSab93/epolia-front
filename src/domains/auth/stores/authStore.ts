@@ -9,6 +9,7 @@ import {
   requestVerificationCode,
   verifyEmailCode as verifyEmailCodeRequest,
 } from '@/domains/auth/api/authApi'
+import { useActiveProfile } from '@/domains/auth/composables/useActiveProfile'
 import type { AuthSessionDto } from '@/domains/auth/models/dtos/authSession.dto'
 import type { LoginInputDto } from '@/domains/auth/models/dtos/loginInput.dto'
 import type { RegisterInputDto } from '@/domains/auth/models/dtos/registerInput.dto'
@@ -34,6 +35,7 @@ function ensureNotAborted(signal: AbortSignal) {
 
 export const useAuthStore = defineStore('auth', () => {
   const user = ref<AuthUserType | null>(null)
+  const { activeProfile, hasBothProfiles, selectProfile, resetProfile } = useActiveProfile(user)
   const status = ref<SessionStatusType>('idle')
   const removalFailed = ref(false)
   const persistenceFailed = ref(false)
@@ -88,6 +90,7 @@ export const useAuthStore = defineStore('auth', () => {
     cancelRestoration()
     accessToken = null
     storageRead = true
+    resetProfile()
     user.value = null
     persistenceFailed.value = false
     recordDelivery()
@@ -181,6 +184,7 @@ export const useAuthStore = defineStore('auth', () => {
           }
           accessToken = session.accessToken
           storageRead = true
+          resetProfile()
           user.value = session.user
           recordDelivery(session.emailVerificationSent)
           status.value = 'authenticated'
@@ -310,6 +314,9 @@ export const useAuthStore = defineStore('auth', () => {
 
   return {
     user,
+    activeProfile,
+    hasBothProfiles,
+    selectProfile,
     status,
     removalFailed,
     persistenceFailed,
