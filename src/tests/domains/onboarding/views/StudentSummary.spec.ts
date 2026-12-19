@@ -98,7 +98,10 @@ async function setup(
   })
   const router = createAppRouter(createMemoryHistory(), pinia)
   await router.push({ name: entry })
-  const wrapper = mount(RouterView, { global: { plugins: [pinia, router] } })
+  const wrapper = mount(RouterView, {
+    attachTo: document.body,
+    global: { plugins: [pinia, router] },
+  })
   await flushPromises()
   function action(label: string) {
     return wrapper.findAll('button').find((button) => button.text() === label)!
@@ -176,7 +179,7 @@ it('opens the private summary when every saved step is complete', async () => {
 it('reads each saved step once and leaves the draft unpublished', async () => {
   const { wrapper, router, request, action } = await setup()
   expect(wrapper.get('h1').text()).toBe('Vérifiez votre profil')
-  expect(wrapper.text()).toContain('Grenoble (38) · se déplace jusqu’à 10 km')
+  expect(wrapper.text()).toContain('Grenoble (38) · se déplace jusqu’à 10\u00a0km')
   expect(wrapper.text()).toContain('Master informatique · Grenoble INP')
   expect(wrapper.text()).toContain('Envoyé')
   expect(wrapper.text()).not.toContain('Vérification en cours')
@@ -205,9 +208,38 @@ it('offers one accessible edit link per step and reloads the updated radius on r
   expect(wrapper.get('header a').attributes('href')).toBe('/compte/parcours-etudiant/summary')
   await wrapper.get('input[value="15"]').setValue()
   await wrapper.get('form').trigger('submit')
-  await vi.waitFor(() => expect(wrapper.text()).toContain('se déplace jusqu’à 15 km'))
+  await vi.waitFor(() => expect(wrapper.text()).toContain('se déplace jusqu’à 15\u00a0km'))
   expect(router.currentRoute.value.name).toBe('student-summary')
+  expect(document.activeElement).toBe(wrapper.get('a[aria-label="Modifier Identité"]').element)
   expect(action('Terminer mon inscription').attributes('disabled')).toBeUndefined()
+})
+
+it.each(['browser', 'header'])(
+  'returns from an edit via the %s without skipping or duplicating the summary',
+  async (method) => {
+    const { wrapper, router } = await setup()
+    await router.push({ name: 'student-identity' })
+    await router.push({ name: 'student-summary' })
+    await flushPromises()
+    const edit = 'a[aria-label="Modifier Justificatif"]'
+    await wrapper.get(edit).trigger('click')
+    await vi.waitFor(() =>
+      expect(wrapper.get('header a').attributes('aria-label')).toBe('Retour au récapitulatif'),
+    )
+    if (method === 'browser') router.back()
+    else await wrapper.get('header a').trigger('click')
+    await vi.waitFor(() => expect(document.activeElement).toBe(wrapper.get(edit).element))
+    router.back()
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-identity'))
+  },
+)
+
+it('returns from a direct edit link even without a previous summary entry', async () => {
+  const { wrapper, router } = await setup({}, AccountRoleEnum.Student, 'student-dashboard')
+  await router.push({ name: 'student-verification', query: { returnTo: 'summary' } })
+  await flushPromises()
+  await wrapper.get('header a').trigger('click')
+  await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-summary'))
 })
 
 it('allows leaving an incomplete draft, including before profile creation', async () => {
