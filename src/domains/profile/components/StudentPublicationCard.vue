@@ -3,18 +3,13 @@
     class="rounded-2xl px-3.5!"
     :class="{ 'bg-epolia-secondary-hover! border-transparent! py-2!': compact }"
   >
-    <BaseTitle
-      ref="heading"
-      tabindex="-1"
-      level="h2"
-      :class="error ? 'font-epolia-body! text-epolia-body! font-semibold!' : 'sr-only'"
-    >
+    <BaseTitle ref="heading" tabindex="-1" level="h2" :class="{ 'sr-only': !error }">
       Visibilité du profil
     </BaseTitle>
     <!-- Always on the page so that screen readers announce the new state after an action. -->
     <div v-if="!compact" role="status" aria-atomic="true">
       <template v-if="!loading && !error && publication">
-        <p class="text-epolia-body font-semibold">{{ state.label }}</p>
+        <BaseTitle level="h2">{{ state.label }}</BaseTitle>
         <p v-if="state.detail" class="text-epolia-body-small text-epolia-text-secondary">
           {{ state.detail }}
         </p>
@@ -103,7 +98,7 @@
   </BaseCard>
 
   <BaseCard v-if="showCompletion && !compact" class="rounded-2xl p-3.5!">
-    <p class="text-epolia-body-small font-semibold">Profil complété à {{ completion }} %</p>
+    <BaseTitle level="h2">Profil complété à {{ completion }} %</BaseTitle>
     <BaseProgressBar :value="completion" />
     <div v-if="missingLabels.length > 0">
       <p class="text-epolia-body-small">Il manque encore :</p>

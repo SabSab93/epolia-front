@@ -81,6 +81,9 @@ const button = (wrapper: ReturnType<typeof mount>, label: string) =>
 it('offers to upload a certificate when none was sent yet', async () => {
   const { wrapper, push } = mountDashboard(null)
   expect(wrapper.get('.dashboard-header').text()).toContain('epolia.')
+  expect(wrapper.get('h1.base-title').text()).toBe('Tableau de bord')
+  expect(wrapper.get('section h2.base-title').text()).toBe('Gestion du profil')
+  expect(wrapper.get('h3.base-title').text()).toBe('Justificatif étudiant')
   expect(wrapper.find('.dashboard-header img').exists()).toBe(false)
   expect(button(wrapper, 'Voir le statut')).toBeUndefined()
 

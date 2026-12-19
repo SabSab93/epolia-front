@@ -10,17 +10,12 @@
         <span v-if="!summary" class="font-epolia-heading text-[1.625rem] font-extrabold"
           >epolia.</span
         >
-        <BaseTitle
-          ref="heading"
-          level="h1"
-          tabindex="-1"
-          class="min-w-0 flex-1 font-epolia-body! text-[1.125rem]! font-semibold! outline-none"
-        >
+        <BaseTitle ref="heading" level="h1" tabindex="-1" class="min-w-0 flex-1 outline-none">
           {{ summary ? 'Mon profil' : 'Tableau de bord' }}
         </BaseTitle>
         <div class="shrink-0"><AppHeader :settings="summary" /></div>
       </div>
-      <div class="grid gap-epolia-md pt-1 pb-epolia-lg">
+      <div class="grid gap-epolia-md pt-epolia-2xs pb-epolia-lg">
         <div
           class="flex flex-wrap items-center gap-epolia-sm"
           :class="{ 'rounded-2xl border border-epolia-border bg-epolia-surface p-3.5': summary }"
@@ -33,33 +28,25 @@
           <template v-else>
             <BaseAvatar v-if="initials" alt="" :initials="initials" :size="summary ? 'lg' : 'md'" />
             <div class="min-w-0 flex-1 basis-32 wrap-anywhere">
-              <p class="text-[1.125rem] leading-6 font-semibold">
+              <BaseTitle level="h2">
                 {{
                   summary
                     ? shortName || 'Profil étudiant'
                     : 'Bonjour' + (firstName ? ' ' + firstName : '')
                 }}
-              </p>
+              </BaseTitle>
               <p v-if="education" class="mt-1 text-epolia-body-small text-epolia-text-secondary">
                 {{ education }}
               </p>
-              <p
-                v-if="verifiedEducation"
-                class="mt-1 flex w-fit items-center gap-1 rounded-full bg-epolia-secondary-hover px-2 py-1 text-xs font-medium text-epolia-primary"
-              >
-                <BaseIcon :icon="VerifiedIcon" :size="20" class="size-4!" />Justificatif accepté
-              </p>
+              <BaseTag v-if="verifiedEducation" label="Justificatif accepté" class="profile-tag">
+                <template #icon><BaseIcon :icon="VerifiedIcon" :size="20" /></template>
+              </BaseTag>
             </div>
           </template>
         </div>
         <StudentPublicationCard :compact="!summary" :needs-resume="needsResume" />
         <section class="grid min-w-0 gap-epolia-xs">
-          <BaseTitle
-            level="h2"
-            class="font-epolia-body! text-[1.125rem]! font-semibold!"
-            :class="{ 'sr-only': summary }"
-            >Gestion du profil</BaseTitle
-          >
+          <BaseTitle level="h2" :class="{ 'sr-only': summary }">Gestion du profil</BaseTitle>
           <BaseCard class="rounded-2xl px-3.5! py-1!">
             <div class="divide-y divide-epolia-border">
               <RouterLink
@@ -71,22 +58,17 @@
                 <span class="row-icon"><BaseIcon :icon="row.icon" :size="20" /></span>
                 <span class="min-w-0 flex-1"
                   >{{ row.label }}<span v-if="row.detail" class="row-detail">{{ row.detail }}</span
-                  ><span
+                  ><BaseTag
                     v-if="row.to === 'student-studies' && validUntil && verifiedEducation"
-                    class="mt-1 block w-fit rounded-full bg-epolia-secondary-hover px-2 py-1 text-xs text-epolia-primary"
-                    >Valide jusqu’au {{ validUntil }}</span
-                  ></span
-                >
+                    class="profile-tag"
+                    :label="'Valide jusqu’au ' + validUntil"
+                /></span>
                 <BaseIcon :icon="ChevronIcon" :size="20" class="text-epolia-text-secondary" />
               </RouterLink>
               <div class="profile-row flex-wrap">
                 <span class="row-icon"><BaseIcon :icon="SchoolIcon" :size="20" /></span>
                 <div class="min-w-0 flex-1 basis-28">
-                  <BaseTitle
-                    ref="verificationHeading"
-                    tabindex="-1"
-                    level="h3"
-                    class="font-epolia-body! text-epolia-body! font-medium!"
+                  <BaseTitle ref="verificationHeading" tabindex="-1" level="h3"
                     >Justificatif étudiant</BaseTitle
                   >
                   <div
@@ -179,6 +161,7 @@ import BaseCard from '@/shared/components/BaseCard.vue'
 import BaseIcon from '@/shared/components/BaseIcon.vue'
 import BaseLoader from '@/shared/components/BaseLoader.vue'
 import BaseModal from '@/shared/components/BaseModal.vue'
+import BaseTag from '@/shared/components/BaseTag.vue'
 import BaseTitle from '@/shared/components/BaseTitle.vue'
 
 const props = defineProps<{ summary?: boolean }>()
@@ -224,12 +207,20 @@ const statusStyles = {
 }
 </script>
 <style scoped>
+@reference "@/assets/main.css";
 .dashboard-header {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(3rem, 1fr);
+  grid-template-columns: minmax(0, 1fr) 3rem;
+  padding-bottom: var(--spacing-epolia-sm);
 }
 .dashboard-header > div {
-  justify-self: end;
+  grid-area: 1/2;
+}
+.dashboard-header h1 {
+  grid-column: 1/-1;
+}
+.profile-tag {
+  @apply mt-epolia-2xs min-h-0 rounded-full border-transparent text-epolia-body-small text-epolia-primary;
 }
 .profile-row {
   display: flex;
@@ -268,17 +259,6 @@ const statusStyles = {
   }
   a.profile-row {
     text-decoration: underline;
-  }
-}
-@container (max-width: 20rem) {
-  .dashboard-header {
-    grid-template-columns: minmax(0, 1fr) 3rem;
-  }
-  .dashboard-header > div {
-    grid-area: 1/2;
-  }
-  .dashboard-header h1 {
-    grid-column: 1/-1;
   }
 }
 </style>
