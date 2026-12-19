@@ -73,11 +73,19 @@ export function useStudentDashboard(summary: () => boolean) {
   const shortName = computed(() =>
     lastInitial.value ? firstName.value + ' ' + lastInitial.value + '.' : firstName.value,
   )
+  const linkedEducation = computed(() =>
+    details.value?.studies.find((item) => item.id === history.verification.value?.educationId),
+  )
+  const verifiedEducation = computed(
+    () =>
+      !!linkedEducation.value &&
+      history.verification.value?.status === 'APPROVED' &&
+      history.allowsPublicProfile.value,
+  )
   const education = computed(() => {
     const studies = details.value?.studies ?? []
-    const linked = studies.find((item) => item.id === history.verification.value?.educationId)
     const current = studies.filter(isCompleteCurrentEducation)
-    const study = linked ?? (current.length === 1 ? current[0] : undefined)
+    const study = linkedEducation.value ?? (current.length === 1 ? current[0] : undefined)
     return [study?.title, study?.school].filter(Boolean).join(' · ')
   })
   const services = computed(() => {
@@ -159,6 +167,7 @@ export function useStudentDashboard(summary: () => boolean) {
     shortName,
     initials,
     education,
+    verifiedEducation,
     links,
     needsResume,
     pending,

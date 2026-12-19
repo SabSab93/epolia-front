@@ -253,8 +253,9 @@ const state = computed(() => {
   if (missing > 0) {
     return {
       label: 'Profil non publié',
-      detail:
-        'Les particuliers ne voient pas encore votre profil. Complétez-le pour pouvoir le publier.',
+      detail: showResume.value
+        ? 'Les particuliers ne voient pas encore votre profil. Complétez-le pour pouvoir le publier.'
+        : 'Les particuliers ne voient pas encore votre profil.',
     }
   }
   return {

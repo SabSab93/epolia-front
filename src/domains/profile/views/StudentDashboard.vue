@@ -47,7 +47,7 @@
                 {{ education }}
               </p>
               <p
-                v-if="verification?.status === 'APPROVED' && allowsPublicProfile"
+                v-if="verifiedEducation"
                 class="mt-1 flex w-fit items-center gap-1 rounded-full bg-epolia-secondary-hover px-2 py-1 text-xs font-medium text-epolia-primary"
               >
                 <BaseIcon :icon="VerifiedIcon" :size="20" class="size-4!" />Justificatif accepté
@@ -75,12 +75,7 @@
                 <span class="min-w-0 flex-1"
                   >{{ row.label }}<span v-if="row.detail" class="row-detail">{{ row.detail }}</span
                   ><span
-                    v-if="
-                      row.to === 'student-studies' &&
-                      validUntil &&
-                      verification?.status === 'APPROVED' &&
-                      allowsPublicProfile
-                    "
+                    v-if="row.to === 'student-studies' && validUntil && verifiedEducation"
                     class="mt-1 block w-fit rounded-full bg-epolia-secondary-hover px-2 py-1 text-xs text-epolia-primary"
                     >Valide jusqu’au {{ validUntil }}</span
                   ></span
@@ -204,7 +199,7 @@ const {
   failed,
   load,
   verification,
-  allowsPublicProfile,
+  verifiedEducation,
   loading,
   error,
   reload,
