@@ -1,5 +1,5 @@
 <template>
-  <div class="flex min-h-dvh flex-col bg-epolia-page text-epolia-text">
+  <div class="student-space flex min-h-dvh flex-col bg-epolia-page text-epolia-text">
     <main
       class="epolia-screen-padding @container mx-auto w-full max-w-md flex-1 [--epolia-screen-block:0px]"
     >
@@ -252,6 +252,16 @@ const statusStyles = {
 </script>
 <style scoped>
 @reference "@/assets/main.css";
+@media (min-width: 20rem) and (min-height: 32rem) {
+  .student-space {
+    height: 100dvh;
+  }
+  .student-space > main {
+    min-height: 0;
+    overflow-y: auto;
+    scroll-padding-block: var(--spacing-epolia-sm);
+  }
+}
 .dashboard-header {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 3rem;

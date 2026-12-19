@@ -1,7 +1,7 @@
 <template>
   <nav
     aria-label="Navigation principale"
-    class="profile-navigation @container sticky bottom-0 z-10 max-[20rem]:static [@media(max-height:32rem)]:static border-t border-epolia-border bg-epolia-surface"
+    class="profile-navigation @container shrink-0 border-t border-epolia-border bg-epolia-surface"
   >
     <div class="mx-auto grid max-w-md grid-cols-1 gap-epolia-xs @min-[16rem]:grid-cols-3">
       <template v-for="item in items" :key="item.label">
