@@ -209,9 +209,12 @@ it('keeps the document local unless the student submits it explicitly', async ()
     educations: [education],
   })
   await vi.waitFor(() => expect(wrapper.findComponent(BaseUpload).exists()).toBe(true))
+  expect(button('Enregistrer et finir plus tard')).toBeUndefined()
   await fillDeposit()
+  expect(button('Enregistrer et finir plus tard')).toBeUndefined()
+  expect(wrapper.text()).not.toContain('Ces informations ne sont pas encore enregistrées.')
   for (const choice of ['Rester', 'Quitter sans enregistrer']) {
-    await button('Enregistrer et finir plus tard').trigger('click')
+    await wrapper.get('a[aria-label="Retour à Vos études"]').trigger('click')
     await vi.waitFor(() => expect(document.querySelector('[role="alertdialog"]')).toBeTruthy())
     const actions = document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')
     Array.from(actions)
@@ -223,8 +226,27 @@ it('keeps the document local unless the student submits it explicitly', async ()
       expect(wrapper.text()).toContain('certificat-fictif.pdf')
     }
   }
-  await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-dashboard'))
+  await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-studies'))
+  expect(button('Enregistrer et finir plus tard')).toBeDefined()
   expect(submit).not.toHaveBeenCalled()
+})
+
+it('keeps the offline warning without offering to save an unsent document', async () => {
+  const { wrapper, button, submit } = await openDashboard([], {
+    entry: 'student-verification',
+    educations: [education],
+  })
+  await vi.waitFor(() => expect(wrapper.findComponent(BaseUpload).exists()).toBe(true))
+  const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  try {
+    window.dispatchEvent(new Event('offline'))
+    await wrapper.get('input[name="validFrom"]').setValue('2099-09-01')
+    expect(wrapper.text()).toContain('Vous êtes hors connexion')
+    expect(button('Enregistrer et finir plus tard')).toBeUndefined()
+    expect(submit).not.toHaveBeenCalled()
+  } finally {
+    online.mockRestore()
+  }
 })
 
 it('relit la demande si un premier dépôt a été effectué entre-temps', async () => {
@@ -241,6 +263,10 @@ it('relit la demande si un premier dépôt a été effectué entre-temps', async
   expect(wrapper.findComponent(BaseUpload).exists()).toBe(false)
   expect(submit).toHaveBeenCalledExactlyOnceWith('POST', education.id, file)
   expect(button('Voir le détail')).toBeUndefined()
+  expect(button('Enregistrer et finir plus tard')).toBeUndefined()
+  await button('Continuer').trigger('click')
+  await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-services'))
+  expect(submit).toHaveBeenCalledTimes(1)
   await button('Enregistrer et finir plus tard').trigger('click')
   await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-dashboard'))
   await vi.waitFor(() => expect(button('Voir le détail')).toBeDefined())
