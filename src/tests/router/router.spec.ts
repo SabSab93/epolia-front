@@ -108,6 +108,52 @@ describe('private routes', () => {
     expect(wrapper.text()).not.toContain('Anna L.')
   })
 
+  it.each([true, false])(
+    'returns to the dashboard from availability with or without prior navigation (%s)',
+    async (viaDashboard) => {
+      const { auth, router, pinia } = setup()
+      auth.user = {
+        id: 'student',
+        roles: [AccountRoleEnum.Student],
+        email: null,
+        emailVerified: true,
+      }
+      vi.spyOn(auth, 'restore').mockResolvedValue()
+      vi.spyOn(auth, 'authenticatedFetch').mockImplementation(async (path) => {
+        if (path.startsWith('/api/student-availabilities/me')) return Response.json([])
+        throw new Error('Other dashboard data unavailable')
+      })
+      await router.push({ name: viaDashboard ? 'student-dashboard' : 'student-availabilities' })
+      const wrapper = mount(App, { attachTo: document.body, global: { plugins: [pinia, router] } })
+      if (viaDashboard) {
+        const link = wrapper.get('a[href="/compte/disponibilites"]')
+        expect(link.text()).toContain('Mes disponibilités')
+        await link.trigger('click')
+      }
+      await vi.waitFor(() => expect(wrapper.get('h1').text()).toBe('Mes disponibilités'))
+      const back = wrapper.get('header button')
+      expect(back.text()).toBe('Retour au tableau de bord')
+      await back.trigger('click')
+      await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-dashboard'))
+      expect(document.activeElement).toBe(wrapper.get('h1').element)
+    },
+  )
+
+  it('blocks customer access before requesting any calendar data', async () => {
+    const { auth, router } = setup()
+    auth.user = {
+      id: 'customer',
+      roles: [AccountRoleEnum.Customer],
+      email: null,
+      emailVerified: true,
+    }
+    vi.spyOn(auth, 'restore').mockResolvedValue()
+    const request = vi.spyOn(auth, 'authenticatedFetch')
+    await router.push('/compte/disponibilites')
+    expect(router.currentRoute.value.name).toBe('home')
+    expect(request).not.toHaveBeenCalled()
+  })
+
   it('keeps a customer-only account out of the studies form', async () => {
     vi.mocked(readAccessToken).mockResolvedValue('stored-token')
     vi.stubGlobal(

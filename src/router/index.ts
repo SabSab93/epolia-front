@@ -1,5 +1,5 @@
 import type { Pinia } from 'pinia'
-import { createRouter, type RouterHistory } from 'vue-router'
+import { createRouter, type RouterHistory, type RouteLocationRaw } from 'vue-router'
 import HomeView from '@/HomeView.vue'
 import {
   studentSteps,
@@ -16,6 +16,7 @@ declare module 'vue-router' {
     studentOnly?: boolean
     customerOnly?: boolean
     studentStep?: string
+    backLink?: { to: RouteLocationRaw; label: string }
   }
 }
 
@@ -107,7 +108,12 @@ export function createAppRouter(history: RouterHistory, pinia?: Pinia) {
       {
         path: '/compte/disponibilites',
         name: 'student-availabilities',
-        meta: { title: 'Mes disponibilités', requiresAuth: true, studentOnly: true },
+        meta: {
+          title: 'Mes disponibilités',
+          requiresAuth: true,
+          studentOnly: true,
+          backLink: { to: { name: 'student-dashboard' }, label: 'Retour au tableau de bord' },
+        },
         component: () => import('@/domains/availability/views/StudentAvailabilities.vue'),
       },
       {

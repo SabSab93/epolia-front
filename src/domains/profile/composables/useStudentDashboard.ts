@@ -1,4 +1,5 @@
 import { computed, onScopeDispose, ref } from 'vue'
+import CalendarIcon from '~icons/material-symbols/calendar-month-outline-rounded'
 import PersonIcon from '~icons/material-symbols/person-outline-rounded'
 import SchoolIcon from '~icons/material-symbols/school-rounded'
 import SkillsIcon from '~icons/material-symbols/build-rounded'
@@ -145,6 +146,12 @@ export function useStudentDashboard(summary: () => boolean) {
             to: 'student-services',
             icon: SkillsIcon,
             detail: services.value,
+          },
+          {
+            label: 'Mes disponibilités',
+            to: 'student-availabilities',
+            icon: CalendarIcon,
+            detail: '',
           },
         ],
   )

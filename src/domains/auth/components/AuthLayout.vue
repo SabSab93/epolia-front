@@ -9,8 +9,8 @@
       <BaseHeader
         :title="title"
         show-back
-        :back-label="backLabel"
-        @back="goBack(backTo, backAction)"
+        :back-label="$route.meta.backLink?.label ?? backLabel"
+        @back="goBack($route.meta.backLink?.to ?? backTo, backAction)"
       />
       <div class="min-w-0 break-words text-epolia-body">
         <slot />
