@@ -43,8 +43,23 @@
               </BaseTag>
             </div>
           </template>
+          <div v-if="summary" class="grid w-full min-w-0 gap-epolia-2xs">
+            <BaseButton
+              label="Voir mon profil comme un client"
+              disabled
+              variant="secondary"
+              aria-description="Indisponible"
+            />
+            <p class="text-center text-epolia-body-small text-epolia-text-secondary">
+              Indisponible
+            </p>
+          </div>
         </div>
-        <StudentPublicationCard :compact="!summary" :needs-resume="needsResume" />
+        <StudentPublicationCard
+          :compact="!summary"
+          :needs-resume="needsResume"
+          @refresh-details="load"
+        />
         <section class="grid min-w-0 gap-epolia-xs">
           <BaseTitle level="h2" :class="{ 'sr-only': summary }">Gestion du profil</BaseTitle>
           <BaseCard class="rounded-2xl px-3.5! py-1!">
@@ -111,9 +126,18 @@
                   @click="$router.push({ name: 'student-verification' })"
                 />
               </div>
+              <div v-if="!summary" class="profile-row">
+                <span class="row-icon"><BaseIcon :icon="PortfolioIcon" :size="20" /></span>
+                <span class="min-w-0 flex-1"
+                  >Ajouter une réalisation à mon portfolio<span class="row-detail"
+                    >Indisponible</span
+                  ></span
+                >
+              </div>
             </div>
           </BaseCard>
         </section>
+        <StudentDashboardActivity v-if="!summary" />
         <BaseCard v-if="summary" class="rounded-2xl px-3.5! py-1!">
           <div class="divide-y divide-epolia-border">
             <RouterLink class="profile-row" :to="{ name: 'student-dashboard' }">
@@ -154,6 +178,8 @@ import { useAuthStore } from '@/domains/auth/stores/authStore'
 import StudentNavigation from '@/domains/profile/components/StudentNavigation.vue'
 import StudentPublicationCard from '@/domains/profile/components/StudentPublicationCard.vue'
 import { useStudentDashboard } from '@/domains/profile/composables/useStudentDashboard'
+import PortfolioIcon from '~icons/material-symbols/image-outline-rounded'
+import StudentDashboardActivity from '@/domains/profile/components/StudentDashboardActivity.vue'
 import BaseAlert from '@/shared/components/BaseAlert.vue'
 import BaseAvatar from '@/shared/components/BaseAvatar.vue'
 import BaseButton from '@/shared/components/BaseButton.vue'

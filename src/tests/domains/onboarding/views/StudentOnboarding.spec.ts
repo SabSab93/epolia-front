@@ -80,7 +80,7 @@ it('keeps keyboard focus when a slow studies request finishes and advances only 
   await vi.waitFor(() => expect(wrapper.get('h1').text()).toBe('Étape de test'))
   expect(document.activeElement).toBe(wrapper.get('h1').element)
   expect(wrapper.get('[role="group"] [aria-live="polite"]').text()).toBe(
-    'Étape 2 sur 2 · Étape de test',
+    'Étape 2 sur 2, Étape de test',
   )
   expect(requests).toHaveBeenCalledTimes(2)
   requests.mockResolvedValueOnce(

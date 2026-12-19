@@ -87,14 +87,14 @@ export function useStudentDashboard(summary: () => boolean) {
     const studies = details.value?.studies ?? []
     const current = studies.filter(isCompleteCurrentEducation)
     const study = linkedEducation.value ?? (current.length === 1 ? current[0] : undefined)
-    return [study?.title, study?.school].filter(Boolean).join(' · ')
+    return [study?.title, study?.school].filter(Boolean).join(', ')
   })
   const services = computed(() => {
     const selection = details.value?.selection
     return selection
       ? savedServiceChoices(selection)
           .map((item) => item.label)
-          .join(' · ')
+          .join(', ')
       : ''
   })
   const rates = computed(() =>
@@ -108,7 +108,7 @@ export function useStudentDashboard(summary: () => boolean) {
           ]
         }),
       ),
-    ].join(' · '),
+    ].join(', '),
   )
 
   const links = computed(() =>

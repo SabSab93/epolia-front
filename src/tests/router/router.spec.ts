@@ -495,7 +495,7 @@ describe('adding a role to the current account', () => {
     await wrapper.get('input[name="code"]').setValue('482917')
     await wrapper.get('form').trigger('submit')
     await vi.waitFor(() => expect(wrapper.get('h1').text()).toBe('Reprendre votre inscription'))
-    expect(wrapper.text()).toContain('étape 1 sur 6 · Identité')
+    expect(wrapper.text()).toContain('étape 1 sur 6, Identité')
     await wrapper.get('main button').trigger('click')
     await vi.waitFor(() => expect(wrapper.get('h1').text()).toBe(studentSteps[0].title))
     await router.push('/')

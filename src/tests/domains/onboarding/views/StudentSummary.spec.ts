@@ -123,7 +123,7 @@ it('resumes at the first missing step after retrying a failed read', async () =>
   await action('Réessayer').trigger('click')
   await flushPromises()
   expect(wrapper.get('h1').text()).toBe('Reprendre votre inscription')
-  expect(wrapper.text()).toContain('étape 2 sur 6 · Études')
+  expect(wrapper.text()).toContain('étape 2 sur 6, Études')
   await action('Reprendre').trigger('click')
   await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-studies'))
 })
@@ -148,7 +148,7 @@ it.each([
       AccountRoleEnum.Student,
       'student-resume',
     )
-    expect(wrapper.text()).toContain('· ' + label + '.')
+    expect(wrapper.text()).toContain(', ' + label + '.')
   },
 )
 
@@ -164,7 +164,7 @@ it('resumes at identity when a legacy city is not a municipality', async () => {
     AccountRoleEnum.Student,
     'student-resume',
   )
-  expect(wrapper.text()).toContain('étape 1 sur 6 · Identité')
+  expect(wrapper.text()).toContain('étape 1 sur 6, Identité')
 })
 
 it('opens the private summary when every saved step is complete', async () => {
@@ -179,11 +179,11 @@ it('opens the private summary when every saved step is complete', async () => {
 it('reads each saved step once and leaves the draft unpublished', async () => {
   const { wrapper, router, request, action } = await setup()
   expect(wrapper.get('h1').text()).toBe('Vérifiez votre profil')
-  expect(wrapper.text()).toContain('Grenoble (38) · se déplace jusqu’à 10\u00a0km')
-  expect(wrapper.text()).toContain('Master informatique · Grenoble INP')
+  expect(wrapper.text()).toContain('Grenoble (38), se déplace jusqu’à 10\u00a0km')
+  expect(wrapper.text()).toContain('Master informatique, Grenoble INP')
   expect(wrapper.text()).toContain('Envoyé')
   expect(wrapper.text()).not.toContain('Vérification en cours')
-  expect(wrapper.text()).toContain('Domaine Informatique · 1 prestation')
+  expect(wrapper.text()).toContain('Domaine Informatique, 1 prestation')
   expect(wrapper.text()).toMatch(/Dépannage 18,50\s€\/h/)
   expect(wrapper.find('[type="checkbox"]').exists()).toBe(false)
   expect(request).toHaveBeenCalledTimes(6)

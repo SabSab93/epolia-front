@@ -45,25 +45,20 @@
       Terminez votre inscription pour pouvoir publier votre profil.
     </p>
     <template v-else>
-      <BaseAlert :message="actionError" variant="error" announcement="assertive" />
-      <template v-if="publicValues">
-        <p
-          :id="previewId"
-          ref="preview"
-          tabindex="-1"
-          class="grid gap-epolia-2xs text-epolia-body-small wrap-anywhere"
-        >
-          Ces informations seront publiques
-          <strong>{{ publicValues }}</strong>
-        </p>
-        <BaseButton
-          label="Publier mon profil"
-          :aria-describedby="previewId"
-          :loading="saving"
-          class="w-full"
-          @click="publish"
-        />
-      </template>
+      <BaseAlert
+        ref="feedback"
+        :tabindex="actionError ? -1 : undefined"
+        :message="actionError"
+        variant="error"
+        announcement="assertive"
+      />
+      <BaseButton
+        v-if="canPublish"
+        label="Publier mon profil"
+        :loading="saving"
+        class="w-full"
+        @click="publish"
+      />
       <BaseButton
         v-if="publication.status === 'VISIBLE'"
         label="Retirer mon profil"
@@ -119,7 +114,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, useId, useTemplateRef, watch } from 'vue'
+import { computed, ref, useTemplateRef, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import ChevronIcon from '~icons/material-symbols/chevron-right-rounded'
 import BaseIcon from '@/shared/components/BaseIcon.vue'
@@ -132,24 +127,15 @@ import BaseModal from '@/shared/components/BaseModal.vue'
 import BaseProgressBar from '@/shared/components/BaseProgressBar.vue'
 import BaseTitle from '@/shared/components/BaseTitle.vue'
 
+const emit = defineEmits<{ refreshDetails: [] }>()
 const props = defineProps<{ needsResume?: boolean; compact?: boolean }>()
 const heading = useTemplateRef<InstanceType<typeof BaseTitle>>('heading')
 function retry() {
   heading.value?.$el.focus()
   void reload()
 }
-const previewId = useId()
-const {
-  publicValues,
-  publication,
-  loading,
-  error,
-  saving,
-  actionError,
-  reload,
-  publish,
-  unpublish,
-} = useStudentPublication()
+const { canPublish, publication, loading, error, saving, actionError, reload, publish, unpublish } =
+  useStudentPublication()
 const showResume = computed(
   () =>
     !publication.value ||
@@ -157,13 +143,16 @@ const showResume = computed(
       (props.needsResume || publication.value.missing.some((gap) => gap !== 'verification'))),
 )
 const confirming = ref(false)
-const preview = useTemplateRef('preview')
+const feedback = useTemplateRef<InstanceType<typeof BaseAlert>>('feedback')
 
 // A refreshed preview needs a new, deliberate click after a conflict.
 watch(
   loading,
   (busy) => {
-    if (!busy && actionError.value) preview.value?.focus()
+    if (!busy && actionError.value) {
+      emit('refreshDetails')
+      feedback.value?.$el.focus()
+    }
   },
   { flush: 'post' },
 )

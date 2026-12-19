@@ -22,7 +22,7 @@ function formatPrices(prices: IServicePriceDto[]) {
       const amount = formatServiceAmount(priceCents, pricingType)
       return [label + ' ' + amount + (pricingType === 'FIXED' ? ' forfait' : '')]
     })
-    .join(' · ')
+    .join(', ')
 }
 
 function formatServices(selection: IServiceSelectionDto) {
@@ -35,7 +35,7 @@ function formatServices(selection: IServiceSelectionDto) {
   return [
     ...domains.map((domain) => 'Domaine ' + domain.label),
     count + (count === 1 ? ' prestation' : ' prestations'),
-  ].join(' · ')
+  ].join(', ')
 }
 
 // The first visit may precede the creation of a student draft. Other errors
@@ -78,7 +78,7 @@ export async function loadStudentProgress(signal: AbortSignal, educationId?: str
         radius && 'se déplace jusqu’à ' + radius + '\u00a0km',
       ]
         .filter(Boolean)
-        .join(' · '),
+        .join(', '),
       complete: Boolean(
         !profile.requiresCitySelection && city?.trim() && radius && profile.description?.trim(),
       ),
@@ -86,7 +86,7 @@ export async function loadStudentProgress(signal: AbortSignal, educationId?: str
     {
       id: 'studies',
       label: 'Études',
-      detail: [study?.title, study?.school].filter(Boolean).join(' · '),
+      detail: [study?.title, study?.school].filter(Boolean).join(', '),
       complete: !!study && isCompleteCurrentEducation(study),
     },
     {

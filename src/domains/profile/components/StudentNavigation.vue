@@ -20,7 +20,7 @@
           type="button"
           class="destination"
           aria-haspopup="dialog"
-          aria-description="Bientôt disponible"
+          :aria-description="unavailable"
           @click="notice = item.label"
         >
           <BaseIcon :icon="item.icon" />{{ item.label }}
@@ -31,7 +31,7 @@
   <BaseModal
     :open="Boolean(notice)"
     :title="notice"
-    description="Bientôt disponible"
+    :description="unavailable"
     @update:open="notice = ''"
   />
 </template>
@@ -46,6 +46,7 @@ import BaseIcon from '@/shared/components/BaseIcon.vue'
 import BaseModal from '@/shared/components/BaseModal.vue'
 const props = defineProps<{ summary: boolean }>()
 const notice = ref('')
+const unavailable = computed(() => (props.summary ? 'Bientôt disponible' : 'Indisponible'))
 const missions = { label: 'Missions', icon: BriefcaseIcon, route: null }
 const messages = { label: 'Messages', icon: ChatIcon, route: null }
 const items = computed(() =>
