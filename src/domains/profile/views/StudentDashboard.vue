@@ -7,12 +7,9 @@
         class="flex min-h-16 items-center gap-epolia-xs"
         :class="{ 'dashboard-header': !summary }"
       >
-        <img
-          v-if="!summary"
-          src="@/assets/images/epolia-brand.png"
-          class="block h-auto w-32 max-w-full"
-          alt="Epolia"
-        />
+        <span v-if="!summary" class="font-epolia-heading text-[1.625rem] font-extrabold"
+          >epolia.</span
+        >
         <BaseTitle
           ref="heading"
           level="h1"
@@ -273,12 +270,15 @@ const statusStyles = {
     text-decoration: underline;
   }
 }
-@media (max-width: 21rem) {
+@container (max-width: 20rem) {
   .dashboard-header {
     grid-template-columns: minmax(0, 1fr) 3rem;
   }
-  .dashboard-header img {
-    display: none;
+  .dashboard-header > div {
+    grid-area: 1/2;
+  }
+  .dashboard-header h1 {
+    grid-column: 1/-1;
   }
 }
 </style>

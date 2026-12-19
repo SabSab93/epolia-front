@@ -80,6 +80,8 @@ const button = (wrapper: ReturnType<typeof mount>, label: string) =>
 
 it('offers to upload a certificate when none was sent yet', async () => {
   const { wrapper, push } = mountDashboard(null)
+  expect(wrapper.get('.dashboard-header').text()).toContain('epolia.')
+  expect(wrapper.find('.dashboard-header img').exists()).toBe(false)
   expect(button(wrapper, 'Voir le statut')).toBeUndefined()
 
   await button(wrapper, 'Déposer mon justificatif')!.trigger('click')
