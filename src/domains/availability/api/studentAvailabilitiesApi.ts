@@ -1,4 +1,10 @@
 import { useAuthStore } from '@/domains/auth/stores/authStore'
+import {
+  addDays,
+  countedWeeks,
+  filledWeeks,
+  startOfWeek,
+} from '@/domains/availability/availabilityDates'
 import type {
   IAvailabilityTimes,
   IStudentAvailabilityDto,
@@ -44,6 +50,11 @@ export async function loadAvailabilities(
   const body: unknown = await response.json()
   if (!Array.isArray(body)) throw new Error('Créneaux inattendus.')
   return body.map(availability)
+}
+
+export async function loadFilledWeeks(signal: AbortSignal, now = new Date()): Promise<number> {
+  const end = addDays(startOfWeek(now), countedWeeks * 7)
+  return filledWeeks(await loadAvailabilities(now, end, signal), now)
 }
 
 export async function createAvailability(

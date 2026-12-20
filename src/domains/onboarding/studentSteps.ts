@@ -1,5 +1,6 @@
 import type { InjectionKey, Ref } from 'vue'
 import type { LocationQuery } from 'vue-router'
+import { loadFilledWeeks } from '@/domains/availability/api/studentAvailabilitiesApi'
 import { loadStudentPresentation } from '@/domains/profile/api/studentPresentationApi'
 import { loadProfileCity } from '@/domains/profile/api/profileCityApi'
 import { hasSavedPrices, loadServicePrices } from '@/domains/services/api/servicePricingApi'
@@ -54,7 +55,13 @@ export const studentSteps = [
     label: 'Tarifs et disponibilités',
     title: 'Tarif et disponibilités',
     component: () => import('@/domains/services/views/StudentPricing.vue'),
-    hasSavedData: async (signal: AbortSignal) => hasSavedPrices(await loadServicePrices(signal)),
+    async hasSavedData(signal: AbortSignal) {
+      const [prices, weeks] = await Promise.all([
+        loadServicePrices(signal),
+        loadFilledWeeks(signal),
+      ])
+      return hasSavedPrices(prices) && weeks > 0
+    },
   },
   {
     id: 'summary',

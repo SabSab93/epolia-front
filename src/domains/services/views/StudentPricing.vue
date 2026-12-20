@@ -151,10 +151,16 @@
       <template #header>
         <BaseTitle id="availability-title">Vos disponibilités</BaseTitle>
       </template>
-      <StudentAvailabilityCalendar />
+      <StudentAvailabilityCalendar @changed="availabilityError = ''" />
       <p class="text-epolia-body-small text-epolia-text-secondary">
         Ces créneaux sont modifiables à tout moment depuis votre tableau de bord.
       </p>
+      <BaseAlert
+        v-if="availabilityError"
+        variant="error"
+        announcement="assertive"
+        :message="availabilityError"
+      />
     </BaseCard>
     <BaseAlert v-if="message" variant="error" announcement="assertive" :message="message" />
     <BaseAlert
@@ -175,8 +181,8 @@
         type="submit"
         :form="pricingFormId"
         :label="profileEdit ? 'Enregistrer' : 'Continuer'"
-        :loading="savingMode === 'final'"
-        :disabled="saving || !canSavePrices"
+        :loading="savingMode === 'final' || checkingSlots"
+        :disabled="saving || checkingSlots || !canSavePrices"
       />
       <BaseButton
         v-if="!managed"
@@ -191,8 +197,9 @@
 </template>
 
 <script setup lang="ts">
-import { useId } from 'vue'
+import { onBeforeUnmount, ref, useId } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
+import { loadFilledWeeks } from '@/domains/availability/api/studentAvailabilitiesApi'
 import StudentAvailabilityCalendar from '@/domains/availability/components/StudentAvailabilityCalendar.vue'
 import { useStudentPricing } from '@/domains/services/composables/useStudentPricing'
 import BaseAlert from '@/shared/components/BaseAlert.vue'
@@ -209,6 +216,49 @@ const props = defineProps<{ profileEdit?: boolean }>()
 const emit = defineEmits<{ saved: []; restored: [saved: boolean] }>()
 const route = useRoute()
 const pricingFormId = useId()
+const availabilityError = ref('')
+const checkingSlots = ref(false)
+const request = new globalThis.AbortController()
+onBeforeUnmount(() => request.abort())
+
+async function hasUpcomingSlot() {
+  return (await loadFilledWeeks(request.signal)) > 0
+}
+
+function onPricing(event: 'saved' | 'restored', saved = false) {
+  if (props.profileEdit) {
+    if (event === 'saved') emit('saved')
+    else emit('restored', saved)
+    return
+  }
+  if (event === 'saved') void continueWithSlots()
+  else if (!saved) emit('restored', false)
+  else
+    void hasUpcomingSlot().then(
+      (slot) => !request.signal.aborted && emit('restored', slot),
+      () => !request.signal.aborted && emit('restored', false),
+    )
+}
+
+async function continueWithSlots() {
+  checkingSlots.value = true
+  availabilityError.value = ''
+  try {
+    const slot = await hasUpcomingSlot()
+    if (request.signal.aborted) return
+    if (slot) {
+      emit('saved')
+      return
+    }
+    availabilityError.value = 'Ajoutez au moins un créneau de disponibilité.'
+    emit('restored', false)
+  } catch {
+    if (request.signal.aborted) return
+    availabilityError.value = 'Impossible de vérifier vos disponibilités. Réessayez.'
+  } finally {
+    checkingSlots.value = false
+  }
+}
 const {
   managed,
   lockInputs,
@@ -236,7 +286,7 @@ const {
   validateAmount,
   load,
   submit,
-} = useStudentPricing(emit, props.profileEdit)
+} = useStudentPricing(onPricing, props.profileEdit)
 </script>
 
 <style scoped>

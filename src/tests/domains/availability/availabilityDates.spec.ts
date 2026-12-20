@@ -7,6 +7,7 @@ import {
   atTime,
   dayKey,
   dayLabel,
+  filledWeeks,
   slotTimes,
   startOfWeek,
   timeOf,
@@ -94,4 +95,29 @@ it('refuses a slot that is already over', () => {
 
 it('names the day in French', () => {
   expect(dayLabel(new Date('2026-12-02T00:00:00'))).toBe('mercredi 2 décembre')
+})
+
+function slot(startsAt: string, endsAt: string) {
+  return {
+    id: startsAt,
+    startsAt: new Date(startsAt).toISOString(),
+    endsAt: new Date(endsAt).toISOString(),
+  }
+}
+
+it('counts the weeks holding an upcoming slot among this week and the next three', () => {
+  const now = new Date('2026-12-09T12:00:00')
+  const slots = [
+    slot('2026-12-08T09:00:00', '2026-12-08T11:00:00'),
+    slot('2026-12-09T10:00:00', '2026-12-09T14:00:00'),
+    slot('2026-12-11T09:00:00', '2026-12-11T12:00:00'),
+    slot('2026-12-15T09:00:00', '2026-12-15T12:00:00'),
+    slot('2026-12-16T09:00:00', '2026-12-16T12:00:00'),
+    slot('2027-01-03T22:00:00', '2027-01-04T02:00:00'),
+    slot('2027-01-04T09:00:00', '2027-01-04T12:00:00'),
+  ]
+
+  expect(filledWeeks(slots, now)).toBe(3)
+  expect(filledWeeks(slots.slice(0, 1), now)).toBe(0)
+  expect(filledWeeks([], now)).toBe(0)
 })

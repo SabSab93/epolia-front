@@ -26,6 +26,12 @@ const education = {
   catalogCampusId: null,
   catalogOfferId: null,
 }
+const tomorrow = Date.now() + 86_400_000
+const slot = {
+  id: 'slot',
+  startsAt: new Date(tomorrow).toISOString(),
+  endsAt: new Date(tomorrow + 3 * 3_600_000).toISOString(),
+}
 const dates = { validFrom: null, validUntil: null, reminderOn: null, renewalDeadline: null }
 const responses = {
   '/api/user-profiles/me': { city: 'Grenoble (38)' },
@@ -55,6 +61,7 @@ const responses = {
     eligible: [service],
     selected: [service],
   },
+  '/api/student-availabilities/me': [slot],
   '/api/student-service-prices/me': [
     {
       ...service,
@@ -91,7 +98,7 @@ async function setup(
     if (options?.method === 'PATCH' && path === '/api/student-profiles/me') {
       data[path] = JSON.parse(String(options.body))
     }
-    const result = data[path]
+    const result = data[path.split('?')[0]!]
     if (result instanceof Error) throw result
     if (!result) throw new Error('Unexpected request ' + path)
     return Response.json(result)
@@ -184,15 +191,33 @@ it('reads each saved step once and leaves the draft unpublished', async () => {
   expect(wrapper.text()).toContain('Envoyé')
   expect(wrapper.text()).not.toContain('Vérification en cours')
   expect(wrapper.text()).toContain('Domaine Informatique, 1 prestation')
-  expect(wrapper.text()).toMatch(/Dépannage 18,50\s€\/h/)
+  expect(wrapper.text()).toMatch(/Dépannage 18,50\s€\/h, 1 semaine renseignée/)
   expect(wrapper.find('[type="checkbox"]').exists()).toBe(false)
-  expect(request).toHaveBeenCalledTimes(6)
+  expect(request).toHaveBeenCalledTimes(7)
   expect(action('Terminer mon inscription').attributes('disabled')).toBeUndefined()
   await action('Terminer mon inscription').trigger('click')
   await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-dashboard'))
   expect(
     request.mock.calls.every(([, options]) => !options?.method || options.method === 'GET'),
   ).toBe(true)
+})
+
+it('asks for a slot in the next four weeks before finishing', async () => {
+  const later = Date.now() + 40 * 86_400_000
+  const { wrapper, action } = await setup({
+    '/api/student-availabilities/me': [
+      {
+        id: 'later',
+        startsAt: new Date(later).toISOString(),
+        endsAt: new Date(later + 3_600_000).toISOString(),
+      },
+    ],
+  })
+  const pricing = wrapper.get('[data-summary-step="pricing"]').element.closest('li')!
+  expect(pricing.textContent).toMatch(/Dépannage 18,50\s€\/h/)
+  expect(pricing.textContent).not.toContain('semaine')
+  expect(pricing.textContent).toContain('À compléter')
+  expect(action('Terminer mon inscription').attributes('disabled')).toBeDefined()
 })
 
 it('offers one accessible edit link per step and reloads the updated radius on return', async () => {

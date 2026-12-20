@@ -1,4 +1,7 @@
-import type { IAvailabilityTimes } from '@/domains/availability/models/dtos/studentAvailability.dto'
+import type {
+  IAvailabilityTimes,
+  IStudentAvailabilityDto,
+} from '@/domains/availability/models/dtos/studentAvailability.dto'
 
 // Dates in the device's time zone: the student enters local times for a
 // chosen day; the API receives and returns instants.
@@ -80,4 +83,17 @@ export function slotTimes(
   }
   if (endsAt <= now) return { error: 'Ce créneau est déjà passé.' }
   return { startsAt, endsAt }
+}
+
+export const countedWeeks = 4
+
+export function filledWeeks(slots: IStudentAvailabilityDto[], now: Date): number {
+  const end = addDays(startOfWeek(now), countedWeeks * 7)
+  const weeks = new Set<string>()
+  for (const slot of slots) {
+    const startsAt = new Date(slot.startsAt)
+    if (new Date(slot.endsAt) <= now || startsAt >= end) continue
+    weeks.add(dayKey(startOfWeek(startsAt < now ? now : startsAt)))
+  }
+  return weeks.size
 }

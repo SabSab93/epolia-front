@@ -57,6 +57,7 @@ import BaseAlert from '@/shared/components/BaseAlert.vue'
 import BaseButton from '@/shared/components/BaseButton.vue'
 import BaseLoader from '@/shared/components/BaseLoader.vue'
 
+const emit = defineEmits<{ changed: [] }>()
 // Read again when a day is chosen: the app can stay open past midnight.
 const today = ref(new Date())
 const selected = ref(today.value)
@@ -116,10 +117,12 @@ function keep(slot: IStudentAvailabilityDto) {
   slots.value = inLoadedWeek(slot)
     ? [...others, slot].sort((a, b) => a.startsAt.localeCompare(b.startsAt))
     : others
+  emit('changed')
 }
 
 function forget(id: string) {
   slots.value = slots.value.filter((slot) => slot.id !== id)
+  emit('changed')
 }
 
 function select(day: Date) {
