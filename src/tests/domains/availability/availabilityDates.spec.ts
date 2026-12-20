@@ -7,6 +7,7 @@ import {
   atTime,
   dayKey,
   dayLabel,
+  filledWeeks,
   slotTimes,
   startOfWeek,
   timeOf,
@@ -59,16 +60,17 @@ it('builds a slot on the chosen day', () => {
   })
 })
 
-it('ends the next day when the end is before the start', () => {
-  expect(slotTimes(new Date('2026-12-31T00:00:00'), '22:00', '02:00', now)).toEqual({
-    startsAt: new Date('2026-12-31T22:00:00'),
-    endsAt: new Date('2027-01-01T02:00:00'),
+it('ends at midnight when the end is 00:00', () => {
+  expect(slotTimes(new Date('2026-12-31T00:00:00'), '20:00', '00:00', now)).toEqual({
+    startsAt: new Date('2026-12-31T20:00:00'),
+    endsAt: new Date('2027-01-01T00:00:00'),
   })
 })
 
 it.each([
   ['', '12:00', 'Indiquez l’heure de début et l’heure de fin.'],
   ['09:00', '09:00', 'L’heure de fin doit être différente de l’heure de début.'],
+  ['16:00', '14:00', 'L’heure de fin doit être après l’heure de début.'],
 ])('refuses %s → %s', (start, end, error) => {
   expect(slotTimes(new Date('2026-12-02T00:00:00'), start, end, now)).toEqual({ error })
 })
@@ -80,8 +82,8 @@ it('refuses a time skipped by the switch to summer time', () => {
 })
 
 it('refuses a night longer than 24 hours when the clocks go back', () => {
-  // 2027-10-31 at 03:00 the clocks go back to 02:00: 01:00 → 00:30 lasts 24 h 30.
-  expect(slotTimes(new Date('2027-10-31T00:00:00'), '01:00', '00:30', now)).toEqual({
+  // 2027-10-31 at 03:00 the clocks go back to 02:00: 00:30 → midnight lasts 24 h 30.
+  expect(slotTimes(new Date('2027-10-31T00:00:00'), '00:30', '00:00', now)).toEqual({
     error: 'Un créneau dure au plus 24 heures.',
   })
 })
@@ -94,4 +96,29 @@ it('refuses a slot that is already over', () => {
 
 it('names the day in French', () => {
   expect(dayLabel(new Date('2026-12-02T00:00:00'))).toBe('mercredi 2 décembre')
+})
+
+function slot(startsAt: string, endsAt: string) {
+  return {
+    id: startsAt,
+    startsAt: new Date(startsAt).toISOString(),
+    endsAt: new Date(endsAt).toISOString(),
+  }
+}
+
+it('counts the weeks holding an upcoming slot among this week and the next three', () => {
+  const now = new Date('2026-12-09T12:00:00')
+  const slots = [
+    slot('2026-12-08T09:00:00', '2026-12-08T11:00:00'),
+    slot('2026-12-09T10:00:00', '2026-12-09T14:00:00'),
+    slot('2026-12-11T09:00:00', '2026-12-11T12:00:00'),
+    slot('2026-12-15T09:00:00', '2026-12-15T12:00:00'),
+    slot('2026-12-16T09:00:00', '2026-12-16T12:00:00'),
+    slot('2027-01-03T22:00:00', '2027-01-04T02:00:00'),
+    slot('2027-01-04T09:00:00', '2027-01-04T12:00:00'),
+  ]
+
+  expect(filledWeeks(slots, now)).toBe(3)
+  expect(filledWeeks(slots.slice(0, 1), now)).toBe(0)
+  expect(filledWeeks([], now)).toBe(0)
 })

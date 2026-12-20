@@ -103,6 +103,7 @@ async function openDashboard(
       case '/api/user-profiles/me':
         return Response.json({ userId: user.id, firstName: 'Alex', lastName: null, city: null })
       case '/api/student-service-prices/me':
+      case '/api/student-availabilities/me':
         return Response.json([])
       case '/api/student-service-selection/me':
         return Response.json({

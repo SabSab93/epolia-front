@@ -528,6 +528,7 @@ describe('adding a role to the current account', () => {
       '/api/student-profiles/me': { description: null, travelRadiusKm: null },
       '/api/user-profiles/me': { city: null },
       '/api/student-service-prices/me': [],
+      '/api/student-availabilities/me': [],
       '/api/student-service-selection/me': {
         revision: '0',
         domainId: null,

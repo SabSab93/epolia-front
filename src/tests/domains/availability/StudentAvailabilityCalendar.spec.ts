@@ -149,25 +149,37 @@ it('does not save while moving from De to À or with one time missing', async ()
   expect(wrapper.findAll('fieldset')[1]!.text()).not.toContain('Pas enregistré')
 })
 
-it('saves a slot that ends after midnight on the next day', async () => {
+it('saves a slot that ends at midnight', async () => {
   vi.mocked(api.createAvailability).mockResolvedValue({
-    id: 'night',
-    startsAt: '2026-12-03T21:00:00.000Z',
-    endsAt: '2026-12-04T01:00:00.000Z',
+    id: 'evening',
+    startsAt: '2026-12-03T19:00:00.000Z',
+    endsAt: '2026-12-03T23:00:00.000Z',
   })
   await open()
   await click('jeudi 3 décembre')
   await click('Ajouter un créneau')
-  await timeInputs()[0]!.setValue('22:00')
-  await timeInputs()[1]!.setValue('02:00')
-
-  expect(wrapper.text()).toContain('Se termine le lendemain à 02:00.')
+  await timeInputs()[0]!.setValue('20:00')
+  await timeInputs()[1]!.setValue('00:00')
   await leaveRow(0)
 
   expect(vi.mocked(api.createAvailability).mock.calls[0]![0]).toEqual({
-    startsAt: new Date('2026-12-03T22:00:00'),
-    endsAt: new Date('2026-12-04T02:00:00'),
+    startsAt: new Date('2026-12-03T20:00:00'),
+    endsAt: new Date('2026-12-04T00:00:00'),
   })
+})
+
+it('refuses an end before the start', async () => {
+  await open()
+  await click('jeudi 3 décembre')
+  await click('Ajouter un créneau')
+  await timeInputs()[0]!.setValue('16:00')
+  await timeInputs()[1]!.setValue('14:00')
+  await leaveRow(0)
+
+  expect(api.createAvailability).not.toHaveBeenCalled()
+  expect(wrapper.text()).toContain(
+    'Pas enregistré : l’heure de fin doit être après l’heure de début.',
+  )
 })
 
 it('keeps the times and names the slot it overlaps', async () => {

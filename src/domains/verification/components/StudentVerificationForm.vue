@@ -41,11 +41,7 @@
 
         <BaseCard>
           <BaseTitle level="h2">Documents acceptés</BaseTitle>
-          <BaseTag
-            label="Liste des documents admis à confirmer"
-            variant="warning"
-            class="justify-self-start"
-          />
+          <BaseTag label="Liste des documents admis" variant="warning" class="justify-self-start" />
           <ul class="flex flex-col gap-epolia-xs text-epolia-body-small text-epolia-text-secondary">
             <li v-for="criterion in criteria" :key="criterion" class="flex gap-epolia-xs">
               <BaseIcon :icon="IconCheck" :size="20" class="text-epolia-primary" />

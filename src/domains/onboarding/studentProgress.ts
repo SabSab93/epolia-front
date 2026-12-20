@@ -1,3 +1,4 @@
+import { loadFilledWeeks } from '@/domains/availability/api/studentAvailabilitiesApi'
 import { formatServiceAmount } from '@/domains/services/formatServiceAmount'
 import type { IStudentSummaryRow } from '@/domains/onboarding/models/types/studentSummary.type'
 import { loadProfileCity } from '@/domains/profile/api/profileCityApi'
@@ -23,6 +24,11 @@ function formatPrices(prices: IServicePriceDto[]) {
       return [label + ' ' + amount + (pricingType === 'FIXED' ? ' forfait' : '')]
     })
     .join(', ')
+}
+
+function formatWeeks(weeks: number) {
+  if (!weeks) return ''
+  return weeks === 1 ? '1 semaine renseignée' : weeks + ' semaines renseignées'
 }
 
 function formatServices(selection: IServiceSelectionDto) {
@@ -55,13 +61,14 @@ async function draftData<T>(request: Promise<T>) {
 }
 
 export async function loadStudentProgress(signal: AbortSignal, educationId?: string) {
-  const [profile, city, studies, verification, selection, prices] = await Promise.all([
+  const [profile, city, studies, verification, selection, prices, weeks] = await Promise.all([
     loadStudentPresentation(signal),
     loadProfileCity(signal),
     listEducations(signal),
     draftData(loadStudentVerificationHistory(signal)),
     draftData(loadServiceSelection(signal)),
     draftData(loadServicePrices(signal)),
+    draftData(loadFilledWeeks(signal)),
   ])
   const study =
     studies.find((item) => item.id === educationId) ??
@@ -104,8 +111,8 @@ export async function loadStudentProgress(signal: AbortSignal, educationId?: str
     {
       id: 'pricing',
       label: 'Tarifs et disponibilités',
-      detail: formatPrices(prices ?? []),
-      complete: hasSavedPrices(prices ?? []),
+      detail: [formatPrices(prices ?? []), formatWeeks(weeks ?? 0)].filter(Boolean).join(', '),
+      complete: hasSavedPrices(prices ?? []) && !!weeks,
     },
   ]
   return {

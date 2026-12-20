@@ -1,6 +1,6 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
 import StudentPricing from '@/domains/services/views/StudentPricing.vue'
@@ -14,7 +14,13 @@ vi.mock('@/domains/availability/components/StudentAvailabilityCalendar.vue', () 
   default: { template: '<div />' },
 }))
 
+const { loadFilledWeeks } = vi.hoisted(() => ({ loadFilledWeeks: vi.fn() }))
+vi.mock('@/domains/availability/api/studentAvailabilitiesApi', () => ({ loadFilledWeeks }))
+
 enableAutoUnmount(afterEach)
+beforeEach(() => {
+  loadFilledWeeks.mockResolvedValue(1)
+})
 
 const photo: IServicePriceDto = {
   id: 'hors-cesu-192',
@@ -331,4 +337,43 @@ it('continues without a new save when every price is already saved', async () =>
 
   expect(fetch).toHaveBeenCalledTimes(1)
   expect(wrapper.getComponent(StudentPricing).emitted('saved')).toHaveLength(1)
+})
+
+it('asks for a slot before the end of the counted weeks', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-12-20T15:00:00'))
+  loadFilledWeeks.mockResolvedValue(0)
+  const { fetch, open } = await setupPricing()
+  fetch.mockResolvedValueOnce(
+    Response.json([{ ...photo, pricingType: 'HOURLY', priceCents: 2500 }]),
+  )
+
+  const wrapper = open()
+  await flushPromises()
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+
+  const pricing = wrapper.getComponent(StudentPricing)
+  expect(pricing.emitted('saved')).toBeUndefined()
+  expect(pricing.emitted('restored')).toEqual([[false], [false]])
+  expect(wrapper.get('[aria-labelledby="availability-title"]').text()).toContain(
+    'Ajoutez au moins un créneau d’ici le dimanche 10 janvier.',
+  )
+  vi.useRealTimers()
+})
+
+it('keeps the step open when the slots cannot be checked', async () => {
+  loadFilledWeeks.mockRejectedValue(new Error('offline'))
+  const { fetch, open } = await setupPricing()
+  fetch.mockResolvedValueOnce(
+    Response.json([{ ...photo, pricingType: 'HOURLY', priceCents: 2500 }]),
+  )
+
+  const wrapper = open()
+  await flushPromises()
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+
+  expect(wrapper.getComponent(StudentPricing).emitted('saved')).toBeUndefined()
+  expect(wrapper.text()).toContain('Impossible de vérifier vos disponibilités. Réessayez.')
 })

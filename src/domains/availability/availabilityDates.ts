@@ -1,4 +1,7 @@
-import type { IAvailabilityTimes } from '@/domains/availability/models/dtos/studentAvailability.dto'
+import type {
+  IAvailabilityTimes,
+  IStudentAvailabilityDto,
+} from '@/domains/availability/models/dtos/studentAvailability.dto'
 
 // Dates in the device's time zone: the student enters local times for a
 // chosen day; the API receives and returns instants.
@@ -59,8 +62,8 @@ export function dayLabel(date: Date): string {
 
 /**
  * The slot entered on `day` from `start` to `end` (HH:MM), or the reason it
- * cannot be saved. An end before the start ends the next day. The API refuses
- * the same cases; checking here keeps the message next to the fields.
+ * cannot be saved. An end at 00:00 is midnight. The API refuses the same
+ * cases; checking here keeps the message next to the fields.
  */
 export function slotTimes(
   day: Date,
@@ -70,8 +73,11 @@ export function slotTimes(
 ): IAvailabilityTimes | { error: string } {
   if (!start || !end) return { error: 'Indiquez l’heure de début et l’heure de fin.' }
   if (start === end) return { error: 'L’heure de fin doit être différente de l’heure de début.' }
+  if (end < start && end !== '00:00') {
+    return { error: 'L’heure de fin doit être après l’heure de début.' }
+  }
   const startsAt = atTime(day, start)
-  const endsAt = atTime(end < start ? addDays(day, 1) : day, end)
+  const endsAt = atTime(end === '00:00' ? addDays(day, 1) : day, end)
   if (!startsAt || !endsAt) {
     return { error: 'Cette heure n’existe pas ce jour-là (passage à l’heure d’été).' }
   }
@@ -80,4 +86,17 @@ export function slotTimes(
   }
   if (endsAt <= now) return { error: 'Ce créneau est déjà passé.' }
   return { startsAt, endsAt }
+}
+
+export const countedWeeks = 4
+
+export function filledWeeks(slots: IStudentAvailabilityDto[], now: Date): number {
+  const end = addDays(startOfWeek(now), countedWeeks * 7)
+  const weeks = new Set<string>()
+  for (const slot of slots) {
+    const startsAt = new Date(slot.startsAt)
+    if (new Date(slot.endsAt) <= now || startsAt >= end) continue
+    weeks.add(dayKey(startOfWeek(startsAt < now ? now : startsAt)))
+  }
+  return weeks.size
 }
