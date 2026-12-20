@@ -83,12 +83,6 @@
             </button>
           </div>
         </div>
-        <p
-          v-if="row.start && row.end && row.end < row.start"
-          class="text-epolia-body-small text-epolia-text-secondary"
-        >
-          Se termine le lendemain à {{ row.end }}.
-        </p>
         <p v-if="row.error" class="text-epolia-body-small text-epolia-error">{{ row.error }}</p>
         <BaseButton
           v-if="row.status === 'error'"

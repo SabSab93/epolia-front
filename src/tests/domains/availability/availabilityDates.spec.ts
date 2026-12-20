@@ -60,16 +60,17 @@ it('builds a slot on the chosen day', () => {
   })
 })
 
-it('ends the next day when the end is before the start', () => {
-  expect(slotTimes(new Date('2026-12-31T00:00:00'), '22:00', '02:00', now)).toEqual({
-    startsAt: new Date('2026-12-31T22:00:00'),
-    endsAt: new Date('2027-01-01T02:00:00'),
+it('ends at midnight when the end is 00:00', () => {
+  expect(slotTimes(new Date('2026-12-31T00:00:00'), '20:00', '00:00', now)).toEqual({
+    startsAt: new Date('2026-12-31T20:00:00'),
+    endsAt: new Date('2027-01-01T00:00:00'),
   })
 })
 
 it.each([
   ['', '12:00', 'Indiquez l’heure de début et l’heure de fin.'],
   ['09:00', '09:00', 'L’heure de fin doit être différente de l’heure de début.'],
+  ['16:00', '14:00', 'L’heure de fin doit être après l’heure de début.'],
 ])('refuses %s → %s', (start, end, error) => {
   expect(slotTimes(new Date('2026-12-02T00:00:00'), start, end, now)).toEqual({ error })
 })
@@ -81,8 +82,8 @@ it('refuses a time skipped by the switch to summer time', () => {
 })
 
 it('refuses a night longer than 24 hours when the clocks go back', () => {
-  // 2027-10-31 at 03:00 the clocks go back to 02:00: 01:00 → 00:30 lasts 24 h 30.
-  expect(slotTimes(new Date('2027-10-31T00:00:00'), '01:00', '00:30', now)).toEqual({
+  // 2027-10-31 at 03:00 the clocks go back to 02:00: 00:30 → midnight lasts 24 h 30.
+  expect(slotTimes(new Date('2027-10-31T00:00:00'), '00:30', '00:00', now)).toEqual({
     error: 'Un créneau dure au plus 24 heures.',
   })
 })

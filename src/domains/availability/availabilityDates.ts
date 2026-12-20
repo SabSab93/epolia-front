@@ -62,8 +62,8 @@ export function dayLabel(date: Date): string {
 
 /**
  * The slot entered on `day` from `start` to `end` (HH:MM), or the reason it
- * cannot be saved. An end before the start ends the next day. The API refuses
- * the same cases; checking here keeps the message next to the fields.
+ * cannot be saved. An end at 00:00 is midnight. The API refuses the same
+ * cases; checking here keeps the message next to the fields.
  */
 export function slotTimes(
   day: Date,
@@ -73,8 +73,11 @@ export function slotTimes(
 ): IAvailabilityTimes | { error: string } {
   if (!start || !end) return { error: 'Indiquez l’heure de début et l’heure de fin.' }
   if (start === end) return { error: 'L’heure de fin doit être différente de l’heure de début.' }
+  if (end < start && end !== '00:00') {
+    return { error: 'L’heure de fin doit être après l’heure de début.' }
+  }
   const startsAt = atTime(day, start)
-  const endsAt = atTime(end < start ? addDays(day, 1) : day, end)
+  const endsAt = atTime(end === '00:00' ? addDays(day, 1) : day, end)
   if (!startsAt || !endsAt) {
     return { error: 'Cette heure n’existe pas ce jour-là (passage à l’heure d’été).' }
   }
