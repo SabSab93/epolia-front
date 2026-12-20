@@ -339,7 +339,9 @@ it('continues without a new save when every price is already saved', async () =>
   expect(wrapper.getComponent(StudentPricing).emitted('saved')).toHaveLength(1)
 })
 
-it('asks for a slot before continuing when no week holds one', async () => {
+it('asks for a slot before the end of the counted weeks', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-12-20T15:00:00'))
   loadFilledWeeks.mockResolvedValue(0)
   const { fetch, open } = await setupPricing()
   fetch.mockResolvedValueOnce(
@@ -355,8 +357,9 @@ it('asks for a slot before continuing when no week holds one', async () => {
   expect(pricing.emitted('saved')).toBeUndefined()
   expect(pricing.emitted('restored')).toEqual([[false], [false]])
   expect(wrapper.get('[aria-labelledby="availability-title"]').text()).toContain(
-    'Ajoutez au moins un créneau de disponibilité.',
+    'Ajoutez au moins un créneau d’ici le dimanche 10 janvier.',
   )
+  vi.useRealTimers()
 })
 
 it('keeps the step open when the slots cannot be checked', async () => {

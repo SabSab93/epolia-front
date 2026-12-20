@@ -200,6 +200,12 @@
 import { onBeforeUnmount, ref, useId } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { loadFilledWeeks } from '@/domains/availability/api/studentAvailabilitiesApi'
+import {
+  addDays,
+  countedWeeks,
+  dayLabel,
+  startOfWeek,
+} from '@/domains/availability/availabilityDates'
 import StudentAvailabilityCalendar from '@/domains/availability/components/StudentAvailabilityCalendar.vue'
 import { useStudentPricing } from '@/domains/services/composables/useStudentPricing'
 import BaseAlert from '@/shared/components/BaseAlert.vue'
@@ -250,7 +256,8 @@ async function continueWithSlots() {
       emit('saved')
       return
     }
-    availabilityError.value = 'Ajoutez au moins un créneau de disponibilité.'
+    const lastDay = addDays(startOfWeek(new Date()), countedWeeks * 7 - 1)
+    availabilityError.value = `Ajoutez au moins un créneau d’ici le ${dayLabel(lastDay)}.`
     emit('restored', false)
   } catch {
     if (request.signal.aborted) return
