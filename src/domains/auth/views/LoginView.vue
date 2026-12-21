@@ -54,6 +54,12 @@
           :disabled="submitting"
           :error="passwordError"
         />
+        <AuthLink
+          v-if="!submitting"
+          :to="{ name: 'forgot-password', query: contactQuery }"
+          class="-my-epolia-xs self-end no-underline!"
+          >Mot de passe oublié ?</AuthLink
+        >
         <BaseButton
           label="Se connecter"
           type="submit"

@@ -108,7 +108,8 @@ it('navigates through the public auth screens and restores focus on return to th
 
   await wrapper.get('a[href="/connexion"]').trigger('click')
   await vi.waitFor(() => expect(wrapper.get('h1').text()).toBe('Se connecter'))
-  expect(wrapper.get('a').attributes('href')).toBe('/inscription/choix-du-compte')
+  expect(wrapper.get('a[href="/inscription/choix-du-compte"]').text()).toBe('Créer un compte')
+  expect(wrapper.get('a[href="/mot-de-passe-oublie"]').text()).toBe('Mot de passe oublié ?')
 
   await wrapper.get('button').trigger('click')
   await vi.waitFor(() => expect(wrapper.get('h1').text()).toContain('Trouvez un'))

@@ -20,8 +20,9 @@ export function useLoginForm() {
   const submitting = ref(false)
   let departures = 0
 
-  onBeforeRouteLeave(() => {
+  onBeforeRouteLeave((to) => {
     departures += 1
+    if (to.name === 'forgot-password') auth.recoveryEmail = email.value.trim()
   })
 
   watch(email, () => {

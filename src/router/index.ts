@@ -161,6 +161,12 @@ export function createAppRouter(history: RouterHistory, pinia?: Pinia) {
         component: () => import('@/domains/availability/views/StudentAvailabilities.vue'),
       },
       {
+        path: '/mot-de-passe-oublie',
+        name: 'forgot-password',
+        meta: { title: 'Mot de passe oublié' },
+        component: () => import('@/domains/auth/views/ForgotPasswordView.vue'),
+      },
+      {
         path: '/connexion',
         name: 'login',
         meta: { title: 'Se connecter' },
