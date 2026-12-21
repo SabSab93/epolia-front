@@ -3,6 +3,7 @@ import { createMemoryHistory, RouterView } from 'vue-router'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, expect, it, vi } from 'vitest'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
+import { sessionDestination } from '@/domains/auth/accountRole'
 import { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
 import { createAppRouter } from '@/router'
 import { ApiError } from '@/shared/api/apiClient'
@@ -104,7 +105,7 @@ async function setup(
     return Response.json(result)
   })
   const router = createAppRouter(createMemoryHistory(), pinia)
-  await router.push({ name: entry })
+  await router.push(entry === 'account' ? sessionDestination(role) : { name: entry })
   const wrapper = mount(RouterView, {
     attachTo: document.body,
     global: { plugins: [pinia, router] },
@@ -172,6 +173,40 @@ it('resumes at identity when a legacy city is not a municipality', async () => {
     'student-resume',
   )
   expect(wrapper.text()).toContain('étape 1 sur 6, Identité')
+})
+
+const pastAvailability = {
+  '/api/student-profiles/me': {
+    ...responses['/api/student-profiles/me'],
+    hasPastAvailability: true,
+    missing: ['verification'],
+  },
+  '/api/student-availabilities/me': [],
+}
+
+it.each([
+  ['past', pastAvailability],
+  ['upcoming', {}],
+] as const)(
+  'opens the dashboard on sign-in with a %s slot and pending verification',
+  async (_label, data) => {
+    const { router, wrapper } = await setup(data, AccountRoleEnum.Student, 'account')
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-dashboard'))
+    expect(wrapper.text()).not.toContain('Reprendre votre inscription')
+  },
+)
+
+it('keeps the first slot mandatory during onboarding even if a past slot exists', async () => {
+  const { action } = await setup(pastAvailability)
+  expect(action('Terminer mon inscription').attributes('disabled')).toBeDefined()
+})
+
+it.each([
+  ['a first slot', { '/api/student-availabilities/me': [] }],
+  ['saved prices', { ...pastAvailability, '/api/student-service-prices/me': [] }],
+] as const)('resumes at step five when missing %s', async (_label, data) => {
+  const { wrapper } = await setup(data, AccountRoleEnum.Student, 'account')
+  expect(wrapper.text()).toContain('étape 5 sur 6')
 })
 
 it('opens the private summary when every saved step is complete', async () => {

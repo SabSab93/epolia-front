@@ -12,7 +12,7 @@ import {
 export function useStudentResume() {
   const router = useRouter()
   const auth = useAuthStore()
-  const fromAccount = router.currentRoute.value.query.entry === 'account' && auth.hasBothProfiles
+  const fromAccount = router.currentRoute.value.query.entry === 'account'
   const stepIndex = ref(-1)
   const step = computed(() => studentSteps[stepIndex.value])
   const failed = ref(false)
@@ -25,6 +25,7 @@ export function useStudentResume() {
       const { rows, hasAnswers, needsEducationChoice } = await loadStudentProgress(
         request.signal,
         readEducationId(auth.user?.id, false),
+        fromAccount ? 'account' : 'onboarding',
       )
       if (request.signal.aborted) return
       if (!hasAnswers) {

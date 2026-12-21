@@ -79,7 +79,7 @@
       Il vous reste quelques étapes pour compléter votre profil.
     </p>
     <p
-      v-else-if="publication?.missing.includes('verification')"
+      v-else-if="!verificationPending && publication?.missing.includes('verification')"
       class="text-epolia-body-small text-epolia-text-secondary"
     >
       Votre profil ne pourra être visible qu’une fois votre justificatif accepté.
@@ -126,6 +126,7 @@ const emit = defineEmits<{ refreshDetails: []; eligibilityChange: [eligible: boo
 const props = defineProps<{
   fromProfile?: boolean
   needsResume?: boolean
+  verificationPending?: boolean
   detailsUnavailable?: boolean
 }>()
 const heading = useTemplateRef<InstanceType<typeof BaseTitle>>('heading')

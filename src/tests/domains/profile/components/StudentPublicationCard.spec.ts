@@ -222,13 +222,15 @@ it('offers to retry when the state cannot be loaded', async () => {
   expect(wrapper.text()).toContain('Profil non publié')
 })
 
-it('explains a pending certificate without offering another registration', async () => {
+it('keeps progress without repeating the pending status or offering another registration', async () => {
   vi.mocked(loadStudentPublication).mockResolvedValue({
     status: 'DRAFT',
     missing: ['verification'],
   })
   const wrapper = await mountCard()
-  expect(wrapper.text()).toContain('une fois votre justificatif accepté')
+  await wrapper.setProps({ verificationPending: true })
+  expect(wrapper.text()).toContain('86 %')
+  expect(wrapper.text()).not.toContain('une fois votre justificatif accepté')
   expect(wrapper.text()).not.toContain('Il manque encore')
   expect(wrapper.findComponent(RouterLinkStub).exists()).toBe(false)
   expect(button(wrapper, 'Publier mon profil')).toBeUndefined()

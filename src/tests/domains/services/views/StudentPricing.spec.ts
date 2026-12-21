@@ -111,7 +111,7 @@ it('saves hourly and fixed rates in cents and restores them on a later visit', a
   const wrapper = open()
   await flushPromises()
   expect(wrapper.get('[aria-labelledby="availability-title"]').text()).toContain(
-    'Ces créneaux sont modifiables à tout moment depuis votre tableau de bord.',
+    'Ajoutez au moins un créneau d’ici le',
   )
   expect(wrapper.get('#pricing-list-title').text()).toBe('Votre tarif par prestation')
   expect(wrapper.text()).toContain('Aucun tarif ne peut être défini')

@@ -79,6 +79,7 @@
         <StudentPublicationCard
           :from-profile="summary"
           :needs-resume="needsResume"
+          :verification-pending="verification?.status === 'PENDING'"
           :details-unavailable="pending || failed"
           @eligibility-change="eligibleForPublication = $event"
           @refresh-details="load"

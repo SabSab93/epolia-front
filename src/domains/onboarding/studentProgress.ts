@@ -60,7 +60,11 @@ async function draftData<T>(request: Promise<T>) {
   }
 }
 
-export async function loadStudentProgress(signal: AbortSignal, educationId?: string) {
+export async function loadStudentProgress(
+  signal: AbortSignal,
+  educationId?: string,
+  entry: 'account' | 'onboarding' = 'onboarding',
+) {
   const [profile, city, studies, verification, selection, prices, weeks] = await Promise.all([
     loadStudentPresentation(signal),
     loadProfileCity(signal),
@@ -75,6 +79,8 @@ export async function loadStudentProgress(signal: AbortSignal, educationId?: str
     studies.find(isCompleteCurrentEducation) ??
     studies[0]
   const radius = profile.travelRadiusKm
+  // An expired slot must not send a returning student through onboarding again.
+  const hasAvailability = !!weeks || (entry === 'account' && profile.hasPastAvailability === true)
   const submitted = !!verification?.currentStatus || !!verification?.education?.changing
   const rows: IStudentSummaryRow[] = [
     {
@@ -112,7 +118,7 @@ export async function loadStudentProgress(signal: AbortSignal, educationId?: str
       id: 'pricing',
       label: 'Tarifs et disponibilités',
       detail: [formatPrices(prices ?? []), formatWeeks(weeks ?? 0)].filter(Boolean).join(', '),
-      complete: hasSavedPrices(prices ?? []) && !!weeks,
+      complete: hasSavedPrices(prices ?? []) && hasAvailability,
     },
   ]
   return {
