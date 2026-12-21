@@ -241,9 +241,7 @@ export function useEmailVerification() {
           void router.replace(destination.fullPath)
           return
         }
-        void router.replace(
-          returnProfile.value ?? sessionDestination(auth.activeProfile, auth.hasBothProfiles),
-        )
+        void router.replace(returnProfile.value ?? sessionDestination(auth.activeProfile))
       }
     },
     { immediate: true },

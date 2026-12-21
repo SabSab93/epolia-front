@@ -151,16 +151,18 @@
       <template #header>
         <BaseTitle id="availability-title">Vos disponibilités</BaseTitle>
       </template>
-      <StudentAvailabilityCalendar @changed="availabilityError = ''" />
-      <p class="text-epolia-body-small text-epolia-text-secondary">
-        Ces créneaux sont modifiables à tout moment depuis votre tableau de bord.
+      <p v-if="!availabilityError" class="text-epolia-body-small text-epolia-text-secondary">
+        {{ availabilityHint }}
       </p>
       <BaseAlert
-        v-if="availabilityError"
+        v-else
+        ref="slotAlert"
+        tabindex="-1"
         variant="error"
         announcement="assertive"
         :message="availabilityError"
       />
+      <StudentAvailabilityCalendar @changed="availabilityError = ''" />
     </BaseCard>
     <BaseAlert v-if="message" variant="error" announcement="assertive" :message="message" />
     <BaseAlert
@@ -197,7 +199,7 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, ref, useId } from 'vue'
+import { nextTick, onBeforeUnmount, ref, useId, useTemplateRef } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { loadFilledWeeks } from '@/domains/availability/api/studentAvailabilitiesApi'
 import {
@@ -222,7 +224,13 @@ const props = defineProps<{ profileEdit?: boolean }>()
 const emit = defineEmits<{ saved: []; restored: [saved: boolean] }>()
 const route = useRoute()
 const pricingFormId = useId()
+function slotInstruction() {
+  const lastDay = addDays(startOfWeek(new Date()), countedWeeks * 7 - 1)
+  return `Ajoutez au moins un créneau d’ici le ${dayLabel(lastDay)}.`
+}
+const availabilityHint = slotInstruction()
 const availabilityError = ref('')
+const slotAlert = useTemplateRef<InstanceType<typeof BaseAlert>>('slotAlert')
 const checkingSlots = ref(false)
 const request = new globalThis.AbortController()
 onBeforeUnmount(() => request.abort())
@@ -256,8 +264,7 @@ async function continueWithSlots() {
       emit('saved')
       return
     }
-    const lastDay = addDays(startOfWeek(new Date()), countedWeeks * 7 - 1)
-    availabilityError.value = `Ajoutez au moins un créneau d’ici le ${dayLabel(lastDay)}.`
+    availabilityError.value = slotInstruction()
     emit('restored', false)
   } catch {
     if (request.signal.aborted) return
@@ -265,6 +272,8 @@ async function continueWithSlots() {
   } finally {
     checkingSlots.value = false
   }
+  await nextTick()
+  slotAlert.value?.$el.focus()
 }
 const {
   managed,

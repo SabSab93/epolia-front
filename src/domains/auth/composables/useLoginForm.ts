@@ -111,9 +111,7 @@ export function useLoginForm() {
       await router.replace({ name: 'email-verification', query: contactQuery.value })
       return
     }
-    await router.replace(
-      returnProfile.value ?? sessionDestination(auth.activeProfile, auth.hasBothProfiles),
-    )
+    await router.replace(returnProfile.value ?? sessionDestination(auth.activeProfile))
   }
 
   return {

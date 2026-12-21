@@ -39,6 +39,7 @@ export async function loadStudentPresentation(signal: AbortSignal): Promise<
   IStudentPresentationDto & {
     isDraft: boolean
     requiresCitySelection?: boolean
+    hasPastAvailability?: boolean
   }
 > {
   try {
@@ -51,9 +52,15 @@ export async function loadStudentPresentation(signal: AbortSignal): Promise<
       'missing' in data &&
       Array.isArray(data.missing) &&
       data.missing.includes('citySelection')
+    const hasPastAvailability =
+      !!data &&
+      typeof data === 'object' &&
+      'hasPastAvailability' in data &&
+      data.hasPastAvailability === true
     return {
       ...presentation(data),
       isDraft,
+      ...(hasPastAvailability && { hasPastAvailability }),
       ...(requiresCitySelection && { requiresCitySelection }),
     }
   } catch (error) {
