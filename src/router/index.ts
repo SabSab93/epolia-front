@@ -71,6 +71,12 @@ export function createAppRouter(history: RouterHistory, pinia?: Pinia) {
         component: () => import('@/domains/profile/views/CustomerAccount.vue'),
       },
       {
+        path: '/compte/particulier/mot-de-passe',
+        name: 'change-password',
+        meta: { title: 'Modifier mon mot de passe', requiresAuth: true, customerOnly: true },
+        component: () => import('@/domains/auth/views/ChangePasswordView.vue'),
+      },
+      {
         path: '/compte/tableau-de-bord',
         name: 'student-dashboard',
         meta: { title: 'Tableau de bord', requiresAuth: true, studentOnly: true },

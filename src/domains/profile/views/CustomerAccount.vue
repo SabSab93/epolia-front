@@ -1,9 +1,23 @@
 <template>
   <div class="flex min-h-dvh flex-col bg-epolia-page text-epolia-text">
     <main class="epolia-screen-padding @container mx-auto w-full max-w-md flex-1">
-      <BaseTitle ref="heading" level="h1" tabindex="-1" class="mb-epolia-lg outline-none">
+      <BaseTitle
+        ref="heading"
+        level="h1"
+        tabindex="-1"
+        class="mb-epolia-lg outline-none"
+        :aria-describedby="passwordChanged ? 'password-success' : undefined"
+      >
         Mon compte
       </BaseTitle>
+
+      <BaseAlert
+        v-if="passwordChanged"
+        id="password-success"
+        class="mb-epolia-md"
+        variant="success"
+        message="Votre mot de passe a été modifié."
+      />
 
       <BaseCard
         class="border-epolia-secondary-active bg-epolia-secondary-hover @max-3xs:px-epolia-xs"
@@ -47,17 +61,20 @@
       <BaseTitle level="h2" class="mt-epolia-lg mb-epolia-sm">Paramètres</BaseTitle>
       <BaseCard class="py-0 @max-3xs:px-epolia-xs">
         <div class="divide-y divide-epolia-border">
+          <RouterLink class="account-row" :to="{ name: 'change-password' }">
+            <BaseIcon :icon="LockIcon" class="text-epolia-primary" />
+            <span class="min-w-0 flex-1">Modifier mon mot de passe</span>
+            <BaseIcon :icon="ChevronIcon" :size="20" class="text-epolia-text-secondary" />
+          </RouterLink>
           <button
-            v-for="item in settings"
-            :key="item.label"
             type="button"
             class="account-row"
             aria-haspopup="dialog"
             aria-description="Bientôt disponible"
-            @click="notice = item.label"
+            @click="notice = 'Faire un signalement'"
           >
-            <BaseIcon :icon="item.icon" class="text-epolia-primary" />
-            <span class="min-w-0 flex-1">{{ item.label }}</span>
+            <BaseIcon :icon="FlagIcon" class="text-epolia-primary" />
+            <span class="min-w-0 flex-1">Faire un signalement</span>
             <BaseIcon :icon="ChevronIcon" :size="20" class="text-epolia-text-secondary" />
           </button>
           <RouterLink
@@ -135,10 +152,7 @@ const { fullName, initials, isStudent, loading, failed, retry } = useCustomerAcc
 const heading = useTemplateRef<InstanceType<typeof BaseTitle>>('heading')
 const confirmLogout = ref(false)
 const notice = ref('')
-const settings = [
-  { label: 'Modifier mon mot de passe', icon: LockIcon },
-  { label: 'Faire un signalement', icon: FlagIcon },
-]
+const passwordChanged = auth.consumePasswordChange()
 
 function focusHeading() {
   heading.value?.$el.focus()

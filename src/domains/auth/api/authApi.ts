@@ -1,5 +1,6 @@
 import { parseAccountRole } from '@/domains/auth/accountRole'
 import type { AuthSessionDto } from '@/domains/auth/models/dtos/authSession.dto'
+import type { IChangePasswordInputDto } from '@/domains/auth/models/dtos/changePasswordInput.dto'
 import type {
   IEmailCorrectionDto,
   IEmailCorrectionInputDto,
@@ -32,8 +33,8 @@ function isAuthUser(value: unknown): value is AuthUserType {
 }
 
 async function authenticate(
-  path: '/api/auth/login' | '/api/auth/register' | '/api/auth/roles',
-  input: LoginInputDto | RegisterInputDto | { role: AccountRoleEnum },
+  path: '/api/auth/login' | '/api/auth/register' | '/api/auth/roles' | '/api/auth/password',
+  input: LoginInputDto | RegisterInputDto | IChangePasswordInputDto | { role: AccountRoleEnum },
   signal?: AbortSignal,
   accessToken?: string,
 ): Promise<AuthSessionDto> {
@@ -81,6 +82,10 @@ export function register(input: RegisterInputDto, signal?: AbortSignal) {
 
 export function activateRole(role: AccountRoleEnum, accessToken: string, signal?: AbortSignal) {
   return authenticate('/api/auth/roles', { role }, signal, accessToken)
+}
+
+export function changePassword(input: IChangePasswordInputDto, token: string, signal: AbortSignal) {
+  return authenticate('/api/auth/password', input, signal, token)
 }
 
 export async function fetchCurrentUser(
