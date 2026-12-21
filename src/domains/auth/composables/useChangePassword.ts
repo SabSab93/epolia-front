@@ -4,9 +4,13 @@ import { useAuthLayout } from '@/domains/auth/composables/useAuthLayout'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
 import { ApiError } from '@/shared/api/apiClient'
 
-const minPasswordLength = 8
-const differentPassword = 'Choisissez un mot de passe différent de l’actuel.'
-const tooLong = 'Le mot de passe doit contenir au maximum 128 caractères.'
+import {
+  differentPassword,
+  newPasswordError,
+  passwordHelp,
+  tooLong,
+  maxPasswordLength,
+} from '@/domains/auth/passwordPolicy'
 
 export function useChangePassword() {
   const auth = useAuthStore()
@@ -26,13 +30,12 @@ export function useChangePassword() {
     newError.value = ''
     formError.value = ''
     if (!currentPassword.value) currentError.value = 'Indiquez votre mot de passe actuel.'
-    else if (Array.from(currentPassword.value).length > 128) currentError.value = tooLong
+    else if (Array.from(currentPassword.value).length > maxPasswordLength)
+      currentError.value = tooLong
 
-    const length = Array.from(newPassword.value).length
-    if (length < minPasswordLength)
-      newError.value = `Choisissez un mot de passe d’au moins ${minPasswordLength} caractères.`
-    else if (length > 128) newError.value = tooLong
-    else if (newPassword.value === currentPassword.value) newError.value = differentPassword
+    newError.value = newPasswordError(newPassword.value)
+    if (!newError.value && newPassword.value === currentPassword.value)
+      newError.value = differentPassword
     return !currentError.value && !newError.value
   }
 
@@ -69,7 +72,7 @@ export function useChangePassword() {
     auth,
     currentPassword,
     newPassword,
-    passwordHelp: `${minPasswordLength} caractères minimum.`,
+    passwordHelp,
     currentError,
     newError,
     formError,

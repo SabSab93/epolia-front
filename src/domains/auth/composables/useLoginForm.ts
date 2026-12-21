@@ -13,6 +13,8 @@ export function useLoginForm() {
   const { contactQuery, returnProfile } = useContactReturn()
   const router = useRouter()
   const email = ref('')
+  const resetConfirmed = ref(auth.passwordReset)
+  auth.passwordReset = false
   const password = ref('')
   const emailError = ref('')
   const passwordError = ref('')
@@ -26,14 +28,17 @@ export function useLoginForm() {
   })
 
   watch(email, () => {
+    resetConfirmed.value = false
     emailError.value = ''
     formError.value = ''
   })
   watch(password, () => {
+    resetConfirmed.value = false
     passwordError.value = ''
     formError.value = ''
   })
   const sessionMessage = computed(() => {
+    if (resetConfirmed.value) return ''
     switch (auth.status) {
       case 'expired':
         return 'Votre session a expiré. Connectez-vous de nouveau.'
@@ -48,6 +53,7 @@ export function useLoginForm() {
 
   async function submit() {
     if (submitting.value || auth.isRestoring || auth.removalFailed) return
+    resetConfirmed.value = false
 
     const address = email.value.trim()
     formError.value = ''
@@ -116,6 +122,7 @@ export function useLoginForm() {
 
   return {
     contactQuery,
+    resetConfirmed,
     returnProfile,
     auth,
     email,
