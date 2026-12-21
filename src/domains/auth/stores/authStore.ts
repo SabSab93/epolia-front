@@ -41,6 +41,8 @@ export const useAuthStore = defineStore('auth', () => {
   const status = ref<SessionStatusType>('idle')
   const removalFailed = ref(false)
   const persistenceFailed = ref(false)
+  // One-time prefill between public screens. Never write it to browser history.
+  const recoveryEmail = ref('')
   // Result of the last confirmation e-mail request; undefined when unknown (e.g. after login).
   const verificationEmailSent = ref<boolean>()
   const verificationRetryAt = ref(0)
@@ -365,6 +367,7 @@ export const useAuthStore = defineStore('auth', () => {
     status,
     removalFailed,
     persistenceFailed,
+    recoveryEmail,
     verificationEmailSent,
     verificationRetryAt,
     setVerificationDelay,
