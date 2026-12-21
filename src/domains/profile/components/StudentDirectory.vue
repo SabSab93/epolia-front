@@ -2,6 +2,7 @@
   <section
     class="@container grid w-full min-w-0 max-w-4xl grid-cols-1 gap-epolia-md"
     aria-labelledby="student-directory-title"
+    :inert="Boolean(mapVisit)"
   >
     <form
       ref="searchForm"
@@ -80,18 +81,36 @@
       {{ activeQuery ? 'Résultat de la recherche' : 'Liste des étudiants' }}
     </BaseTitle>
     <p
-      v-if="students.length"
+      v-if="students.length && !mapVisit"
       role="status"
       class="-mt-epolia-xs text-epolia-body-small text-epolia-text-secondary"
     >
       {{ resultCount }}
     </p>
-    <StudentDirectoryResults :directory="directory" />
+    <StudentDirectoryResults v-if="!mapVisit" :directory="directory" />
+    <div
+      v-if="!mapVisit"
+      ref="entry"
+      class="pointer-events-none sticky bottom-4 z-10 flex justify-center"
+    >
+      <BaseButton
+        label="Carte"
+        aria-haspopup="dialog"
+        class="pointer-events-auto min-h-12 rounded-full border-0 bg-epolia-text px-5 font-semibold shadow-lg"
+        @click="openMap"
+      >
+        <template #icon-right><BaseIcon :icon="MapIcon" :size="20" /></template>
+      </BaseButton>
+    </div>
+    <DirectoryExplorer v-else :directory="directory" @close="closeMap" />
   </section>
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount } from 'vue'
+import { nextTick, onBeforeUnmount, useTemplateRef } from 'vue'
+import MapIcon from '~icons/material-symbols/map-outline-rounded'
+import BaseIcon from '@/shared/components/BaseIcon.vue'
+import DirectoryExplorer from '@/domains/profile/components/DirectoryExplorer.vue'
 import { useRoute } from 'vue-router'
 import StudentDirectoryResults from '@/domains/profile/components/StudentDirectoryResults.vue'
 import BaseTag from '@/shared/components/BaseTag.vue'
@@ -123,9 +142,21 @@ const {
   rememberPosition,
 } = directory
 
+const { mapVisit, viewport, changeArea } = directory
+const entry = useTemplateRef('entry')
+function openMap() {
+  mapVisit.value = { panel: 'half', scrollTop: 0 }
+}
+async function closeMap() {
+  mapVisit.value = undefined
+  if (viewport.value) void changeArea()
+  await nextTick()
+  entry.value?.querySelector('button')?.focus({ preventScroll: true })
+}
+
 const route = useRoute()
 onBeforeUnmount(() => {
-  if (route.name === 'public-student') rememberPosition(String(route.params.userId))
+  if (route.name === 'public-student') rememberPosition(String(route.params.userId), mapVisit.value)
   if (route.name === 'customer-account') rememberPosition()
 })
 </script>

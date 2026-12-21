@@ -10,7 +10,7 @@
         class="inline-flex min-h-12 items-center gap-epolia-xs justify-self-start rounded-epolia font-semibold text-epolia-primary focus-visible:outline-2 focus-visible:outline-offset-2"
       >
         <BaseIcon :icon="BackIcon" />
-        Liste des étudiants
+        {{ visits.visit.map ? 'Carte' : 'Liste des étudiants' }}
       </RouterLink>
       <BaseLoader v-if="loading" label="Chargement…" />
       <template v-else-if="failed">
@@ -54,6 +54,7 @@
 </template>
 
 <script setup lang="ts">
+import { useDirectoryVisitStore } from '@/domains/profile/stores/useDirectoryVisitStore'
 import BackIcon from '~icons/material-symbols/arrow-back-rounded'
 import ProfileContact from '@/domains/profile/components/ProfileContact.vue'
 import PublicServiceList from '@/domains/profile/components/PublicServiceList.vue'
@@ -66,6 +67,7 @@ import BaseIcon from '@/shared/components/BaseIcon.vue'
 import BaseLoader from '@/shared/components/BaseLoader.vue'
 import BaseTitle from '@/shared/components/BaseTitle.vue'
 
+const visits = useDirectoryVisitStore()
 const props = defineProps<{ userId: string }>()
 const { content, profile, identity, initials, loading, failed, retry } = usePublicStudentProfile(
   () => props.userId,

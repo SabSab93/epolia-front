@@ -3,21 +3,29 @@
     v-for="pin in pins"
     :key="pin.marker.city"
     type="button"
-    :aria-label="pin.marker.city + ', ' + pin.marker.label"
-    :aria-pressed="pin.selected"
+    :aria-label="
+      pin.points.length > 1
+        ? 'Zoomer sur ' + pin.count + ' étudiants'
+        : pin.marker.city + ', ' + pin.marker.label
+    "
+    :aria-pressed="pin.points.length === 1 ? pin.selected : undefined"
     :class="{ highlight: pin.highlighted }"
     class="location absolute grid min-h-12 min-w-12 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-epolia-primary"
-    :style="{ left: pin.position[0] + 'px', top: pin.position[1] + 'px' }"
-    @click="emit('select', pin.marker, $event)"
+    :style="{
+      left: 'clamp(3.5rem,' + pin.x + 'px, 100% - 3.5rem)',
+      top: 'clamp(1.5rem,' + pin.y + 'px, 100% - 2.75rem)',
+    }"
+    @click="pin.points.length > 1 ? emit('zoom', pin.points) : emit('select', pin.marker, $event)"
   >
     <span
       class="rounded-full bg-epolia-page px-3 py-2 text-sm leading-tight font-bold whitespace-nowrap text-epolia-text shadow-md"
-      >{{ pin.marker.label }}</span
+      >{{ pin.points.length > 1 ? pin.count + ' étudiants' : pin.marker.label }}</span
     >
   </button>
 </template>
 <script setup lang="ts">
 import { computed } from 'vue'
+import { projectMarkers } from '@/domains/profile/composables/useDirectoryMarkers'
 import type {
   IDirectoryMarker,
   MapPointTypes,
@@ -29,15 +37,12 @@ const props = defineProps<{
   selectedId?: string
   highlightedId?: string
 }>()
-const emit = defineEmits<{ select: [marker: IDirectoryMarker, event: globalThis.MouseEvent] }>()
+const emit = defineEmits<{
+  select: [marker: IDirectoryMarker, event: globalThis.MouseEvent]
+  zoom: [points: MapPointTypes[]]
+}>()
 const pins = computed(() =>
-  props.markers.flatMap((marker) => {
-    const position = props.project(marker.point)
-    if (!position) return []
-    const selected = marker.students.some((student) => student.userId === props.selectedId)
-    const highlighted = marker.students.some((student) => student.userId === props.highlightedId)
-    return [{ marker, position, selected, highlighted }]
-  }),
+  projectMarkers(props.markers, props.project, props.selectedId, props.highlightedId),
 )
 </script>
 <style scoped>
