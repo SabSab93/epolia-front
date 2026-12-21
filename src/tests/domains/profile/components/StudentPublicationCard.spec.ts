@@ -47,6 +47,7 @@ it('offers to publish a complete draft and shows the server state afterwards', a
     .mockResolvedValueOnce({ status: 'DRAFT', missing: [], publicationPreview })
     .mockResolvedValueOnce({ status: 'VISIBLE', missing: [] })
   const wrapper = await mountCard()
+  expect(wrapper.findAll('h2').map((title) => title.text())).toEqual(['Profil non publié'])
   expect(wrapper.text()).toContain('Profil non publié')
   expect(wrapper.text()).not.toContain('Ces informations seront publiques')
   expect(wrapper.text()).not.toContain('Camille L.')

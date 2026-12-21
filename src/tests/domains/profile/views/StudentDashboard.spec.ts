@@ -128,6 +128,16 @@ it.each(['current', 'removed'])(
 it('puts profile actions before unavailable services and keeps them out of the private summary', async () => {
   const { wrapper } = mountDashboard(null)
   const dashboard = wrapper.text()
+  expect(wrapper.findAll('h1')).toHaveLength(1)
+  expect(wrapper.findAll('.base-card h2').map((title) => title.text())).toEqual(
+    expect.arrayContaining([
+      'Gestion du profil',
+      'Avis certifiés et niveau',
+      'Portefeuille Mangopay',
+      'Missions en cours',
+    ]),
+  )
+  expect(wrapper.findAll('h2, h3').some((title) => title.text() === 'Indisponible')).toBe(false)
   expect(dashboard.indexOf('Gestion du profil')).toBeLessThan(dashboard.indexOf('Avis certifiés'))
   expect(dashboard).toContain('Ajouter une réalisation à mon portfolio')
   expect(dashboard).toContain('Portefeuille Mangopay')

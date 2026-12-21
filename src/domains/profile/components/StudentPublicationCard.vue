@@ -1,16 +1,16 @@
 <template>
   <BaseCard class="rounded-2xl">
-    <BaseTitle ref="heading" tabindex="-1" level="h2" :class="{ 'sr-only': !error }">
-      Visibilité du profil
-    </BaseTitle>
     <!-- Always on the page so that screen readers announce the new state after an action. -->
     <div role="status" aria-atomic="true">
-      <template v-if="!loading && !error">
-        <BaseTitle level="h2">{{ state.label }}</BaseTitle>
-        <p v-if="state.detail" class="text-epolia-body-small text-epolia-text-secondary">
-          {{ state.detail }}
-        </p>
-      </template>
+      <BaseTitle ref="heading" tabindex="-1" level="h2">
+        {{ loading || error ? 'Visibilité du profil' : state.label }}
+      </BaseTitle>
+      <p
+        v-if="!loading && !error && state.detail"
+        class="mt-epolia-xs text-epolia-body-small text-epolia-text-secondary"
+      >
+        {{ state.detail }}
+      </p>
     </div>
     <BaseLoader v-if="loading" label="Chargement de l’état du profil…" />
     <template v-else-if="error">
@@ -67,7 +67,7 @@
 
   <BaseCard
     v-if="!loading && !error && (showResume || showCompletion)"
-    class="relative rounded-2xl p-3.5!"
+    class="relative rounded-2xl"
     :class="showResume && 'hover:border-epolia-primary'"
   >
     <div class="flex flex-wrap items-baseline justify-between gap-epolia-xs">
