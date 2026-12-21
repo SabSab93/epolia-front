@@ -5,18 +5,40 @@ import { computed, ref } from 'vue'
 import { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
 import StudentDashboard from '@/domains/profile/views/StudentDashboard.vue'
+import { loadStudentPublication } from '@/domains/profile/api/studentPublicationApi'
+import { deferred } from '@/tests/deferred'
+import type { IStudentPublicationDto } from '@/domains/profile/models/dtos/studentPublication.dto'
 import { useStudentVerificationHistory } from '@/domains/verification/composables/useStudentVerificationHistory'
 import type { IStudentVerificationDto } from '@/domains/verification/models/dtos/studentVerification.dto'
 
+vi.mock('@/domains/profile/api/studentPublicationApi', () => ({
+  loadStudentPublication: vi.fn(),
+}))
 vi.mock('@/domains/verification/composables/useStudentVerificationHistory', () => ({
   useStudentVerificationHistory: vi.fn(),
 }))
 enableAutoUnmount(afterEach)
 
-function mountDashboard(verification: Partial<IStudentVerificationDto> | null) {
+const completeDraft: IStudentPublicationDto = {
+  status: 'DRAFT',
+  missing: [],
+  publicationPreview: {
+    firstName: 'Camille',
+    lastNameInitial: 'L',
+    city: 'Grenoble',
+    travelRadiusKm: 10,
+  },
+}
+
+function mountDashboard(
+  verification: Partial<IStudentVerificationDto> | null,
+  covered = verification?.status === 'APPROVED',
+) {
+  vi.mocked(loadStudentPublication).mockResolvedValue(completeDraft)
+  const allowsPublicProfile = ref(covered)
   vi.mocked(useStudentVerificationHistory).mockReturnValue({
     validUntil: ref('31 août 2027'),
-    allowsPublicProfile: ref(true),
+    allowsPublicProfile,
     verification: computed(() => verification),
     loading: ref(false),
     error: ref(''),
@@ -66,13 +88,12 @@ function mountDashboard(verification: Partial<IStudentVerificationDto> | null) {
         RouterLink: RouterLinkStub,
         AppHeader: true,
         StudentNavigation: true,
-        StudentPublicationCard: true,
       },
     },
   })
   const links = () => wrapper.findAllComponents(RouterLinkStub)
   const proofLink = () => links().find((item) => item.text().includes('Justificatif étudiant'))!
-  return { wrapper, proofLink }
+  return { wrapper, proofLink, allowsPublicProfile }
 }
 
 const button = (wrapper: ReturnType<typeof mount>, label: string) =>
@@ -133,8 +154,55 @@ it.each(['current', 'removed'])(
   },
 )
 
-it('puts profile actions before unavailable services and keeps them out of the private summary', async () => {
-  const { wrapper } = mountDashboard(null)
+it.each([null, 'PENDING', 'REJECTED', 'APPROVED'] as const)(
+  'hides activity without valid coverage even with a complete profile (%s)',
+  async (status) => {
+    const { wrapper } = mountDashboard(status && { status }, false)
+    await flushPromises()
+    expect(wrapper.find('.activity-card').exists()).toBe(false)
+    expect(wrapper.text()).toContain('Gestion du profil')
+    expect(wrapper.text()).toContain('Justificatif étudiant')
+  },
+)
+
+it.each<IStudentPublicationDto>([
+  { status: 'DRAFT', missing: ['specialty'] },
+  { status: 'VISIBLE', missing: ['description'] },
+  { status: 'SUSPENDED', missing: [] },
+])('hides activity for an ineligible profile despite valid coverage ($status)', async (profile) => {
+  vi.mocked(loadStudentPublication).mockResolvedValueOnce(profile)
+  const { wrapper } = mountDashboard({ status: 'APPROVED' })
+  await flushPromises()
+  expect(wrapper.find('.activity-card').exists()).toBe(false)
+})
+
+it('keeps activity hidden after a failed read until a successful retry', async () => {
+  vi.mocked(loadStudentPublication).mockRejectedValueOnce(new Error('offline'))
+  const { wrapper } = mountDashboard({ status: 'APPROVED' })
+  await flushPromises()
+  expect(wrapper.find('.activity-card').exists()).toBe(false)
+  await button(wrapper, 'Réessayer')!.trigger('click')
+  await flushPromises()
+  expect(wrapper.findAll('.activity-card')).toHaveLength(3)
+})
+
+it('waits for publication and coverage, including during renewal', async () => {
+  const request = deferred<IStudentPublicationDto>()
+  vi.mocked(loadStudentPublication).mockReturnValueOnce(request.promise)
+  const { wrapper, allowsPublicProfile } = mountDashboard({ status: 'PENDING' }, true)
+  await flushPromises()
+  expect(wrapper.find('.activity-card').exists()).toBe(false)
+  request.resolve({ status: 'VISIBLE', missing: [] })
+  await flushPromises()
+  expect(wrapper.findAll('.activity-card')).toHaveLength(3)
+  allowsPublicProfile.value = false
+  await flushPromises()
+  expect(wrapper.find('.activity-card').exists()).toBe(false)
+})
+
+it('shows activity on a complete draft after profile actions and only on the dashboard', async () => {
+  const { wrapper } = mountDashboard({ status: 'APPROVED' })
+  await flushPromises()
   const dashboard = wrapper.text()
   expect(wrapper.findAll('h1')).toHaveLength(1)
   expect(wrapper.findAll('.base-card h2').map((title) => title.text())).toEqual(
