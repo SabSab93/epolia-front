@@ -65,11 +65,7 @@
     </BaseModal>
   </BaseCard>
 
-  <BaseCard
-    v-if="!loading && !error && (showResume || showCompletion)"
-    class="relative rounded-2xl"
-    :class="showResume && 'hover:border-epolia-primary'"
-  >
+  <BaseCard v-if="!loading && !error && (showResume || showCompletion)" class="rounded-2xl">
     <div class="flex flex-wrap items-baseline justify-between gap-epolia-xs">
       <BaseTitle level="h2">{{
         showResume ? 'Profil à compléter' : 'Profil complété à ' + completion + ' %'
@@ -94,16 +90,18 @@
     >
       Une prestation n’est plus couverte par vos études.
     </p>
-    <RouterLink
-      v-if="showResume"
-      :to="{ name: 'student-resume' }"
-      class="inline-flex min-h-12 items-center justify-center rounded-epolia font-semibold text-epolia-primary underline after:absolute after:inset-0 after:rounded-2xl focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-epolia-focus"
-      >Reprendre votre inscription</RouterLink
-    >
+    <template v-if="showResume">
+      <AuthLink :to="{ name: 'student-resume' }" class="justify-center">
+        Reprendre votre inscription
+      </AuthLink>
+      <AuthLink :to="stepDestination('summary')" class="justify-center text-epolia-body-small">
+        Voir le récapitulatif
+      </AuthLink>
+    </template>
     <RouterLink
       v-if="publication?.missing.includes('citySelection')"
       :to="studentSectionLink('student-edit-identity', fromProfile)"
-      class="relative inline-flex min-h-11 items-center text-epolia-primary underline"
+      class="inline-flex min-h-11 items-center text-epolia-primary underline"
       >Choisissez une ville dans la liste.</RouterLink
     >
   </BaseCard>
@@ -112,6 +110,8 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef, watch } from 'vue'
 import { RouterLink } from 'vue-router'
+import AuthLink from '@/domains/auth/components/AuthLink.vue'
+import { stepDestination } from '@/domains/onboarding/studentSteps'
 import { studentSectionLink } from '@/domains/profile/studentSections'
 import { useStudentPublication } from '@/domains/profile/composables/useStudentPublication'
 import BaseAlert from '@/shared/components/BaseAlert.vue'
