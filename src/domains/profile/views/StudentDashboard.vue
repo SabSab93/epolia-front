@@ -255,6 +255,8 @@ const statusStyles = {
     height: 100dvh;
   }
   .student-space > main {
+    /* Keep absolutely positioned screen-reader text inside this scroll area. */
+    position: relative;
     min-height: 0;
     overflow-y: auto;
     scroll-padding-block: var(--spacing-epolia-sm);
