@@ -129,7 +129,8 @@ describe('private routes', () => {
       'Messages',
     ])
     expect(wrapper.get('nav [aria-current="page"]').text()).toBe('Dashboard')
-    await wrapper.get('a[href="/compte/profil-etudiant"]').trigger('click')
+    expect(wrapper.find('a[href="/compte/profil-etudiant"]').exists()).toBe(false)
+    await router.push('/compte/profil-etudiant')
     await vi.waitFor(() => expect(wrapper.get('h1').text()).toBe('Mon profil'))
     expect(wrapper.findAll('nav .destination').map((item) => item.text())).toEqual([
       'Missions',

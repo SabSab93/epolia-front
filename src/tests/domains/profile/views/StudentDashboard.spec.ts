@@ -80,6 +80,14 @@ const button = (wrapper: ReturnType<typeof mount>, label: string) =>
 
 it('offers to upload a certificate when none was sent yet', async () => {
   const { wrapper, proofLink } = mountDashboard(null)
+  expect(wrapper.findAllComponents(RouterLinkStub).map((link) => link.props('to'))).toMatchObject([
+    { name: 'student-edit-identity' },
+    { name: 'student-edit-studies' },
+    { name: 'student-deposit' },
+    { name: 'student-edit-services' },
+    { name: 'student-edit-pricing' },
+    { name: 'student-availabilities' },
+  ])
   expect(wrapper.get('.dashboard-header').text()).toContain('epolia.')
   expect(wrapper.get('h1.base-title').text()).toBe('Tableau de bord')
   expect(wrapper.get('section h2.base-title').text()).toBe('Gestion du profil')
