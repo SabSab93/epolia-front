@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref, shallowRef } from 'vue'
 import {
   activateRole as activateRoleRequest,
+  changePassword as changePasswordRequest,
   correctEmail as correctEmailRequest,
   fetchCurrentUser,
   login as loginRequest,
@@ -11,6 +12,7 @@ import {
 } from '@/domains/auth/api/authApi'
 import { useActiveProfile } from '@/domains/auth/composables/useActiveProfile'
 import type { AuthSessionDto } from '@/domains/auth/models/dtos/authSession.dto'
+import type { IChangePasswordInputDto } from '@/domains/auth/models/dtos/changePasswordInput.dto'
 import type { LoginInputDto } from '@/domains/auth/models/dtos/loginInput.dto'
 import type { RegisterInputDto } from '@/domains/auth/models/dtos/registerInput.dto'
 import type { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
@@ -72,7 +74,8 @@ export const useAuthStore = defineStore('auth', () => {
   const restoration = shallowRef<{ controller: AbortController; result: Promise<void> }>()
   const isRestoring = computed(() => restoration.value !== undefined)
   let credentials: AbortController | undefined
-  let sessionWrite: Promise<void> | undefined
+  let sessionWrite: Promise<unknown> | undefined
+  let passwordChanged = false
 
   function persistToken(token: string | null) {
     // A logout queued during a native write must remove what that write just saved.
@@ -88,6 +91,7 @@ export const useAuthStore = defineStore('auth', () => {
 
   function clearSession(reason: SessionClearReasonType) {
     cancelRestoration()
+    passwordChanged = false
     accessToken = null
     storageRead = true
     resetProfile()
@@ -154,7 +158,10 @@ export const useAuthStore = defineStore('auth', () => {
     return result
   }
 
-  async function authenticate(request: (signal: AbortSignal) => Promise<AuthSessionDto>) {
+  async function authenticate(
+    request: (signal: AbortSignal) => Promise<AuthSessionDto>,
+    action: 'sign-in' | 'change-password' = 'sign-in',
+  ) {
     if (credentials) throw new Error('Authentication already in progress')
 
     const controller = new AbortController()
@@ -184,7 +191,8 @@ export const useAuthStore = defineStore('auth', () => {
           }
           accessToken = session.accessToken
           storageRead = true
-          resetProfile()
+          passwordChanged = action === 'change-password'
+          if (!passwordChanged) resetProfile()
           user.value = session.user
           recordDelivery(session.emailVerificationSent)
           status.value = 'authenticated'
@@ -209,6 +217,40 @@ export const useAuthStore = defineStore('auth', () => {
     return authenticate((signal) => registerRequest(input, signal))
   }
 
+  async function changePassword(input: IChangePasswordInputDto) {
+    const token = accessToken
+    const owner = user.value?.id
+    if (!token || !owner) throw new Error('Authentication required')
+    if (credentials) throw new Error('Authentication already in progress')
+
+    cancelRestoration()
+    const change = authenticate(async (signal) => {
+      const session = await changePasswordRequest(input, token, signal)
+      if (
+        session.user.id !== owner ||
+        !session.user.emailVerified ||
+        session.accessToken === token
+      ) {
+        throw new Error('Unexpected password change response')
+      }
+      return session
+    }, 'change-password')
+    // The server can invalidate the old token before its replacement reaches this tab.
+    sessionWrite = change.catch(() => {})
+    try {
+      await change
+    } catch (error) {
+      if (token === accessToken) await handleSessionError(error, token)
+      throw error
+    }
+  }
+
+  function consumePasswordChange() {
+    const confirmed = passwordChanged
+    passwordChanged = false
+    return confirmed
+  }
+
   function activateRole(role: AccountRoleEnum) {
     const token = accessToken
     if (!token) throw new Error('Authentication required')
@@ -228,9 +270,12 @@ export const useAuthStore = defineStore('auth', () => {
     })
   }
 
-  async function handleSessionError(error: unknown) {
+  async function handleSessionError(error: unknown, token: string) {
     const reason = sessionEndReason(error)
-    if (reason) await clearSession(reason)
+    if (!reason) return
+    if (sessionWrite) await sessionWrite
+    if (accessToken !== token) throw new DOMException('Session changed', 'AbortError')
+    await clearSession(reason)
   }
 
   async function authenticatedFetch(path: `/api/${string}`, options: RequestInit = {}) {
@@ -248,7 +293,7 @@ export const useAuthStore = defineStore('auth', () => {
         error instanceof ApiError &&
         (error.status === 401 || error.code === 'ACCOUNT_NOT_ACTIVE')
       ) {
-        await handleSessionError(error)
+        await handleSessionError(error, token)
       }
       throw error
     }
@@ -264,7 +309,7 @@ export const useAuthStore = defineStore('auth', () => {
       return result
     } catch (error) {
       if (accessToken !== token) throw new DOMException('Session changed', 'AbortError')
-      await handleSessionError(error)
+      await handleSessionError(error, token)
       throw error
     }
   }
@@ -330,6 +375,8 @@ export const useAuthStore = defineStore('auth', () => {
     restore,
     login,
     register,
+    changePassword,
+    consumePasswordChange,
     activateRole,
     refreshUser,
     resendVerificationCode,

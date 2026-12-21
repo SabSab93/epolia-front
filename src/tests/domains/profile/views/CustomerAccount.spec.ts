@@ -130,7 +130,7 @@ it('switches between both active profiles without starting a registration', asyn
   })
   const { wrapper, router, request, auth } = await openAccount([Customer, Student])
   expect(auth.activeProfile).toBe(Customer)
-  const link = wrapper.get('main a')
+  const link = wrapper.get('main a[href*="parcours-etudiant"]')
   expect(link.text()).toBe('Passer au profil étudiant')
   await link.trigger('click')
   await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-dashboard'))
@@ -156,13 +156,7 @@ it('switches between both active profiles without starting a registration', asyn
 it('explains unavailable actions and restores focus on Escape without requesting data', async () => {
   const { wrapper, request } = await openAccount()
   request.mockClear()
-  for (const label of [
-    'Missions',
-    'Messages',
-    'Ajouter une photo',
-    'Modifier mon mot de passe',
-    'Faire un signalement',
-  ]) {
+  for (const label of ['Missions', 'Messages', 'Ajouter une photo', 'Faire un signalement']) {
     const trigger = wrapper.findAll('button').find((item) => item.text() === label)!
     trigger.element.focus()
     await trigger.trigger('click')
@@ -220,7 +214,7 @@ it('resumes incomplete studies when switching from a customer account', async ()
     rows: [{ id: 'studies', label: 'Études', detail: '', complete: false }],
   })
   const { wrapper, auth } = await openAccount([Customer, Student])
-  await wrapper.get('main a').trigger('click')
+  await wrapper.get('main a[href*="parcours-etudiant"]').trigger('click')
   await vi.waitFor(() => expect(wrapper.text()).toContain('étape 2 sur 6, Études'))
   expect(auth.activeProfile).toBe(Student)
 })
