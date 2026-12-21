@@ -39,8 +39,10 @@ export const studentSteps = [
     label: 'Justificatif',
     title: "Votre justificatif d'étudiant",
     component: () => import('@/domains/verification/views/StudentVerificationStep.vue'),
-    hasSavedData: async (signal: AbortSignal) =>
-      (await loadStudentVerificationHistory(signal)).currentStatus !== null,
+    hasSavedData: async (signal: AbortSignal) => {
+      const result = await loadStudentVerificationHistory(signal)
+      return !!result.currentStatus || !!result.education?.changing
+    },
   },
   {
     id: 'services',

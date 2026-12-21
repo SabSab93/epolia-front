@@ -4,11 +4,14 @@
   >
     <img :src="pendingIcon" alt="" width="32" height="32" />
   </span>
-  <div class="grid gap-epolia-xs">
+  <div class="grid grid-cols-1 gap-epolia-xs wrap-anywhere">
     <BaseTitle level="h1" data-verification-heading tabindex="-1" class="outline-none">
       Justificatif envoyé !
     </BaseTitle>
-    <p class="text-epolia-body-small text-epolia-text-secondary">
+    <p v-if="changeTitle" class="text-epolia-text-secondary">
+      Notre équipe vérifie votre dossier pour la formation {{ changeTitle }}.
+    </p>
+    <p v-else class="text-epolia-body-small text-epolia-text-secondary">
       Notre équipe vérifie votre certificat de scolarité. Si votre justificatif est accepté et que
       votre adresse est vérifiée, vous recevrez un e-mail.
     </p>
@@ -33,6 +36,9 @@
       </li>
     </ol>
   </BaseCard>
+  <p v-if="changeTitle" class="text-epolia-text-secondary">
+    Votre profil reste masqué. Vos missions en cours continuent.
+  </p>
 </template>
 
 <script setup lang="ts">
@@ -43,6 +49,7 @@ import upcomingIcon from '@/domains/verification/assets/upcoming.svg'
 import BaseCard from '@/shared/components/BaseCard.vue'
 import BaseTitle from '@/shared/components/BaseTitle.vue'
 
+const props = defineProps<{ changeTitle?: string }>()
 const steps = [
   {
     title: 'Justificatif envoyé',
@@ -51,13 +58,17 @@ const steps = [
   },
   {
     title: 'Vérification du justificatif',
-    description: 'En cours',
+    description: props.changeTitle
+      ? 'En cas de refus, vous pourrez corriger votre demande.'
+      : 'En cours',
     icon: reviewIcon,
     current: true,
   },
   {
     title: 'Publication du profil',
-    description: 'Vous pourrez choisir de publier votre profil après validation.',
+    description: props.changeTitle
+      ? 'Vous pourrez republier après validation.'
+      : 'Vous pourrez choisir de publier votre profil après validation.',
     icon: upcomingIcon,
     upcoming: true,
   },

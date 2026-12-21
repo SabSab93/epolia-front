@@ -75,7 +75,7 @@ export async function loadStudentProgress(signal: AbortSignal, educationId?: str
     studies.find(isCompleteCurrentEducation) ??
     studies[0]
   const radius = profile.travelRadiusKm
-  const submitted = !!verification?.currentStatus
+  const submitted = !!verification?.currentStatus || !!verification?.education?.changing
   const rows: IStudentSummaryRow[] = [
     {
       id: 'identity',

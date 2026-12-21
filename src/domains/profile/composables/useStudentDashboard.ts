@@ -96,6 +96,7 @@ export function useStudentDashboard(summary: () => boolean) {
     if (status === 'PENDING') return 'En cours de vérification'
     if (status === 'REJECTED') return 'Refusé'
     if (status !== 'APPROVED') return ''
+    if (history.futureStart.value) return 'Valide à partir du ' + history.futureStart.value
     return verifiedEducation.value && history.validUntil.value
       ? 'Valide jusqu’au ' + history.validUntil.value
       : 'Accepté'
@@ -150,12 +151,14 @@ export function useStudentDashboard(summary: () => boolean) {
     },
     {
       label: 'Justificatif étudiant',
-      to: link(history.verification.value ? 'student-verification-status' : 'student-deposit'),
+      to: link(history.hasSubmitted.value ? 'student-verification-status' : 'student-deposit'),
       icon: DocumentIcon,
       verification: true,
       detail:
         !history.loading.value && !history.error.value && !history.verification.value
-          ? 'Déposer mon justificatif'
+          ? history.education.value?.changing
+            ? 'À compléter'
+            : 'Déposer mon justificatif'
           : '',
     },
     {
@@ -180,7 +183,7 @@ export function useStudentDashboard(summary: () => boolean) {
   // A submitted document completes onboarding even while its decision is pending.
   // The publication endpoint alone cannot tell whether every service has a price.
   const needsResume = computed(() => {
-    if (!history.loading.value && !history.error.value && !history.verification.value) return true
+    if (!history.loading.value && !history.error.value && !history.hasSubmitted.value) return true
     const data = details.value
     return (
       !!data &&

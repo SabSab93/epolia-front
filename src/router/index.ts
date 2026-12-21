@@ -102,6 +102,12 @@ export function createAppRouter(history: RouterHistory, pinia?: Pinia) {
         }),
       },
       {
+        path: '/compte/etudes/changement',
+        name: 'student-change-education',
+        meta: { title: 'Changer de formation', requiresAuth: true, studentOnly: true },
+        component: () => import('@/domains/studies/views/StudentEducationChange.vue'),
+      },
+      {
         path: '/compte/justificatif/depot',
         name: 'student-deposit',
         meta: { title: 'Votre justificatif d’étudiant', requiresAuth: true, studentOnly: true },

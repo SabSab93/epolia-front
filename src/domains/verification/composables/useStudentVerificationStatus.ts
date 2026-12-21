@@ -1,5 +1,6 @@
 import { computed, ref, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { studentSectionLink } from '@/domains/profile/studentSections'
 import { useStudentSection } from '@/domains/profile/composables/useStudentSection'
 import { useAuthLayout } from '@/domains/auth/composables/useAuthLayout'
 import { listEducations } from '@/domains/studies/api/studiesApi'
@@ -13,6 +14,9 @@ export function useStudentVerificationStatus() {
   const { origin, finish, confirmExit, answerExit, guard } = useStudentSection()
   const {
     verification,
+    hasSubmitted,
+    education,
+    futureStart,
     previousRequests,
     validUntil,
     allowsPublicProfile,
@@ -30,24 +34,27 @@ export function useStudentVerificationStatus() {
     verification.value?.status === 'REJECTED' ? verification.value : null,
   )
   const educationId = computed(() => {
+    if (education.value) return education.value.id
     if (rejected.value?.educationId) return rejected.value.educationId
     return educationOptions.value.some(({ value }) => value === selectedEducationId.value)
       ? selectedEducationId.value
       : ''
   })
   const firstDeposit = computed(
-    () => route.name === 'student-deposit' && !loading.value && !error.value && !verification.value,
+    () => route.name === 'student-deposit' && !loading.value && !error.value && !hasSubmitted.value,
   )
-  const depositing = computed(() => firstDeposit.value || (replacing.value && !!rejected.value))
+  const depositing = computed(() => firstDeposit.value || replacing.value)
   const showForm = computed(
-    () => depositing.value && (!!rejected.value?.educationId || educationOptions.value.length > 0),
+    () =>
+      depositing.value &&
+      (!!education.value || !!rejected.value?.educationId || educationOptions.value.length > 0),
   )
 
   watch([depositing, rejected, educationAttempt], async ([active, refusal], _, onCleanup) => {
     educationOptions.value = []
     selectedEducationId.value = ''
     educationState.value = 'idle'
-    if (!active || refusal?.educationId) return
+    if (!active || refusal?.educationId || education.value) return
 
     const request = new AbortController()
     onCleanup(() => request.abort())
@@ -73,6 +80,17 @@ export function useStudentVerificationStatus() {
     { flush: 'post' },
   )
 
+  function openSection(name: string) {
+    void router.push(studentSectionLink(name, route.query.from === 'profile'))
+  }
+
+  function afterSubmission() {
+    if (education.value?.changing) {
+      replacing.value = false
+      reload()
+    } else finish()
+  }
+
   function back() {
     goBack(origin.value.to)
   }
@@ -96,6 +114,8 @@ export function useStudentVerificationStatus() {
 
   return {
     verification,
+    education,
+    futureStart,
     previousRequests,
     validUntil,
     allowsPublicProfile,
@@ -111,6 +131,8 @@ export function useStudentVerificationStatus() {
     depositing,
     firstDeposit,
     origin,
+    openSection,
+    afterSubmission,
     confirmExit,
     answerExit,
     refreshAfterConflict,

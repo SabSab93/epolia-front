@@ -18,11 +18,13 @@ import {
   getCampusOffers,
   listEducations,
   createEducation,
+  prepareEducationChange,
   updateEducation,
 } from '@/domains/studies/api/studiesApi'
 import type {
   ICampusDto,
   IEducationDto,
+  IEducationChangeDto,
   IEducationInputDto,
 } from '@/domains/studies/models/dtos/education.dto'
 
@@ -101,9 +103,12 @@ export function useStudentEducationForm(
   emit: {
     (event: 'saved', row: IEducationDto): void
     (event: 'draftCreated', row: IEducationDto): void
+    (event: 'prepared', value: IEducationChangeDto, study: IEducationDto): void
+    (event: 'conflict'): void
     (event: 'busy', value: boolean): void
     (event: 'dirty', value: boolean): void
   },
+  replacementFor?: string,
 ) {
   const searchId = useId()
   const manualSchoolId = useId()
@@ -348,7 +353,12 @@ export function useStudentEducationForm(
       }
       if (addressEnabled) input.schoolAddress = schoolAddress.value.trim() || null
     }
-    if (education && !verifyPreviousUpdate && matchesEducation(education, input)) {
+    if (
+      !replacementFor &&
+      education &&
+      !verifyPreviousUpdate &&
+      matchesEducation(education, input)
+    ) {
       emit('saved', education)
       return
     }
@@ -356,6 +366,24 @@ export function useStudentEducationForm(
     saving.value = true
     emit('busy', true)
     try {
+      if (replacementFor) {
+        const proposal = await prepareEducationChange(replacementFor, input)
+        if (active)
+          emit('prepared', proposal, {
+            id: proposal.id,
+            title: proposal.title,
+            school: proposal.school,
+            level: input.level ?? null,
+            source: input.catalogOfferId ? 'CATALOG' : 'MANUAL',
+            schoolAddress: input.schoolAddress,
+            catalogOfferId: input.catalogOfferId ?? null,
+            catalogCampusId: campus.value?.id ?? null,
+            startDate: input.startDate ?? null,
+            endDate: input.endDate ?? null,
+            studyFieldId: null,
+          })
+        return true
+      }
       let row: IEducationDto
       if (education) {
         // A lost PATCH response can leave the server ahead of the form's initial values.
@@ -405,7 +433,20 @@ export function useStudentEducationForm(
     } catch (e) {
       if (!active) return
       if (isDraftConflict(e)) throw e
-      if (e instanceof ApiError && e.status === 404 && mode.value === 'catalog')
+      if (
+        e instanceof ApiError &&
+        [
+          'STUDENT_EDUCATION_LOCKED',
+          'STUDENT_EDUCATION_CHANGED',
+          'STUDENT_VERIFICATION_ALREADY_PENDING',
+        ].includes(e.code ?? '')
+      ) {
+        emit('conflict')
+        return
+      }
+      if (e instanceof ApiError && e.code === 'STUDENT_EDUCATION_UNCHANGED')
+        error.value = 'Choisissez une autre formation pour poursuivre.'
+      else if (e instanceof ApiError && e.status === 404 && mode.value === 'catalog')
         error.value =
           'Cette formation ou votre brouillon n’est plus disponible. Vérifiez votre choix avant de réessayer.'
       else if (e instanceof ApiError && e.status === 409)
@@ -440,7 +481,8 @@ export function useStudentEducationForm(
           ])
         : null,
     busy: () => saving.value,
-    canSave: () => !education && canSave.value && (!selectedYear.value || !!end.value),
+    canSave: () =>
+      !replacementFor && !education && canSave.value && (!selectedYear.value || !!end.value),
     editing: () => editing.value,
     save: async (automatic) => (await save(false, automatic)) === true,
   })
