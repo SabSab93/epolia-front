@@ -1,35 +1,25 @@
 <template>
-  <BaseCard class="rounded-2xl">
-    <div class="flex flex-wrap items-center gap-epolia-sm">
-      <span
-        class="grid size-10 shrink-0 place-items-center rounded-full bg-epolia-secondary-hover text-epolia-primary"
-      >
-        <BaseIcon :icon="StarIcon" />
-      </span>
-      <div class="min-w-0 flex-1 basis-32">
-        <BaseTitle level="h2">Avis certifiés et niveau</BaseTitle>
-        <p class="text-epolia-body-small text-epolia-text-secondary">Indisponible</p>
-      </div>
+  <BaseCard class="activity-card rounded-2xl">
+    <BaseTitle level="h2">Avis certifiés et niveau</BaseTitle>
+    <div class="flex items-center gap-epolia-xs">
+      <BaseIcon :icon="StarIcon" :size="20" class="text-epolia-primary" />
+      <p class="text-epolia-body-small text-epolia-text-secondary">Indisponible</p>
     </div>
   </BaseCard>
-  <BaseCard
-    class="rounded-2xl bg-linear-to-bl from-epolia-secondary-hover to-epolia-surface to-60%"
-  >
-    <div class="flex flex-wrap items-center gap-epolia-xs text-epolia-primary">
-      <BaseIcon :icon="WalletIcon" />
-      <BaseTitle level="h2" class="min-w-0 flex-1 basis-32 text-epolia-text"
-        >Portefeuille Mangopay</BaseTitle
-      >
-    </div>
-    <div>
-      <p class="text-epolia-body-small text-epolia-text-secondary">Solde total cumulé</p>
-      <BaseTitle level="h3">Indisponible</BaseTitle>
+  <BaseCard class="activity-card rounded-2xl">
+    <BaseTitle level="h2">Portefeuille Mangopay</BaseTitle>
+    <div class="flex items-start gap-epolia-xs">
+      <BaseIcon :icon="WalletIcon" :size="20" class="text-epolia-primary" />
+      <div class="text-epolia-body-small text-epolia-text-secondary">
+        <p>Solde total cumulé</p>
+        <p>Indisponible</p>
+      </div>
     </div>
     <BaseButton label="Voir mon portefeuille" disabled>
       <template #icon-right><BaseIcon :icon="ArrowIcon" :size="20" /></template>
     </BaseButton>
   </BaseCard>
-  <section class="grid min-w-0 gap-epolia-sm">
+  <BaseCard class="activity-card rounded-2xl">
     <BaseTitle level="h2">Missions en cours</BaseTitle>
     <div class="flex flex-wrap gap-epolia-xs">
       <BaseButton
@@ -41,16 +31,14 @@
         class="flex-1 rounded-full px-epolia-xs text-epolia-body-small"
       />
     </div>
-    <BaseCard class="rounded-2xl">
-      <div class="flex flex-wrap items-center gap-epolia-sm">
-        <BaseIcon :icon="MissionsIcon" class="text-epolia-primary" />
-        <p class="text-epolia-text-secondary">Indisponible</p>
-      </div>
-      <BaseButton label="Donner mon avis" variant="secondary" disabled>
-        <template #icon-left><BaseIcon :icon="StarIcon" :size="20" /></template>
-      </BaseButton>
-    </BaseCard>
-  </section>
+    <div class="flex items-center gap-epolia-xs">
+      <BaseIcon :icon="MissionsIcon" :size="20" class="text-epolia-primary" />
+      <p class="text-epolia-body-small text-epolia-text-secondary">Indisponible</p>
+    </div>
+    <BaseButton label="Donner mon avis" variant="secondary" disabled>
+      <template #icon-left><BaseIcon :icon="StarIcon" :size="20" /></template>
+    </BaseButton>
+  </BaseCard>
 </template>
 <script setup lang="ts">
 import ArrowIcon from '~icons/material-symbols/arrow-forward-rounded'
@@ -62,3 +50,14 @@ import BaseCard from '@/shared/components/BaseCard.vue'
 import BaseIcon from '@/shared/components/BaseIcon.vue'
 import BaseTitle from '@/shared/components/BaseTitle.vue'
 </script>
+<style scoped>
+@container (max-width: 15rem) {
+  .activity-card,
+  .activity-card :deep(button) {
+    padding-inline: var(--spacing-epolia-xs);
+  }
+  .activity-card :deep(svg[aria-hidden='true']) {
+    display: none;
+  }
+}
+</style>

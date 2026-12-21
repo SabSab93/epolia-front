@@ -82,9 +82,9 @@
           :details-unavailable="pending || failed"
           @refresh-details="load"
         />
-        <section class="grid min-w-0 gap-epolia-xs">
-          <BaseTitle level="h2" :class="{ 'sr-only': summary }">Gestion du profil</BaseTitle>
-          <BaseCard class="rounded-2xl px-3.5! py-1!">
+        <section class="min-w-0">
+          <BaseCard class="rounded-2xl pb-epolia-2xs" :class="{ 'pt-epolia-2xs': summary }">
+            <BaseTitle level="h2" :class="{ 'sr-only': summary }">Gestion du profil</BaseTitle>
             <div class="divide-y divide-epolia-border">
               <div v-for="row in links" :key="row.label">
                 <RouterLink :to="row.to" class="profile-row">
@@ -140,7 +140,8 @@
           </BaseCard>
         </section>
         <StudentDashboardActivity v-if="!summary" />
-        <BaseCard class="rounded-2xl px-3.5! py-1!">
+        <BaseCard class="rounded-2xl py-epolia-2xs">
+          <BaseTitle level="h2" class="sr-only">Options du compte</BaseTitle>
           <div class="divide-y divide-epolia-border">
             <div v-for="item in accountOptions" :key="item.label" class="profile-row">
               <BaseIcon :icon="item.icon" :size="20" />
