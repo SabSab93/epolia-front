@@ -1,5 +1,5 @@
 <template>
-  <div class="flex flex-col gap-epolia-xs">
+  <div v-if="!current?.editLock" class="flex flex-col gap-epolia-xs">
     <p class="text-epolia-body text-epolia-text-secondary">
       Choisissez votre établissement et votre formation pour compléter votre profil étudiant.
     </p>
@@ -35,12 +35,19 @@
       >Retour à l’accueil</RouterLink
     >
   </section>
+  <LockedEducation
+    v-else-if="current?.editLock"
+    :study="current"
+    :profile-edit="profileEdit"
+    @continue="onSaved(current)"
+  />
   <StudentEducationForm
     v-else-if="page === 'form'"
     :key="current?.id"
     :education="current"
     :profile-edit="profileEdit"
     :offer-detail="offerDetail"
+    @conflict="load"
     @draft-created="onDraftCreated"
     @saved="onSaved"
     @busy="busy = $event"
@@ -50,6 +57,7 @@
 
 <script setup lang="ts">
 import { RouterLink } from 'vue-router'
+import LockedEducation from '@/domains/studies/components/LockedEducation.vue'
 import StudentEducationForm from '@/domains/studies/components/StudentEducationForm.vue'
 import { useStudentStudies } from '@/domains/studies/composables/useStudentStudies'
 import BaseAlert from '@/shared/components/BaseAlert.vue'

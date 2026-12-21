@@ -1,3 +1,4 @@
+import type { IEducationChangeDto } from '@/domains/studies/models/dtos/education.dto'
 import { useStepDraft } from '@/domains/onboarding/composables/useStudentDraft'
 import {
   computed,
@@ -72,7 +73,7 @@ const serverMessages = new Map([
 
 export function useStudentVerificationForm(
   file: Ref<File | null>,
-  props: { educationId: string; steps: readonly StepperStep[] },
+  props: { replacement?: IEducationChangeDto; educationId: string; steps: readonly StepperStep[] },
   onSubmitted: (verification: IStudentVerificationDto) => void,
   onAlreadyPending: () => void,
 ) {
@@ -82,6 +83,13 @@ export function useStudentVerificationForm(
   const selectedDocument = useTemplateRef<HTMLDivElement>('selectedDocument')
   const validFrom = ref('')
   const validUntil = ref('')
+  const confirming = ref(false)
+  async function editDocument() {
+    if (submitting.value) return
+    confirming.value = false
+    await nextTick()
+    heading.value?.$el.focus()
+  }
   const attempted = ref(false)
   const submitting = ref(false)
   // The document stays local until the student explicitly submits it.
@@ -178,6 +186,10 @@ export function useStudentVerificationForm(
       return
     }
 
+    if (props.replacement && !confirming.value) {
+      confirming.value = true
+      return
+    }
     request = new AbortController()
     const { signal } = request
     error.value = ''
@@ -195,6 +207,17 @@ export function useStudentVerificationForm(
       if (!signal.aborted) onSubmitted(verification)
     } catch (cause) {
       if (signal.aborted) return
+      if (props.replacement) {
+        submitting.value = false
+        await editDocument()
+        if (
+          cause instanceof ApiError &&
+          ['STUDENT_EDUCATION_CHANGED', 'STUDENT_EDUCATION_NOT_FOUND'].includes(cause.code ?? '')
+        ) {
+          onAlreadyPending()
+          return
+        }
+      }
       if (cause instanceof ApiError && cause.code === 'STUDENT_DOCUMENT_ALREADY_EXPIRED') {
         expiredError.value = true
         submitting.value = false
@@ -218,6 +241,8 @@ export function useStudentVerificationForm(
   }
 
   return {
+    confirming,
+    editDocument,
     currentStepId,
     stepCounter,
     formats,

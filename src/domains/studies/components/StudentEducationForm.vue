@@ -171,14 +171,25 @@
         </div>
       </div>
     </fieldset>
-    <p v-if="education && dirty" class="text-epolia-body-small text-epolia-text-secondary">
+    <p
+      v-if="!replacementFor && education && dirty"
+      class="text-epolia-body-small text-epolia-text-secondary"
+    >
       Si votre profil est publié, enregistrer une modification le remettra en brouillon. Les
       prestations qui ne correspondent plus à vos études seront retirées de votre sélection.
     </p>
     <BaseAlert :message="error" announcement="assertive" variant="error" />
     <BaseButton
       type="submit"
-      :label="profileEdit ? 'Enregistrer' : managed ? 'Continuer' : 'Enregistrer ma formation'"
+      :label="
+        replacementFor
+          ? 'Continuer vers le justificatif'
+          : profileEdit
+            ? 'Enregistrer'
+            : managed
+              ? 'Continuer'
+              : 'Enregistrer ma formation'
+      "
       :disabled="!canSave"
       :loading="saving"
     />
@@ -190,7 +201,10 @@ import ManualSchoolAddress from '@/domains/studies/components/ManualSchoolAddres
 import backIcon from '@/assets/svg/back.svg'
 import ManualEducationTitle from '@/domains/studies/components/ManualEducationTitle.vue'
 import StudyCampusSelect from '@/domains/studies/components/StudyCampusSelect.vue'
-import type { IEducationDto } from '@/domains/studies/models/dtos/education.dto'
+import type {
+  IEducationDto,
+  IEducationChangeDto,
+} from '@/domains/studies/models/dtos/education.dto'
 import { useStudentEducationForm } from '@/domains/studies/composables/useStudentEducationForm'
 import BaseAlert from '@/shared/components/BaseAlert.vue'
 import BaseButton from '@/shared/components/BaseButton.vue'
@@ -201,12 +215,15 @@ import BaseTitle from '@/shared/components/BaseTitle.vue'
 
 const props = defineProps<{
   profileEdit?: boolean
+  replacementFor?: string
   education?: IEducationDto
   reference?: string
   offerDetail?: string
 }>()
 const emit = defineEmits<{
   saved: [row: IEducationDto]
+  prepared: [proposal: IEducationChangeDto, study: IEducationDto]
+  conflict: []
   draftCreated: [row: IEducationDto]
   busy: [value: boolean]
   dirty: [value: boolean]
@@ -256,7 +273,7 @@ const {
   fromCatalog,
   restoreOriginal,
   save,
-} = useStudentEducationForm(props.education, emit)
+} = useStudentEducationForm(props.education, emit, props.replacementFor)
 </script>
 
 <style scoped>

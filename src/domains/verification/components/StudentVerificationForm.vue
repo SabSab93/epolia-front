@@ -1,21 +1,26 @@
 <template>
+  <EducationChangeConfirmation
+    v-if="confirming && replacement && file"
+    :proposal="replacement"
+    :filename="file.name"
+    :valid-from="validFrom"
+    :valid-until="validUntil"
+    :submitting="submitting"
+    @edit="editDocument"
+    @submit="submit"
+  />
   <component
     :is="embedded ? 'div' : 'main'"
+    v-else
     :class="{ 'epolia-screen-padding min-h-dvh bg-epolia-page text-epolia-text': !embedded }"
   >
     <div :class="{ 'mx-auto flex w-full max-w-md flex-col gap-epolia-lg': !embedded }">
-      <header v-if="!embedded" class="grid grid-cols-[1fr_auto_1fr] items-center">
-        <BaseButton
-          label="Retour"
-          variant="tertiary"
-          class="size-12 p-0 [&>span]:sr-only"
-          :disabled="submitting"
-          @click="$emit('back')"
-        >
-          <template #icon-left><BaseIcon :icon="IconBack" /></template>
-        </BaseButton>
-        <p class="text-epolia-body font-semibold">Votre profil</p>
-      </header>
+      <StudentProfileHeader
+        v-if="!embedded"
+        back-label="Retour"
+        :disabled="submitting"
+        @back="$emit('back')"
+      />
 
       <BaseStepper
         v-if="!embedded && steps.length"
@@ -168,7 +173,9 @@
 </template>
 
 <script setup lang="ts">
-import IconBack from '~icons/material-symbols/chevron-left'
+import type { IEducationChangeDto } from '@/domains/studies/models/dtos/education.dto'
+import EducationChangeConfirmation from '@/domains/verification/components/EducationChangeConfirmation.vue'
+import StudentProfileHeader from '@/domains/profile/components/StudentProfileHeader.vue'
 import IconAttachment from '~icons/material-symbols/attach-file'
 import IconCamera from '~icons/material-symbols/photo-camera-outline'
 import IconCheck from '~icons/material-symbols/check'
@@ -190,6 +197,7 @@ import BaseUpload from '@/shared/components/BaseUpload.vue'
 
 const props = defineProps<{
   educationId: string
+  replacement?: IEducationChangeDto
   steps: readonly StepperStep[]
   embedded?: boolean
   submitLabel?: string
@@ -213,6 +221,8 @@ const {
   fileError,
   startError,
   endError,
+  confirming,
+  editDocument,
   canSubmit,
   submitting,
   error,

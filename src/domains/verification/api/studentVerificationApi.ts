@@ -1,3 +1,4 @@
+import { isEducationActions } from '@/domains/studies/api/studiesApi'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
 import type {
   ICertificateCoverageDto,
@@ -73,6 +74,7 @@ export async function loadStudentVerificationHistory(
   const value: unknown = await response.json()
   if (
     !isRecord(value) ||
+    (value.education !== undefined && !isEducationActions(value.education)) ||
     !isCoverage(value.coverage) ||
     !Array.isArray(value.history) ||
     !value.history.every(isVerification)
@@ -81,7 +83,12 @@ export async function loadStudentVerificationHistory(
   }
   const currentStatus = value.history[0]?.status ?? null
   if (value.currentStatus !== currentStatus) throw new Error(unexpectedResponse)
-  return { currentStatus, coverage: value.coverage, history: value.history }
+  return {
+    ...(value.education && { education: value.education }),
+    currentStatus,
+    coverage: value.coverage,
+    history: value.history,
+  }
 }
 
 export async function submitStudentVerification(

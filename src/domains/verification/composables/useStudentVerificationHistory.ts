@@ -6,6 +6,14 @@ import { ApiError } from '@/shared/api/apiClient'
 
 const dateFormat = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeZone: 'UTC' })
 
+const todayInParis = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Paris' })
+function formatDate(value?: string | null) {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null
+  const date = new Date(`${value}T00:00:00.000Z`)
+  if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value) return null
+  return dateFormat.format(date)
+}
+
 export function useStudentVerificationHistory() {
   const auth = useAuthStore()
   const result = ref<IStudentVerificationHistoryDto | null>(null)
@@ -37,20 +45,34 @@ export function useStudentVerificationHistory() {
     { immediate: true, flush: 'sync' },
   )
 
-  // The API sends the newest request first: it is the current one, the others are older.
-  const verification = computed(() => result.value?.history[0] ?? null)
-  const previousRequests = computed(() => result.value?.history.slice(1) ?? [])
-  const validUntil = computed(() => {
-    const value = verification.value?.validUntil
-    if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null
-    const date = new Date(`${value}T00:00:00.000Z`)
-    if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value) return null
-    return dateFormat.format(date)
+  const education = computed(() => result.value?.education)
+  // After retention expires a previous approval may outlive the refusal of the new course.
+  const verification = computed(() => {
+    const latest = result.value?.history[0]
+    if (education.value?.changing && latest?.educationId !== education.value.id) return null
+    return latest ?? null
+  })
+  const hasSubmitted = computed(() => !!verification.value || !!education.value?.changing)
+  const previousRequests = computed(
+    () => result.value?.history.slice(verification.value ? 1 : 0) ?? [],
+  )
+  const validUntil = computed(() => formatDate(verification.value?.validUntil))
+  const futureStart = computed(() => {
+    const value = verification.value?.validFrom
+    // A previous certificate can still cover the account until the new one starts.
+    return value &&
+      (result.value?.coverage.validityStatus === 'NOT_YET_VALID' ||
+        value > todayInParis.format(new Date()))
+      ? formatDate(value)
+      : null
   })
 
   return {
     verification,
     previousRequests,
+    education,
+    hasSubmitted,
+    futureStart,
     validUntil,
     allowsPublicProfile: computed(() => result.value?.coverage.allowsPublicProfile ?? false),
     loading,

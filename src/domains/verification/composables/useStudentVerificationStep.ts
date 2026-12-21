@@ -5,13 +5,13 @@ import { useStudentVerificationHistory } from '@/domains/verification/composable
 
 export function useStudentVerificationStep(onRestored: (saved: boolean) => void) {
   const savedSteps = inject(savedStepRecordsKey)
-  const { verification, loading, error, reload } = useStudentVerificationHistory()
+  const { hasSubmitted, loading, error, reload } = useStudentVerificationHistory()
   const educationId = ref('')
   const educationState = ref<'loading' | 'ready' | 'error'>('loading')
   const educationAttempt = ref(0)
 
   watch(
-    [verification, loading, error, () => savedSteps?.value.studies, educationAttempt],
+    [hasSubmitted, loading, error, () => savedSteps?.value.studies, educationAttempt],
     async ([current, checking, historyError, savedId], _, onCleanup) => {
       if (checking || historyError) return
       onRestored(Boolean(current))
@@ -36,12 +36,12 @@ export function useStudentVerificationStep(onRestored: (saved: boolean) => void)
   )
 
   return {
-    verification,
+    verification: hasSubmitted,
     educationId,
     checking: computed(
       () =>
         loading.value ||
-        (!verification.value && !error.value && educationState.value === 'loading'),
+        (!hasSubmitted.value && !error.value && educationState.value === 'loading'),
     ),
     stepError: computed(
       () =>

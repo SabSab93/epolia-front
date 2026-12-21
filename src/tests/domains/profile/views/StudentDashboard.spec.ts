@@ -37,6 +37,9 @@ function mountDashboard(
   vi.mocked(loadStudentPublication).mockResolvedValue(completeDraft)
   const allowsPublicProfile = ref(covered)
   vi.mocked(useStudentVerificationHistory).mockReturnValue({
+    hasSubmitted: computed(() => !!verification),
+    education: ref(undefined),
+    futureStart: ref(null),
     validUntil: ref('31 août 2027'),
     allowsPublicProfile,
     verification: computed(() => verification),

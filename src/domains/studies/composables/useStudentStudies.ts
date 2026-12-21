@@ -59,6 +59,8 @@ export function useStudentStudies(
     const controller = new AbortController()
     request = controller
     page.value = 'loading'
+    dirty.value = false
+    busy.value = false
     try {
       const result = await listEducations(controller.signal)
       if (controller.signal.aborted) return
@@ -71,9 +73,9 @@ export function useStudentStudies(
       }
       const resume =
         remembered ??
-        (isStudentReplay(route.query)
-          ? undefined
-          : (result.find(isCompleteCurrentEducation) ?? result[0]))
+        result.find((row) => !!row.editLock) ??
+        result.find(isCompleteCurrentEducation) ??
+        result[0]
       current.value = resume
       emit('restored', !!resume && isCompleteCurrentEducation(resume))
       page.value = 'form'

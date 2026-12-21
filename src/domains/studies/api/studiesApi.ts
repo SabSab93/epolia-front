@@ -3,6 +3,8 @@ import { isEducationSource } from '@/domains/studies/models/types/educationSourc
 import { isCompleteCurrentEducation } from '@/domains/studies/currentEducation'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
 import type {
+  IEducationChangeDto,
+  IEducationActionsDto,
   ICampusDto,
   IEducationDto,
   IEducationInputDto,
@@ -46,6 +48,7 @@ function isEducation(value: unknown): value is IEducationDto {
     record(value) &&
     typeof value.id === 'string' &&
     typeof value.title === 'string' &&
+    (value.editLock == null || value.editLock === 'PENDING' || value.editLock === 'VERIFIED') &&
     isEducationSource(value.source) &&
     nullableText(value.school) &&
     (value.schoolAddress === undefined || nullableText(value.schoolAddress)) &&
@@ -149,4 +152,51 @@ export async function updateEducation(id: string, input: IEducationInputDto) {
       body: JSON.stringify(input),
     }),
   )
+}
+
+function isEducationChange(value: unknown): value is IEducationChangeDto {
+  return (
+    record(value) &&
+    typeof value.id === 'string' &&
+    typeof value.title === 'string' &&
+    nullableText(value.school) &&
+    Array.isArray(value.services) &&
+    value.services.every(
+      (item) =>
+        record(item) &&
+        Number.isInteger(item.serviceReference) &&
+        typeof item.label === 'string' &&
+        typeof item.compatible === 'boolean' &&
+        ((item.priceCents === null && item.pricingType === null) ||
+          (Number.isSafeInteger(item.priceCents) &&
+            (item.pricingType === 'HOURLY' || item.pricingType === 'FIXED'))),
+    )
+  )
+}
+
+export function isEducationActions(value: unknown): value is IEducationActionsDto {
+  return (
+    record(value) &&
+    typeof value.activeId === 'string' &&
+    typeof value.changing === 'boolean' &&
+    typeof value.changed === 'boolean' &&
+    typeof value.canChange === 'boolean' &&
+    typeof value.canRenew === 'boolean' &&
+    isEducation(value) &&
+    isEducationChange(value)
+  )
+}
+
+export async function prepareEducationChange(activeId: string, input: IEducationInputDto) {
+  const response = await useAuthStore().authenticatedFetch(
+    `/api/student-educations/${encodeURIComponent(activeId)}/replacement`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    },
+  )
+  const value: unknown = await response.json()
+  if (!isEducationChange(value)) throw invalid()
+  return value
 }

@@ -3,9 +3,10 @@
     v-if="showForm"
     :education-id="educationId"
     :steps="[]"
-    submit-label="Envoyer le justificatif"
+    :submit-label="education?.changing ? 'Continuer' : 'Envoyer le justificatif'"
+    :replacement="education?.changing ? education : undefined"
     @back="closeForm"
-    @submitted="finish"
+    @submitted="afterSubmission"
     @already-pending="refreshAfterConflict"
   >
     <template
@@ -25,28 +26,24 @@
     v-else
     class="epolia-screen-padding min-h-dvh bg-epolia-page text-epolia-text [--epolia-screen-block:0px]"
   >
-    <header class="mx-auto grid min-h-16 max-w-md grid-cols-[1fr_auto_1fr] items-center">
-      <BaseButton
-        :label="origin.label"
-        variant="tertiary"
-        class="size-12 p-0 [&>span]:sr-only"
-        @click="back"
-      >
-        <template #icon-left><BaseIcon :icon="IconBack" /></template>
-      </BaseButton>
-      <p class="text-epolia-body font-semibold">Votre profil</p>
-    </header>
+    <StudentProfileHeader :back-label="origin.label" @back="back" />
     <div
-      v-if="verification && !replacing"
+      v-if="(verification || education?.changing) && !replacing"
       ref="content"
       class="mx-auto flex max-w-md flex-col gap-epolia-lg py-epolia-md"
     >
-      <StudentVerificationPending v-if="verification.status === 'PENDING'" />
+      <StudentVerificationPending
+        v-if="verification?.status === 'PENDING'"
+        :change-title="education?.changing ? education.title : undefined"
+      />
       <StudentVerificationDecision
         v-else
         :verification="verification"
+        :education="education"
         :valid-until="validUntil"
+        :future-start="futureStart"
         :allows-public-profile="allowsPublicProfile"
+        @open="openSection"
         @replace="replacing = true"
       />
       <StudentVerificationPreviousRequests
@@ -87,6 +84,11 @@
           @click="replacing = false"
         />
       </template>
+      <BaseButton
+        v-else-if="education?.canRenew"
+        label="Renouveler mon justificatif"
+        @click="replacing = true"
+      />
       <p v-else>Aucun justificatif déposé.</p>
     </div>
   </main>
@@ -95,7 +97,7 @@
 
 <script setup lang="ts">
 import StudentDraftExit from '@/domains/onboarding/components/StudentDraftExit.vue'
-import IconBack from '~icons/material-symbols/chevron-left'
+import StudentProfileHeader from '@/domains/profile/components/StudentProfileHeader.vue'
 import StudentVerificationDecision from '@/domains/verification/components/StudentVerificationDecision.vue'
 import StudentVerificationForm from '@/domains/verification/components/StudentVerificationForm.vue'
 import StudentVerificationPending from '@/domains/verification/components/StudentVerificationPending.vue'
@@ -103,14 +105,16 @@ import StudentVerificationPreviousRequests from '@/domains/verification/componen
 import { useStudentVerificationStatus } from '@/domains/verification/composables/useStudentVerificationStatus'
 import BaseAlert from '@/shared/components/BaseAlert.vue'
 import BaseButton from '@/shared/components/BaseButton.vue'
-import BaseIcon from '@/shared/components/BaseIcon.vue'
 import BaseLoader from '@/shared/components/BaseLoader.vue'
 import BaseSelect from '@/shared/components/BaseSelect.vue'
 import BaseTitle from '@/shared/components/BaseTitle.vue'
 
 const {
   verification,
+  education,
+  openSection,
   previousRequests,
+  futureStart,
   validUntil,
   allowsPublicProfile,
   loading,
@@ -130,7 +134,7 @@ const {
   retryEducations,
   refreshAfterConflict,
   closeForm,
-  finish,
+  afterSubmission,
   back,
   goToStudies,
 } = useStudentVerificationStatus()
