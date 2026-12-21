@@ -5,6 +5,20 @@ function searchKey(value: string) {
   return value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim().replace(/\s+/g, ' ')
 }
 
+export function selectStudentService(services: IStudentCard['services'], query: string) {
+  const term = searchKey(query)
+  if (!term || services.length === 1) return services[0]
+
+  // The API already filters by substring. Keep its order for ties.
+  let prefix
+  for (const candidate of services) {
+    const label = searchKey(candidate.label)
+    if (label === term) return candidate
+    if (!prefix && label.startsWith(term)) prefix = candidate
+  }
+  return prefix ?? services[0]
+}
+
 export function useStudentResultCard(student: () => IStudentCard, query: () => string) {
   const identity = computed(() => student().publicIdentity)
   const initials = computed(() =>
@@ -16,20 +30,7 @@ export function useStudentResultCard(student: () => IStudentCard, query: () => s
     return travelRadiusKm ? `${city} (${travelRadiusKm}\u00a0km)` : city
   })
 
-  const service = computed(() => {
-    const { services } = student()
-    const term = searchKey(query())
-    if (!term || services.length === 1) return services[0]
-
-    // The API already filters by substring. Keep its order for ties.
-    let prefix
-    for (const candidate of services) {
-      const label = searchKey(candidate.label)
-      if (label === term) return candidate
-      if (!prefix && label.startsWith(term)) prefix = candidate
-    }
-    return prefix ?? services[0]
-  })
+  const service = computed(() => selectStudentService(student().services, query()))
 
   const displayedServices = computed(() => {
     const first = service.value

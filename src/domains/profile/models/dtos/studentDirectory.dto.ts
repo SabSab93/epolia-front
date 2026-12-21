@@ -8,7 +8,13 @@ export interface IPublicServiceDto {
   priceCents: number
 }
 
+export interface ICityCenterDto {
+  longitude: number
+  latitude: number
+}
+
 export interface IStudentResultDto {
+  cityCenter?: ICityCenterDto
   userId: string
   publicIdentity: IPublicIdentityDto
   education?: string
