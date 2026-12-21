@@ -5,8 +5,11 @@
       :label="backLabel"
       variant="tertiary"
       class="base-header-back"
+      :class="backIconOnly && 'size-12 p-0 [&>span]:sr-only'"
       @click="emit('back')"
-    />
+    >
+      <template v-if="backIconOnly" #icon-left><img :src="backIcon" alt="" /></template>
+    </BaseButton>
     <div class="base-header-content">
       <BaseTitle :level="level" class="base-header-title">{{ title }}</BaseTitle>
       <div v-if="$slots.actions" class="base-header-actions"><slot name="actions" /></div>
@@ -16,6 +19,7 @@
 
 <script setup lang="ts">
 import type { VNodeChild } from 'vue'
+import backIcon from '@/assets/svg/back.svg'
 import BaseTitle from '@/shared/components/BaseTitle.vue'
 import BaseButton from '@/shared/components/BaseButton.vue'
 
@@ -25,6 +29,7 @@ withDefaults(
     level?: 'h1' | 'h2' | 'h3' | 'h4'
     showBack?: boolean
     backLabel?: string
+    backIconOnly?: boolean
   }>(),
   { level: 'h1', showBack: false, backLabel: 'Retour' },
 )
