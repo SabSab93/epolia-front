@@ -128,9 +128,6 @@ export function useStudentDashboard(summary: () => boolean) {
 
   const link = (name: string) => studentSectionLink(name, summary())
   const links = computed(() => [
-    ...(!summary()
-      ? [{ label: 'Mon profil', to: link('student-profile'), icon: PersonIcon, detail: '' }]
-      : []),
     {
       label: 'Informations personnelles',
       to: link('student-edit-identity'),
