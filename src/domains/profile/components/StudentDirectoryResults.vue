@@ -19,7 +19,7 @@
     </li>
   </ul>
   <BaseLoader
-    v-if="loading"
+    v-if="loading && (!mapVisit || visibleStudents.length > 0)"
     label="Chargement…"
     :class="{ 'min-h-60': !students.length && !mapVisit }"
   />
