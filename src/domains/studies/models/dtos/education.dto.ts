@@ -1,3 +1,4 @@
+import type { ServicePricingTypeTypes } from '@/domains/services/models/dtos/servicePricing.dto'
 import type { EducationSourceTypes } from '@/domains/studies/models/types/educationSource.type'
 
 export interface ICampusDto {
@@ -18,6 +19,7 @@ export interface IOfferDto {
 }
 
 export interface IEducationDto {
+  editLock?: 'PENDING' | 'VERIFIED' | null
   studyField?: { id: string; label: string } | null
   id: string
   title: string
@@ -40,4 +42,27 @@ export interface IEducationInputDto {
   level?: string | null
   startDate?: string | null
   endDate?: string | null
+}
+
+export interface IEducationServiceDto {
+  serviceReference: number
+  label: string
+  compatible: boolean
+  pricingType: ServicePricingTypeTypes | null
+  priceCents: number | null
+}
+
+export interface IEducationChangeDto {
+  id: string
+  title: string
+  school: string | null
+  services: IEducationServiceDto[]
+}
+
+export interface IEducationActionsDto extends IEducationDto, IEducationChangeDto {
+  activeId: string
+  changing: boolean
+  changed: boolean
+  canChange: boolean
+  canRenew: boolean
 }

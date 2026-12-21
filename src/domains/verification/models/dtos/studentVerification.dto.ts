@@ -1,3 +1,5 @@
+import type { IEducationActionsDto } from '@/domains/studies/models/dtos/education.dto'
+
 export type StudentVerificationStatusTypes = 'PENDING' | 'APPROVED' | 'REJECTED'
 export type CertificateValidityStatusTypes =
   'NOT_YET_VALID' | 'VALID' | 'EXPIRING_SOON' | 'GRACE_PERIOD' | 'EXPIRED'
@@ -26,6 +28,7 @@ export interface ICertificateCoverageDto extends ICertificateDatesDto {
 }
 
 export interface IStudentVerificationHistoryDto {
+  education?: IEducationActionsDto
   currentStatus: StudentVerificationStatusTypes | null
   coverage: ICertificateCoverageDto
   history: IStudentVerificationDto[]
