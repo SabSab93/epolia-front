@@ -130,6 +130,12 @@ describe('private routes', () => {
     ])
     expect(wrapper.get('nav [aria-current="page"]').text()).toBe('Dashboard')
     expect(wrapper.find('a[href="/compte/profil-etudiant"]').exists()).toBe(false)
+    expect(wrapper.get('a[href="/compte/parcours-etudiant/reprendre"]').text()).toBe(
+      'Reprendre votre inscription',
+    )
+    expect(wrapper.get('a[href="/compte/parcours-etudiant/summary"]').text()).toBe(
+      'Voir le récapitulatif',
+    )
     await router.push('/compte/profil-etudiant')
     await vi.waitFor(() => expect(wrapper.get('h1').text()).toBe('Mon profil'))
     expect(wrapper.findAll('nav .destination').map((item) => item.text())).toEqual([

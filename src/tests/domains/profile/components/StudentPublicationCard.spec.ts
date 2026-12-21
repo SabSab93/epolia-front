@@ -118,7 +118,7 @@ it('links an unrecognized city to the profile editor and counts it only once', a
   expect(button(wrapper, 'Publier mon profil')).toBeUndefined()
 })
 
-it('keeps the resume link with progress instead of listing missing fields', async () => {
+it('offers separate resume and summary links in the incomplete profile card', async () => {
   vi.mocked(loadStudentPublication).mockResolvedValue({
     status: 'DRAFT',
     missing: ['travelRadiusKm', 'verification', 'somethingNew'],
@@ -133,10 +133,17 @@ it('keeps the resume link with progress instead of listing missing fields', asyn
   const progress = cards[1]!
   expect(progress.text()).toContain('Profil à compléter')
   expect(progress.text()).toContain('Il vous reste quelques étapes pour compléter votre profil.')
-  expect(progress.getComponent(RouterLinkStub).props('to')).toEqual({ name: 'student-resume' })
+  expect(progress.findAll('a').map((link) => link.text())).toEqual([
+    'Reprendre votre inscription',
+    'Voir le récapitulatif',
+  ])
+  expect(wrapper.findAllComponents(RouterLinkStub).map((link) => link.props('to'))).toEqual([
+    { name: 'student-resume' },
+    { name: 'student-summary' },
+  ])
+  expect(progress.find('a a').exists()).toBe(false)
   expect(progress.text()).not.toContain('Il manque encore')
   expect(progress.find('ul').exists()).toBe(false)
-  expect(wrapper.findAllComponents(RouterLinkStub)).toHaveLength(1)
   expect(button(wrapper, 'Publier mon profil')).toBeUndefined()
 })
 
@@ -154,6 +161,7 @@ it('explains a refusal from the API and reloads what is missing', async () => {
 
   expect(wrapper.text()).toContain('il manque des éléments')
   expect(wrapper.text()).toContain('une fois votre justificatif accepté')
+  expect(wrapper.findAllComponents(RouterLinkStub)).toHaveLength(0)
 })
 
 it('asks for confirmation before withdrawing the profile', async () => {
