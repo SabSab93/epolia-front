@@ -5,7 +5,10 @@ import { createMemoryHistory } from 'vue-router'
 import App from '@/App.vue'
 import { readAccessToken } from '@/domains/auth/stores/sessionStorage'
 import StudentEducationForm from '@/domains/studies/components/StudentEducationForm.vue'
-import type { IEducationDto } from '@/domains/studies/models/dtos/education.dto'
+import type {
+  IEducationActionsDto,
+  IEducationDto,
+} from '@/domains/studies/models/dtos/education.dto'
 import type {
   IStudentVerificationDto,
   StudentVerificationStatusTypes,
@@ -69,18 +72,27 @@ async function openDashboard(
     educations = [],
     pendingStatusResponse,
     pendingOnSubmit = false,
+    actions,
+    failUpload = false,
+    unchanged = false,
   }: {
     role?: 'STUDENT' | 'CUSTOMER'
     entry?:
       | 'student-dashboard'
       | 'student-profile'
       | 'student-verification-status'
+      | 'student-edit-studies'
+      | 'student-change-education'
+      | 'student-deposit'
       | 'student-studies'
       | 'student-verification'
       | 'login'
     educations?: IEducationDto[]
     pendingStatusResponse?: Promise<void>
     pendingOnSubmit?: boolean
+    actions?: IEducationActionsDto
+    failUpload?: boolean
+    unchanged?: boolean
   } = {},
 ) {
   vi.mocked(readAccessToken).mockResolvedValue(entry === 'login' ? null : 'session-fictive')
@@ -115,11 +127,24 @@ async function openDashboard(
         })
       case '/api/student-educations/me':
         return Response.json(educations)
+      case '/api/student-educations/current':
+        educations[0]!.editLock = 'VERIFIED'
+        return Response.json({ code: 'STUDENT_EDUCATION_LOCKED' }, { status: 409 })
+      case '/api/student-educations/current/replacement':
+        if (unchanged)
+          return Response.json({ code: 'STUDENT_EDUCATION_UNCHANGED' }, { status: 409 })
+        return Response.json({
+          id: 'draft',
+          title: actions?.title,
+          school: actions?.school,
+          services: actions?.services,
+        })
       case '/api/student-verifications/me':
         if (history[0]?.status === 'PENDING' && pendingStatusResponse) {
           await pendingStatusResponse
         }
         return Response.json({
+          education: actions,
           currentStatus: history[0]?.status ?? null,
           history,
           coverage: { ...dates, allowsPublicProfile: false, validityStatus: 'VALID' },
@@ -129,6 +154,11 @@ async function openDashboard(
         const document = {
           ...documentFor('PENDING'),
           educationId: url.searchParams.get('educationId'),
+        }
+        if (failUpload)
+          return Response.json({ code: 'STUDENT_DOCUMENT_STORAGE_UNAVAILABLE' }, { status: 503 })
+        if (actions && document.educationId === 'draft') {
+          actions = { ...actions, id: 'draft', changing: true, canChange: false }
         }
         history.unshift(document)
         if (pendingOnSubmit) {
@@ -556,5 +586,220 @@ it('links a missing education to the standalone study form and back to the depos
   wrapper.getComponent(StudentEducationForm).vm.$emit('saved', education)
   await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-deposit'))
   await vi.waitFor(() => expect(wrapper.findComponent(BaseUpload).exists()).toBe(true))
+  expect(submit).not.toHaveBeenCalled()
+})
+
+const verified: IEducationActionsDto = {
+  ...education,
+  id: 'current',
+  activeId: 'current',
+  editLock: 'VERIFIED',
+  changing: false,
+  changed: false,
+  canChange: true,
+  canRenew: false,
+  services: [],
+}
+const replacement: IEducationActionsDto = {
+  ...verified,
+  id: 'replacement',
+  title: 'Licence mention lettres',
+  changing: true,
+  services: [
+    {
+      serviceReference: 142,
+      label: 'Lecture critique',
+      compatible: true,
+      priceCents: 1800,
+      pricingType: 'HOURLY',
+    },
+    {
+      serviceReference: 128,
+      label: 'Mise en page',
+      compatible: false,
+      priceCents: 2000,
+      pricingType: 'FIXED',
+    },
+  ],
+}
+const accepted = { ...documentFor('APPROVED'), educationId: verified.id }
+const refused = { ...documentFor('REJECTED'), educationId: replacement.id }
+
+it('opens a private change from read-only studies without changing the existing profile', async () => {
+  const { wrapper, button, request } = await openDashboard([accepted], {
+    entry: 'student-edit-studies',
+    educations: [verified],
+    actions: verified,
+  })
+  await vi.waitFor(() => expect(button('Changer de formation')).toBeDefined())
+  expect(wrapper.text()).toContain('Formation vérifiée')
+  expect(wrapper.find('form').exists()).toBe(false)
+  expect(document.activeElement).toBe(wrapper.get('h1').element)
+  await button('Changer de formation').trigger('click')
+  await vi.waitFor(() => expect(button('Continuer vers le justificatif')).toBeDefined())
+  expect(document.activeElement).toBe(wrapper.get('h1').element)
+  expect(wrapper.text()).toContain('Votre profil reste inchangé')
+  expect(
+    request.mock.calls.every(([, options]) => !options?.method || options.method === 'GET'),
+  ).toBe(true)
+})
+
+it('reloads a stale edit as read-only when another session has submitted the course', async () => {
+  const { wrapper, request } = await openDashboard([accepted], {
+    entry: 'student-edit-studies',
+    educations: [{ ...verified, editLock: null }],
+    actions: verified,
+  })
+  await vi.waitFor(() => expect(wrapper.find('form').exists()).toBe(true))
+  await wrapper.get('input[type=date]').setValue('2025-01-03')
+  await wrapper.get('form').trigger('submit')
+  await vi.waitFor(() => expect(wrapper.text()).toContain('Formation vérifiée'))
+  expect(wrapper.find('form').exists()).toBe(false)
+  expect(request.mock.calls.filter(([, options]) => options?.method === 'PATCH')).toHaveLength(1)
+})
+
+it('keeps pending studies read-only without preventing the next onboarding step', async () => {
+  const { wrapper, router, button, submit } = await openDashboard([documentFor('PENDING')], {
+    entry: 'student-studies',
+    educations: [{ ...education, editLock: 'PENDING' }],
+  })
+  await vi.waitFor(() => expect(button('Continuer')).toBeDefined())
+  expect(wrapper.find('form').exists()).toBe(false)
+  await button('Continuer').trigger('click')
+  await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-verification'))
+  expect(submit).not.toHaveBeenCalled()
+})
+
+it('corrects the rejected course, keeps edits on back and sends a single file after confirmation', async () => {
+  const { wrapper, button, fillDeposit, request, submit } = await openDashboard(
+    [refused, accepted],
+    {
+      entry: 'student-verification-status',
+      actions: replacement,
+    },
+  )
+  await vi.waitFor(() => expect(button('Corriger ma formation')).toBeDefined())
+  expect(wrapper.text()).toContain(rejectionReason)
+  await button('Corriger ma formation').trigger('click')
+  await vi.waitFor(() => expect(button('Continuer vers le justificatif')).toBeDefined())
+  const start = () => wrapper.get<HTMLInputElement>('input[type=date]')
+  expect(start().element.value).toBe(replacement.startDate)
+  await start().setValue('2025-10-10')
+  await wrapper.get('form').trigger('submit')
+  await vi.waitFor(() => expect(wrapper.findComponent(BaseUpload).exists()).toBe(true))
+  expect(
+    String(request.mock.calls.find(([, options]) => options?.method === 'PUT')?.[0]),
+  ).toContain('/current/replacement')
+  await button('Retour').trigger('click')
+  await vi.waitFor(() => expect(start().element.value).toBe('2025-10-10'))
+  await wrapper.get('form').trigger('submit')
+  await vi.waitFor(() => expect(wrapper.findComponent(BaseUpload).exists()).toBe(true))
+  const file = await fillDeposit()
+  await wrapper.get('form').trigger('submit')
+  expect(wrapper.get('h1').text()).toBe('Avant l’envoi')
+  expect(wrapper.text()).toContain('Conservée')
+  expect(wrapper.text()).toContain('Deviendra privée')
+  expect(wrapper.text()).toContain('Après l’envoi, votre profil sera masqué.')
+  expect(submit).not.toHaveBeenCalled()
+  await button('Modifier ma demande').trigger('click')
+  expect(wrapper.text()).toContain(file.name)
+  await wrapper.get('form').trigger('submit')
+  await button('Envoyer le justificatif').trigger('click')
+  await vi.waitFor(() => expect(wrapper.text()).toContain('Notre équipe vérifie votre dossier'))
+  expect(submit).toHaveBeenCalledExactlyOnceWith('POST', 'draft', file)
+  expect(button('Corriger ma formation')).toBeUndefined()
+})
+
+it('keeps an unsuccessful upload on the deposit form and never announces success', async () => {
+  const { wrapper, button, fillDeposit, submit } = await openDashboard([refused], {
+    entry: 'student-verification-status',
+    actions: replacement,
+    failUpload: true,
+  })
+  await vi.waitFor(() => expect(button('Envoyer un nouveau document')).toBeDefined())
+  await button('Envoyer un nouveau document').trigger('click')
+  const file = await fillDeposit()
+  await wrapper.get('form').trigger('submit')
+  await button('Envoyer le justificatif').trigger('click')
+  await vi.waitFor(() =>
+    expect(wrapper.text()).toContain('Le dépôt est temporairement indisponible'),
+  )
+  expect(wrapper.text()).toContain(file.name)
+  expect(submit).toHaveBeenCalledExactlyOnceWith('POST', replacement.id, file)
+  expect(wrapper.text()).not.toContain('Justificatif envoyé !')
+})
+
+it.each([true, false])(
+  'keeps a correction available after retention with an earlier approval %s',
+  async (prior) => {
+    const { wrapper, button } = await openDashboard(prior ? [accepted] : [], {
+      entry: 'student-deposit',
+      actions: replacement,
+    })
+    await vi.waitFor(() => expect(button('Corriger ma formation')).toBeDefined())
+    expect(wrapper.text()).toContain(replacement.title)
+    expect(wrapper.text()).not.toContain('Motif du refus')
+    expect(wrapper.text()).not.toContain('Justificatif accepté')
+    expect(wrapper.findComponent(BaseUpload).exists()).toBe(false)
+  },
+)
+
+it('shows the impact and opening date without publishing a future course', async () => {
+  const { wrapper, button, request } = await openDashboard(
+    [{ ...accepted, validFrom: '2099-12-01', validUntil: '2100-08-31' }],
+    {
+      entry: 'student-verification-status',
+      actions: { ...replacement, id: 'current', changing: false, changed: true },
+    },
+  )
+  await vi.waitFor(() => expect(button('Vérifier mes tarifs')).toBeDefined())
+  expect(wrapper.text()).toContain('Valide à partir du 1 décembre 2099')
+  expect(wrapper.text()).toContain('Conservée')
+  expect(wrapper.text()).toContain('Privée')
+  expect(button('Renouveler mon justificatif')).toBeUndefined()
+  expect(
+    request.mock.calls.every(([, options]) => !options?.method || options.method === 'GET'),
+  ).toBe(true)
+})
+
+it('renews only the same course without an education change confirmation', async () => {
+  const { wrapper, button, fillDeposit, submit } = await openDashboard([accepted], {
+    entry: 'student-verification-status',
+    actions: { ...verified, canRenew: true },
+  })
+  await vi.waitFor(() => expect(button('Renouveler mon justificatif')).toBeDefined())
+  await button('Renouveler mon justificatif').trigger('click')
+  const file = await fillDeposit()
+  await wrapper.get('form').trigger('submit')
+  await vi.waitFor(() => expect(submit).toHaveBeenCalledExactlyOnceWith('POST', verified.id, file))
+  expect(wrapper.text()).not.toContain('Avant l’envoi')
+})
+
+it('blocks an unchanged course before the document step', async () => {
+  const { wrapper, button, submit } = await openDashboard([refused], {
+    entry: 'student-change-education',
+    actions: replacement,
+    unchanged: true,
+  })
+  await vi.waitFor(() => expect(button('Continuer vers le justificatif')).toBeDefined())
+  await wrapper.get('form').trigger('submit')
+  await vi.waitFor(() =>
+    expect(wrapper.text()).toContain('Choisissez une autre formation pour poursuivre.'),
+  )
+  expect(wrapper.findComponent(BaseUpload).exists()).toBe(false)
+  expect(submit).not.toHaveBeenCalled()
+})
+
+it('redirects a bookmarked change form to the pending review without an editable step', async () => {
+  const { router, wrapper, submit } = await openDashboard(
+    [{ ...documentFor('PENDING'), educationId: replacement.id }],
+    {
+      entry: 'student-change-education',
+      actions: { ...replacement, canChange: false },
+    },
+  )
+  await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-verification-status'))
+  await vi.waitFor(() => expect(wrapper.text()).toContain('Notre équipe vérifie votre dossier'))
+  expect(wrapper.find('form').exists()).toBe(false)
   expect(submit).not.toHaveBeenCalled()
 })

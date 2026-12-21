@@ -119,7 +119,7 @@ it.each([
   },
 )
 
-it('protects edits when switching to the dev replay, then reloads the saved record on return', async () => {
+it('protects edits and reuses the only saved course even in dev replay', async () => {
   const saved = { ...education, startDate: '2026-09-01' }
   const { wrapper, router, requests } = await open('student-studies', async () =>
     Response.json([saved]),
@@ -139,9 +139,10 @@ it('protects edits when switching to the dev replay, then reloads the saved reco
   expect(wrapper.get<HTMLInputElement>('input[type="date"]').element.value).toBe('2026-09-02')
   await enterReplay('Quitter sans enregistrer')
   await flushPromises()
-  expect(wrapper.get<HTMLInputElement>('input[type="date"]').element.value).toBe('')
-  expect(wrapper.get('[aria-current="step"]').text()).not.toContain('Terminée')
+  expect(wrapper.get<HTMLInputElement>('input[type="date"]').element.value).toBe(saved.startDate)
+  expect(wrapper.get('[aria-current="step"]').text()).toContain('Terminée')
   router.back()
+  await vi.waitFor(() => expect(router.currentRoute.value.query.recommencer).toBeUndefined())
   await vi.waitFor(() =>
     expect(wrapper.get<HTMLInputElement>('input[type="date"]').element.value).toBe(saved.startDate),
   )
