@@ -43,6 +43,11 @@ function beforeDraft(error: unknown) {
 export function useStudentDashboard(summary: () => boolean) {
   const auth = useAuthStore()
   const history = useStudentVerificationHistory()
+  const eligibleForPublication = ref(false)
+  // Coverage can remain valid during renewal, even with a pending request.
+  const showActivity = computed(
+    () => !summary() && eligibleForPublication.value && history.allowsPublicProfile.value,
+  )
   const details = ref<Awaited<ReturnType<typeof readDetails>>>()
   const pending = ref(false)
   const failed = ref(false)
@@ -195,6 +200,8 @@ export function useStudentDashboard(summary: () => boolean) {
     verificationLabel,
     links,
     needsResume,
+    eligibleForPublication,
+    showActivity,
     pending,
     failed,
     load,

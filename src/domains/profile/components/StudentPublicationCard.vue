@@ -122,7 +122,7 @@ import BaseModal from '@/shared/components/BaseModal.vue'
 import BaseProgressBar from '@/shared/components/BaseProgressBar.vue'
 import BaseTitle from '@/shared/components/BaseTitle.vue'
 
-const emit = defineEmits<{ refreshDetails: [] }>()
+const emit = defineEmits<{ refreshDetails: []; eligibilityChange: [eligible: boolean] }>()
 const props = defineProps<{
   fromProfile?: boolean
   needsResume?: boolean
@@ -135,6 +135,15 @@ function retry() {
 }
 const { canPublish, publication, loading, error, saving, actionError, reload, publish, unpublish } =
   useStudentPublication()
+watch(
+  () =>
+    !loading.value &&
+    !error.value &&
+    (canPublish.value ||
+      (publication.value?.status === 'VISIBLE' && !publication.value.missing.length)),
+  (eligible) => emit('eligibilityChange', eligible),
+)
+
 const showResume = computed(
   () =>
     !publication.value ||

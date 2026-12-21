@@ -80,6 +80,7 @@
           :from-profile="summary"
           :needs-resume="needsResume"
           :details-unavailable="pending || failed"
+          @eligibility-change="eligibleForPublication = $event"
           @refresh-details="load"
         />
         <section class="min-w-0">
@@ -139,7 +140,7 @@
             </div>
           </BaseCard>
         </section>
-        <StudentDashboardActivity v-if="!summary" />
+        <StudentDashboardActivity v-if="showActivity" />
         <BaseCard class="rounded-2xl py-epolia-2xs">
           <BaseTitle level="h2" class="sr-only">Options du compte</BaseTitle>
           <div class="divide-y divide-epolia-border">
@@ -219,6 +220,8 @@ const {
   links,
   verificationLabel,
   needsResume,
+  eligibleForPublication,
+  showActivity,
   pending,
   failed,
   load,
