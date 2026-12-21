@@ -56,7 +56,7 @@
           required
           :clearable="false"
           :disabled="submitting"
-          :help="newError ? undefined : '15 caractères minimum.'"
+          :help="newError ? undefined : passwordHelp"
           :error="newError"
           @update:model-value="newError = ''"
         />
@@ -85,6 +85,7 @@ const {
   auth,
   currentPassword,
   newPassword,
+  passwordHelp,
   currentError,
   newError,
   formError,

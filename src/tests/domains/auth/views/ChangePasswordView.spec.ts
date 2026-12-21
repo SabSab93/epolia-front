@@ -18,7 +18,7 @@ const { Customer, Student } = AccountRoleEnum
 const account = '/compte/particulier'
 const path = account + '/mot-de-passe'
 const confirmation = 'Votre mot de passe a été modifié.'
-const replacement = ' ' + 'a'.repeat(13) + ' '
+const replacement = ' ' + 'a'.repeat(6) + ' '
 
 async function openForm(roles = [Customer], verified = true) {
   const pinia = createPinia()
@@ -77,6 +77,7 @@ it('offers two password fields, independent visibility and cancellation without 
   expect(wrapper.findAll('input[type=password]')).toHaveLength(2)
   expect(current().attributes('autocomplete')).toBe('current-password')
   expect(next().attributes('autocomplete')).toBe('new-password')
+  expect(wrapper.text()).toContain('8 caractères minimum.')
   await next().setValue(replacement)
   await wrapper.get('button[aria-label="Afficher Nouveau mot de passe"]').trigger('click')
   expect(next().attributes('type')).toBe('text')
@@ -93,9 +94,9 @@ it('validates length in Unicode characters and rejects reuse before submitting',
   const { wrapper, change, current, next, submit } = await openForm()
   await submit(replacement, '')
   expect(document.activeElement).toBe(current().element)
-  await submit('😀'.repeat(14))
+  await submit('😀'.repeat(7))
   expect(document.activeElement).toBe(next().element)
-  expect(wrapper.text()).toContain('au moins 15 caractères')
+  expect(wrapper.text()).toContain('au moins 8 caractères')
   await submit('a'.repeat(129))
   expect(wrapper.text()).toContain('128 caractères')
   await submit(replacement, replacement)
@@ -103,7 +104,7 @@ it('validates length in Unicode characters and rejects reuse before submitting',
   expect(change).not.toHaveBeenCalled()
 })
 
-it('keeps the active profile, replaces the token before returning and announces success once', async () => {
+it('accepts eight characters, keeps the active profile and announces success once', async () => {
   const { wrapper, router, auth, submit, profile, change } = await openForm([Student, Customer])
   expect(auth.activeProfile).toBe(Customer)
   expect(wrapper.text()).toContain('Ce mot de passe sert pour vos deux profils.')
