@@ -13,7 +13,7 @@
         <BaseTitle ref="heading" level="h1" tabindex="-1" class="min-w-0 flex-1 outline-none">
           {{ summary ? 'Mon profil' : 'Tableau de bord' }}
         </BaseTitle>
-        <div class="shrink-0"><AppHeader :settings="summary" :student-dashboard="!summary" /></div>
+        <div class="shrink-0"><AppHeader :settings="summary" student-dashboard /></div>
       </div>
       <div class="grid gap-epolia-md pt-epolia-2xs pb-epolia-lg">
         <BaseCard class="rounded-2xl">
