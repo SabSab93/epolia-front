@@ -13,7 +13,13 @@
         </div>
         <div class="flex flex-wrap items-center justify-between gap-epolia-xs pt-epolia-sm">
           <div>
-            <span class="font-epolia-heading text-[1.625rem] font-extrabold">epolia.</span>
+            <RouterLink
+              :to="{ name: 'home' }"
+              aria-label="Accueil Epolia"
+              class="epolia-home-link block text-[1.625rem]"
+            >
+              epolia.
+            </RouterLink>
             <p
               v-if="auth.hasBothProfiles"
               class="text-epolia-body-small text-epolia-text-secondary"

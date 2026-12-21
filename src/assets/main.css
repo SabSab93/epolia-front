@@ -147,6 +147,11 @@
     calc(var(--spacing-epolia-md) + env(safe-area-inset-left, 0px));
 }
 
+@utility epolia-home-link {
+  @apply w-fit min-h-12 content-center rounded-epolia font-epolia-heading font-extrabold active:text-epolia-primary;
+  @apply focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-epolia-focus;
+}
+
 @layer base {
   html {
     color: var(--color-epolia-text);

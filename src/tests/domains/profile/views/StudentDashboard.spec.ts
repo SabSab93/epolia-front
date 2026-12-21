@@ -102,9 +102,18 @@ function mountDashboard(
 const button = (wrapper: ReturnType<typeof mount>, label: string) =>
   wrapper.findAll('button').find((item) => item.text() === label)
 
+it('links the dashboard wordmark to home without selecting a different profile', () => {
+  const { wrapper } = mountDashboard(null)
+  const home = wrapper.getComponent(RouterLinkStub)
+  expect(home.text()).toBe('epolia.')
+  expect(home.attributes('aria-label')).toBe('Accueil Epolia')
+  expect(home.props('to')).toEqual({ name: 'home' })
+})
+
 it('offers to upload a certificate when none was sent yet', async () => {
   const { wrapper, proofLink } = mountDashboard(null)
   expect(wrapper.findAllComponents(RouterLinkStub).map((link) => link.props('to'))).toMatchObject([
+    { name: 'home' },
     { name: 'student-edit-identity' },
     { name: 'student-edit-studies' },
     { name: 'student-deposit' },
@@ -112,7 +121,6 @@ it('offers to upload a certificate when none was sent yet', async () => {
     { name: 'student-edit-pricing' },
     { name: 'student-availabilities' },
   ])
-  expect(wrapper.get('.dashboard-header').text()).toContain('epolia.')
   expect(wrapper.get('h1.base-title').text()).toBe('Tableau de bord')
   expect(wrapper.get('section h2.base-title').text()).toBe('Gestion du profil')
   expect(proofLink().text()).toContain('Déposer mon justificatif')
