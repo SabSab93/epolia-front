@@ -3,6 +3,7 @@ import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createMemoryHistory } from 'vue-router'
 import App from '@/App.vue'
+import { deferred } from '@/tests/deferred'
 import { createAppRouter } from '@/router'
 
 vi.mock('@/domains/profile/components/DirectoryMap.vue', async () => {
@@ -110,6 +111,17 @@ it('opens a grouped preview and restores the current profile on return', async (
   button('Fermer l’aperçu').click()
   await vi.waitFor(() => expect(preview()).toBeNull())
   expect(dialog()).not.toBeNull()
+})
+
+it('shows only one loading message while refreshing the map results', async () => {
+  await open()
+  const pending = deferred<Response>()
+  vi.mocked(fetch).mockReturnValueOnce(pending.promise)
+  button('Zoom avant').click()
+  await flushPromises()
+  expect(dialog()?.textContent?.match(/Chargement…/g)).toHaveLength(1)
+  pending.resolve(Response.json({ items: [], nextCursor: null }))
+  await vi.waitFor(() => expect(dialog()?.textContent).not.toContain('Chargement…'))
 })
 
 it('shares area results with the list, resets the area and returns focus', async () => {
