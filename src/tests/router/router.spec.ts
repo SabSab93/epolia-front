@@ -28,7 +28,10 @@ beforeEach(() => {
   vi.mocked(writeAccessToken).mockResolvedValue()
 })
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
+})
 
 function setup() {
   const pinia = createPinia()
@@ -44,11 +47,16 @@ function setup() {
 
 describe('private routes', () => {
   it.each([
-    [false, 'M’inscrire comme particulier', '/compte/inscription/CUSTOMER'],
-    [true, 'Passer au profil particulier', '/?profile=CUSTOMER'],
+    ['student-dashboard', false, false],
+    ['student-dashboard', true, true],
+    ['student-profile', false, true],
+    ['student-profile', true, false],
   ] as const)(
-    'only shows the customer action on the student dashboard (dual account %s)',
-    async (dual, label, href) => {
+    'shows the customer action and only offers replay in development on %s (dual %s, dev %s)',
+    async (name, dual, dev) => {
+      vi.stubEnv('DEV', dev)
+      const label = dual ? 'Passer au profil particulier' : 'M’inscrire comme particulier'
+      const href = dual ? '/?profile=CUSTOMER' : '/compte/inscription/CUSTOMER'
       const { pinia, router, auth } = setup()
       auth.user = {
         id: 'student-menu',
@@ -60,15 +68,23 @@ describe('private routes', () => {
       }
       vi.spyOn(auth, 'restore').mockResolvedValue()
       vi.spyOn(auth, 'authenticatedFetch').mockRejectedValue(new Error('Offline'))
-      await router.push({ name: 'student-dashboard' })
+      await router.push({ name })
       const wrapper = mount(App, { attachTo: document.body, global: { plugins: [pinia, router] } })
       const trigger = 'header button[aria-label="Options du compte"]'
       await vi.waitFor(() => expect(wrapper.find(trigger).exists()).toBe(true))
       await wrapper.get(trigger).trigger('click')
       const menu = document.body.querySelector('[role="dialog"][aria-label="Options du compte"]')!
-      expect(menu.textContent?.trim()).toBe(label)
-      expect(menu.querySelectorAll('a')).toHaveLength(1)
-      expect(menu.querySelector('a')?.getAttribute('href')).toBe(href)
+      const links = Array.from(menu.querySelectorAll('a'))
+      const expected = [[label, href]]
+      if (dev)
+        expected.push([
+          'Refaire le parcours (dev)',
+          '/compte/parcours-etudiant/identity?recommencer=1',
+        ])
+      expect(links.map((link) => [link.textContent?.trim(), link.getAttribute('href')])).toEqual(
+        expected,
+      )
+      for (const link of links) expect(link.classList.contains('no-underline!')).toBe(true)
       expect(wrapper.text()).toContain('Se déconnecter')
     },
   )

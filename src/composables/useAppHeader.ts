@@ -5,6 +5,10 @@ import { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
 import { firstStudentStepDestination } from '@/domains/onboarding/studentSteps'
 
+function replayLink(label: string): AccountMenuLinkTypes {
+  return { label, to: { ...firstStudentStepDestination(), query: { recommencer: '1' } } }
+}
+
 export function useAppHeader(onStudentDashboard: () => boolean | undefined) {
   const auth = useAuthStore()
   const links = computed(() => {
@@ -21,15 +25,11 @@ export function useAppHeader(onStudentDashboard: () => boolean | undefined) {
       links.push({ label: 'Passer au profil étudiant', to: studentEntry })
       return links
     }
-    if (!onStudentDashboard()) {
+    const dashboard = onStudentDashboard()
+    if (!dashboard) {
       links.push({ label: 'Mon tableau de bord', to: { name: 'student-dashboard' } })
       links.push({ label: 'Mon parcours étudiant', to: { name: 'student-resume' } })
-      if (import.meta.env.DEV) {
-        links.push({
-          label: 'Refaire le parcours étudiant (dev)',
-          to: { ...firstStudentStepDestination(), query: { recommencer: '1' } },
-        })
-      }
+      if (import.meta.env.DEV) links.push(replayLink('Refaire le parcours étudiant (dev)'))
     }
     if (user.roles.includes(AccountRoleEnum.Customer)) {
       links.push({ label: 'Passer au profil particulier', to: customerEntry })
@@ -39,6 +39,7 @@ export function useAppHeader(onStudentDashboard: () => boolean | undefined) {
         to: { name: 'additional-role', params: { role: AccountRoleEnum.Customer } },
       })
     }
+    if (import.meta.env.DEV && dashboard) links.push(replayLink('Refaire le parcours (dev)'))
     return links
   })
 
