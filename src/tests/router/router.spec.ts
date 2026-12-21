@@ -43,6 +43,36 @@ function setup() {
 }
 
 describe('private routes', () => {
+  it.each([
+    [false, 'M’inscrire comme particulier', '/compte/inscription/CUSTOMER'],
+    [true, 'Passer au profil particulier', '/?profile=CUSTOMER'],
+  ] as const)(
+    'only shows the customer action on the student dashboard (dual account %s)',
+    async (dual, label, href) => {
+      const { pinia, router, auth } = setup()
+      auth.user = {
+        id: 'student-menu',
+        email: null,
+        emailVerified: true,
+        roles: dual
+          ? [AccountRoleEnum.Student, AccountRoleEnum.Customer]
+          : [AccountRoleEnum.Student],
+      }
+      vi.spyOn(auth, 'restore').mockResolvedValue()
+      vi.spyOn(auth, 'authenticatedFetch').mockRejectedValue(new Error('Offline'))
+      await router.push({ name: 'student-dashboard' })
+      const wrapper = mount(App, { attachTo: document.body, global: { plugins: [pinia, router] } })
+      const trigger = 'header button[aria-label="Options du compte"]'
+      await vi.waitFor(() => expect(wrapper.find(trigger).exists()).toBe(true))
+      await wrapper.get(trigger).trigger('click')
+      const menu = document.body.querySelector('[role="dialog"][aria-label="Options du compte"]')!
+      expect(menu.textContent?.trim()).toBe(label)
+      expect(menu.querySelectorAll('a')).toHaveLength(1)
+      expect(menu.querySelector('a')?.getAttribute('href')).toBe(href)
+      expect(wrapper.text()).toContain('Se déconnecter')
+    },
+  )
+
   it('discards the previous dashboard when the account or student role changes', async () => {
     vi.mocked(readAccessToken).mockResolvedValue('stored-token')
     const user = {
