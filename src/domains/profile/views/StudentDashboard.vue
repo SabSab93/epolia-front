@@ -7,9 +7,14 @@
         class="flex min-h-16 items-center gap-epolia-xs"
         :class="{ 'dashboard-header': !summary }"
       >
-        <span v-if="!summary" class="font-epolia-heading text-[1.625rem] font-extrabold"
-          >epolia.</span
+        <RouterLink
+          v-if="!summary"
+          :to="{ name: 'home' }"
+          aria-label="Accueil Epolia"
+          class="epolia-home-link text-[1.625rem]"
         >
+          epolia.
+        </RouterLink>
         <BaseTitle ref="heading" level="h1" tabindex="-1" class="min-w-0 flex-1 outline-none">
           {{ summary ? 'Mon profil' : 'Tableau de bord' }}
         </BaseTitle>

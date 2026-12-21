@@ -19,9 +19,14 @@
           >
             <BaseIcon :icon="BackIcon" />
           </button>
-          <span class="hidden font-epolia-heading text-2xl leading-[3rem] font-extrabold md:block"
-            >epolia.</span
+          <RouterLink
+            :to="{ name: 'home' }"
+            aria-label="Accueil Epolia"
+            class="epolia-home-link hidden text-2xl leading-[3rem] md:block"
+            @click.exact="emit('close')"
           >
+            epolia.
+          </RouterLink>
           <form
             class="map-search relative min-w-0 flex-1 md:mx-auto md:max-w-[29rem]"
             role="search"

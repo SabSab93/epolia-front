@@ -124,6 +124,16 @@ it('shows only one loading message while refreshing the map results', async () =
   await vi.waitFor(() => expect(dialog()?.textContent).not.toContain('Chargement…'))
 })
 
+it('returns to the home list when the map wordmark is activated', async () => {
+  const { router } = await open()
+  const home = dialog()?.querySelector<HTMLAnchorElement>('a[aria-label="Accueil Epolia"]')
+  expect(home?.getAttribute('href')).toBe('/')
+  home?.click()
+  await vi.waitFor(() => expect(dialog()).toBeNull())
+  expect(router.currentRoute.value.name).toBe('home')
+  await vi.waitFor(() => expect(document.activeElement).toBe(button('Carte')))
+})
+
 it('shares area results with the list, resets the area and returns focus', async () => {
   await open()
   const marker = button('Grenoble, 2 étudiants')
