@@ -107,3 +107,89 @@ it('ignores late responses after sign-in, sign-out or leaving the page', async (
   expect(state.students.value).toEqual([])
   for (const [, options] of read.mock.calls) expect(options?.signal?.aborted).toBe(true)
 })
+
+it('discards invalid coordinates and keeps only city coordinates from public results', async () => {
+  for (const center of [
+    undefined,
+    null,
+    {},
+    { latitude: 91, longitude: 6 },
+    { latitude: 45, longitude: -181 },
+  ]) {
+    read.mockResolvedValueOnce(
+      Response.json({ items: [{ ...student, cityCenter: center }], nextCursor: null }),
+    )
+    expect(await loadStudentPage(new AbortController().signal)).toEqual(page)
+  }
+  const center = { latitude: 45, longitude: 6 }
+  read.mockResolvedValueOnce(
+    Response.json({
+      items: [{ ...student, cityCenter: { ...center, address: 'private' } }],
+      nextCursor: null,
+    }),
+  )
+  expect((await loadStudentPage(new AbortController().signal)).items[0]?.cityCenter).toEqual(center)
+})
+
+it('shares the filter with map pages and ignores stale responses after a move', async () => {
+  const area = { center: [6, 45] as [number, number], zoom: 10, bounds: '5,44,7,46' }
+  let finish!: (value: Response) => void
+  read
+    .mockResolvedValueOnce(Response.json(page))
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        }),
+    )
+    .mockResolvedValueOnce(Response.json({ items: [], nextCursor: 'more' }))
+    .mockResolvedValueOnce(Response.json(page))
+    .mockResolvedValueOnce(Response.json(page))
+  const scope = effectScope()
+  const directory = scope.run(useStudentDirectory)!
+  await flushPromises()
+  directory.searchText.value = 'vidéo'
+  const previous = directory.submitSearch()
+  await directory.changeArea(area)
+  expect(read.mock.calls[1]![1]?.signal?.aborted).toBe(true)
+  finish(Response.json(page))
+  await previous
+  expect(directory.students.value).toHaveLength(0)
+  expect(directory.hasMore.value).toBe(true)
+  await directory.continueReading(new MouseEvent('click'))
+  expect(Object.fromEntries(new URL(String(read.mock.calls[3]![0])).searchParams)).toEqual({
+    q: 'vidéo',
+    bbox: area.bounds,
+    cursor: 'more',
+  })
+  await directory.changeArea()
+  expect(Object.fromEntries(new URL(String(read.mock.calls[4]![0])).searchParams)).toEqual({
+    q: 'vidéo',
+  })
+  scope.stop()
+})
+
+it('restores a map visit with fresh area data, then drops it on account change', async () => {
+  const area = { center: [6, 45] as [number, number], bounds: '5,44,7,46', zoom: 10 }
+  read.mockImplementation(async () => Response.json(page))
+  const scope = effectScope()
+  const first = scope.run(useStudentDirectory)!
+  await flushPromises()
+  first.searchText.value = 'Cours'
+  await first.submitSearch()
+  await first.changeArea(area)
+  const map = { panel: 'half' as const, selectedId: student.userId, viewport: area, scrollTop: 82 }
+  first.rememberPosition(student.userId, map)
+  scope.stop()
+  const second = effectScope()
+  const directory = second.run(useStudentDirectory)!
+  await flushPromises()
+  expect(directory.mapVisit.value).toEqual(map)
+  expect(directory.activeQuery.value).toBe('Cours')
+  expect(new URL(String(read.mock.calls.at(-1)![0])).searchParams.get('bbox')).toEqual(area.bounds)
+  useAuthStore().user = { id: 'another', email: null, emailVerified: true, roles: [] }
+  expect(directory.mapVisit.value).toBeUndefined()
+  expect(directory.viewport.value).toBeUndefined()
+  expect(directory.searchText.value).toBe('')
+  second.stop()
+})

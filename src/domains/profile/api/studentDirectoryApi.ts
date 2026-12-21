@@ -46,9 +46,11 @@ export async function loadStudentPage(
   signal: AbortSignal,
   cursor: string | null = null,
   query = '',
+  bounds?: string,
 ): Promise<IStudentPageDto> {
   const params = new URLSearchParams()
   if (query) params.set('q', query)
+  if (bounds) params.set('bbox', bounds)
   if (cursor) params.set('cursor', cursor)
   const path = '/api/student-profiles' + (params.size ? '?' + params : '')
   const response = await apiFetch(path, {
@@ -68,7 +70,17 @@ export async function loadStudentPage(
   }
   const students = items.map((item: unknown) => {
     const student = readStudent(item)
-    const { education } = item as Record<string, unknown>
+    const { education, cityCenter } = item as Record<string, unknown>
+    if (cityCenter && typeof cityCenter === 'object') {
+      const { longitude, latitude } = cityCenter as Record<string, unknown>
+      if (
+        typeof longitude === 'number' &&
+        Math.abs(longitude) <= 180 &&
+        typeof latitude === 'number' &&
+        Math.abs(latitude) <= 90
+      )
+        student.cityCenter = { longitude, latitude }
+    }
     if (typeof education === 'string' && education.trim()) student.education = education.trim()
     return student
   })

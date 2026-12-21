@@ -2,8 +2,18 @@ import { defineStore } from 'pinia'
 import { ref, watch } from 'vue'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
 
+import type { IDirectoryMapVisit } from '@/domains/profile/models/types/directoryMap.types'
+
 function initialVisit() {
-  return { query: '', expanded: false, studentId: '', lastVisibleId: '', top: 0, pages: 1 }
+  return {
+    map: undefined as IDirectoryMapVisit | undefined,
+    query: '',
+    expanded: false,
+    studentId: '',
+    lastVisibleId: '',
+    top: 0,
+    pages: 1,
+  }
 }
 
 // Only keep a reading position in memory. Public results are always fetched again.

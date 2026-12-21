@@ -3,6 +3,11 @@ import { computed, nextTick, onScopeDispose, ref, watch } from 'vue'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
 import { loadStudentPage } from '@/domains/profile/api/studentDirectoryApi'
 import type { IStudentResultDto } from '@/domains/profile/models/dtos/studentDirectory.dto'
+import { useDirectoryMarkers } from '@/domains/profile/composables/useDirectoryMarkers'
+import type {
+  IDirectoryMapVisit,
+  IDirectoryViewport,
+} from '@/domains/profile/models/types/directoryMap.types'
 import { useDirectoryVisitStore } from '@/domains/profile/stores/useDirectoryVisitStore'
 
 export function useStudentDirectory() {
@@ -23,9 +28,12 @@ export function useStudentDirectory() {
   const searchForm = ref<HTMLFormElement | null>(null)
   const quickSearchRow = ref<HTMLDivElement | null>(null)
   const expanded = ref(saved.expanded)
+  const mapVisit = ref(saved.map)
+  const viewport = ref(saved.map?.viewport)
   const visibleStudents = computed(() =>
     expanded.value || activeQuery.value ? students.value : students.value.slice(0, 10),
   )
+  const { markers, points, placedCount } = useDirectoryMarkers(visibleStudents, activeQuery)
   const hasHiddenRows = computed(() => visibleStudents.value.length < students.value.length)
   const hasMore = computed(() => hasHiddenRows.value || Boolean(nextCursor.value))
   const resultCount = computed(() => {
@@ -33,6 +41,13 @@ export function useStudentDirectory() {
     if (count === 1 && !nextCursor.value) return '1 étudiant trouvé'
     return `${count}${nextCursor.value ? '+' : ''} étudiants trouvés`
   })
+
+  function changeArea(view?: IDirectoryViewport) {
+    if (view?.bounds === viewport.value?.bounds) return
+    viewport.value = view
+    expanded.value = Boolean(view)
+    return reload()
+  }
 
   function toggleQuickSearch(need: string) {
     searchText.value = activeQuery.value === need ? '' : need
@@ -67,7 +82,7 @@ export function useStudentDirectory() {
       return
     }
     if (loading.value && text === activeQuery.value) return
-    expanded.value = false
+    expanded.value = Boolean(viewport.value)
     activeQuery.value = text
     return reload()
   }
@@ -97,7 +112,12 @@ export function useStudentDirectory() {
       const seen = new Set(students.value.map((student) => student.userId))
       do {
         const cursor = nextCursor.value
-        const page = await loadStudentPage(signal, cursor, activeQuery.value)
+        const page = await loadStudentPage(
+          signal,
+          cursor,
+          activeQuery.value,
+          viewport.value?.bounds,
+        )
         if (signal.aborted) return
         if (!cursor) {
           students.value = []
@@ -109,7 +129,12 @@ export function useStudentDirectory() {
         }
         pages++
         nextCursor.value = page.nextCursor
-      } while (restore && nextCursor.value && pages < saved.pages && !seen.has(saved.lastVisibleId))
+      } while (
+        restore &&
+        nextCursor.value &&
+        pages < saved.pages &&
+        (saved.map || !seen.has(saved.lastVisibleId))
+      )
     } catch (error) {
       if (signal.aborted) return
       if (error instanceof ApiError && error.status === 400) nextCursor.value = null
@@ -118,7 +143,7 @@ export function useStudentDirectory() {
     } finally {
       if (!signal.aborted) loading.value = false
     }
-    if (restore && saved.studentId) {
+    if (restore && !saved.map && saved.studentId) {
       await nextTick()
       if (!signal.aborted) restorePosition()
     }
@@ -130,7 +155,7 @@ export function useStudentDirectory() {
     return load(request.signal)
   }
 
-  function rememberPosition(profileId?: string) {
+  function rememberPosition(profileId?: string, map?: IDirectoryMapVisit) {
     const links = Array.from(rows.value?.querySelectorAll('a') ?? [])
     const visible = links.filter((item) => {
       const { top, bottom } = item.getBoundingClientRect()
@@ -140,12 +165,13 @@ export function useStudentDirectory() {
     // The viewport may straddle two pages, even if the selected link is on the first.
     const studentId = link?.dataset.studentId ?? ''
     visits.visit = {
+      map,
       query: activeQuery.value,
       expanded: expanded.value,
       studentId,
       lastVisibleId: visible.at(-1)?.dataset.studentId ?? studentId,
       top: link?.getBoundingClientRect().top ?? 0,
-      pages: link ? pages : 1,
+      pages: link || map ? pages : 1,
     }
   }
 
@@ -175,6 +201,8 @@ export function useStudentDirectory() {
     (id, previous) => {
       // The public page can already be in use when startup authentication finishes.
       if (!previous && id && auth.isRestoring) return
+      mapVisit.value = undefined
+      viewport.value = undefined
       expanded.value = false
       activeQuery.value = ''
       searchText.value = ''
@@ -205,6 +233,12 @@ export function useStudentDirectory() {
     continuing.value = false
   }
   return {
+    markers,
+    points,
+    placedCount,
+    mapVisit,
+    viewport,
+    changeArea,
     students,
     visibleStudents,
     nextCursor,
