@@ -366,6 +366,7 @@ describe('private routes', () => {
     expect(wrapper.text()).toContain('Vérification de la session')
     expect(wrapper.findAll('button:not([aria-pressed])').map((button) => button.text())).toEqual([
       'Rechercher',
+      'Carte',
     ])
     expect(wrapper.findAll('button[aria-pressed="false"]')).toHaveLength(5)
     verification.resolve(new Response(null, { status: 503 }))

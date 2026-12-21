@@ -18,7 +18,11 @@
       </RouterLink>
     </li>
   </ul>
-  <BaseLoader v-if="loading" label="Chargement…" />
+  <BaseLoader
+    v-if="loading"
+    label="Chargement…"
+    :class="{ 'min-h-60': !students.length && !mapVisit }"
+  />
   <BaseAlert
     v-if="failed"
     message="Impossible de charger la liste."
@@ -38,7 +42,7 @@
     </template>
   </BaseButton>
   <p
-    v-if="!loading && !failed && !students.length && !hasMore"
+    v-if="!viewport && !loading && !failed && !students.length && !hasMore"
     ref="empty"
     tabindex="-1"
     role="status"
@@ -56,6 +60,8 @@ import type { useStudentDirectory } from '@/domains/profile/composables/useStude
 const props = defineProps<{ directory: ReturnType<typeof useStudentDirectory> }>()
 const {
   students,
+  viewport,
+  mapVisit,
   visibleStudents,
   loading,
   failed,

@@ -19,6 +19,7 @@ export function useDirectoryMap(
   points: () => MapPointTypes[],
   viewport: () => IDirectoryViewport | undefined,
   onMove: (view: IDirectoryViewport) => void,
+  onBackground: () => void,
 ) {
   const failed = ref(false)
   const project = shallowRef<(point: MapPointTypes) => number[] | null>(() => null)
@@ -38,13 +39,14 @@ export function useDirectoryMap(
     if (saved) {
       view.setCenter(fromLonLat(saved.center))
       view.setZoom(saved.zoom)
-    } else if (points().length) {
-      const coordinates = points().map((point) => fromLonLat(point))
-      const [w, h] = map.getSize() ?? [390, 390]
-      const gap = Math.min(72, h / 5, w / 5)
-      view.fit(boundingExtent(coordinates), { padding: [gap, gap, gap, gap], maxZoom: 12.5 })
-    }
-    lastBounds = boundsOfView()
+    } else if (points().length) zoomTo(points(), 12.5)
+    lastBounds = saved?.bounds ?? boundsOfView()
+  }
+  function zoomTo(locations: MapPointTypes[], maxZoom = 17) {
+    const coordinates = locations.map((point) => fromLonLat(point))
+    const [w, h] = map?.getSize() ?? [390, 390]
+    const gap = Math.min(76, h / 5, w / 5)
+    view.fit(boundingExtent(coordinates), { padding: [gap, gap + 23, gap, gap], maxZoom })
   }
   function boundsOfView() {
     const extent = transformExtent(view.calculateExtent(map?.getSize()), 'EPSG:3857', 'EPSG:4326')
@@ -100,8 +102,22 @@ export function useDirectoryMap(
       if (!viewport() && map?.getSize()?.every(Boolean)) reset()
     })
     map.on('postrender', () => {
-      project.value = (point) => map?.getPixelFromCoordinate(fromLonLat(point)) ?? null
+      const size = instance.getSize()
+      project.value = (point) => {
+        const pixel = instance.getPixelFromCoordinate(fromLonLat(point))
+        if (
+          !pixel ||
+          !size ||
+          pixel[0]! < 0 ||
+          pixel[1]! < 0 ||
+          pixel[0]! > size[0]! ||
+          pixel[1]! > size[1]!
+        )
+          return null
+        return pixel
+      }
     })
+    map.on('singleclick', onBackground)
     map.on('moveend', moved)
     reset()
   }
@@ -125,5 +141,5 @@ export function useDirectoryMap(
   )
   onMounted(mount)
   onBeforeUnmount(dispose)
-  return { failed, project, zoom, retry }
+  return { failed, project, zoom, zoomTo, retry }
 }

@@ -1,0 +1,161 @@
+import { createPinia } from 'pinia'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { createMemoryHistory } from 'vue-router'
+import App from '@/App.vue'
+import { createAppRouter } from '@/router'
+
+vi.mock('@/domains/profile/components/DirectoryMap.vue', async () => {
+  const { h } = await import('vue')
+  return {
+    default: {
+      emits: ['move', 'background'],
+      setup(_: unknown, { slots, emit }: import('vue').SetupContext) {
+        return () =>
+          h('section', [
+            h(
+              'button',
+              {
+                onClick: () => emit('move', { bounds: '5,45,6,46', zoom: 10, center: [5.5, 45.5] }),
+              },
+              'Zoom avant',
+            ),
+            h(
+              'button',
+              {
+                onClick: () => emit('move', { bounds: '5,44,6,47', zoom: 9, center: [5.5, 45.5] }),
+              },
+              'Zone',
+            ),
+            h(
+              'button',
+              {
+                onClick: () => emit('move', { bounds: '5,43,6,48', zoom: 9, center: [5.5, 45.5] }),
+              },
+              'Resize',
+            ),
+            h('button', { onClick: () => emit('background') }, 'Fond'),
+            slots.default?.({ project: () => [135, 110] }),
+          ])
+      },
+    },
+  }
+})
+
+const students = ['Alice', 'Basile', 'Clara'].map((firstName, index) => ({
+  userId: '00000000-0000-4000-8000-00000000000' + index,
+  publicIdentity: {
+    firstName,
+    lastNameInitial: 'S',
+    city: index === 2 ? 'Fontaine' : 'Grenoble',
+    travelRadiusKm: 5,
+  },
+  cityCenter: index === 2 ? null : { longitude: 5.7, latitude: 45.18 },
+  services: [{ id: 'hors-cesu-192', label: 'Cours', pricingType: 'HOURLY', priceCents: 1800 }],
+}))
+enableAutoUnmount(afterEach)
+beforeEach(() => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn<typeof fetch>(async (url) => {
+      const { pathname, searchParams } = new URL(String(url))
+      if (pathname === '/api/student-profiles')
+        return Response.json({
+          items: searchParams.get('bbox') === '5,45,6,46' ? [] : students,
+          nextCursor: null,
+        })
+      const profile = students.find(
+        (s) => pathname === '/api/users/' + s.userId + '/student-profile',
+      )
+      if (profile)
+        return Response.json({ ...profile, status: 'VISIBLE', description: 'Présentation' })
+      throw Error('Unexpected request')
+    }),
+  )
+})
+afterEach(() => vi.unstubAllGlobals())
+
+function button(label: string) {
+  const match = Array.from(document.querySelectorAll('button')).find(
+    (b) => (b.getAttribute('aria-label') || b.textContent.trim()) === label,
+  )
+  if (!match) throw Error('Missing button ' + label)
+  return match
+}
+const dialog = () => document.querySelector('[role="dialog"]')
+const preview = () => document.querySelector('[aria-label="Aperçu de la commune"]')
+async function open() {
+  const pinia = createPinia()
+  const router = createAppRouter(createMemoryHistory(), pinia)
+  await router.push('/')
+  const page = mount(App, { attachTo: document.body, global: { plugins: [pinia, router] } })
+  await vi.waitFor(() => expect(page.findAll('a[href^="/etudiants/"]')).toHaveLength(3))
+  button('Carte').click()
+  await vi.waitFor(() => expect(button('Grenoble, 2 étudiants')).toBeTruthy())
+  return { router, page }
+}
+
+it('opens a grouped preview and restores the current profile on return', async () => {
+  const { page, router } = await open()
+  expect(dialog()?.textContent).toContain('2 sur 3 apparaissent sur la carte')
+  button('Grenoble, 2 étudiants').click()
+  await vi.waitFor(() => expect(preview()?.textContent).toContain('Alice'))
+  button('Étudiant suivant').click()
+  await vi.waitFor(() => expect(preview()?.textContent).toContain('Basile'))
+  preview()?.querySelector('a')?.click()
+  await vi.waitFor(() => expect(page.get('h1').text()).toContain('Basile'))
+  expect(page.get('a[href="/"]').text()).toContain('Carte')
+  router.back()
+  await vi.waitFor(() => expect(preview()?.textContent).toContain('Basile'))
+  button('Fermer l’aperçu').click()
+  await vi.waitFor(() => expect(preview()).toBeNull())
+  expect(dialog()).not.toBeNull()
+})
+
+it('shares area results with the list, resets the area and returns focus', async () => {
+  await open()
+  const marker = button('Grenoble, 2 étudiants')
+  marker.click()
+  await vi.waitFor(() => expect(preview()).not.toBeNull())
+  button('Fermer l’aperçu').click()
+  await vi.waitFor(() => expect(document.activeElement).toBe(marker))
+  button('Zoom avant').click()
+  await vi.waitFor(() => expect(dialog()?.textContent).toContain('Aucun étudiant dans cette zone'))
+  button('Tout voir').click()
+  await vi.waitFor(() => expect(button('Grenoble, 2 étudiants')).toBeTruthy())
+  button('Retour à la liste').click()
+  await vi.waitFor(() => expect(dialog()).toBeNull())
+  await vi.waitFor(() => expect(document.activeElement).toBe(button('Carte')))
+})
+
+it('keeps the selected student when a preview changes the height of a zoomed map', async () => {
+  await open()
+  button('Zone').click()
+  await vi.waitFor(() => expect(button('Tout voir')).toBeTruthy())
+  button('Grenoble, 2 étudiants').click()
+  await vi.waitFor(() => expect(preview()?.textContent).toContain('Alice'))
+  button('Resize').click()
+  await flushPromises()
+  await vi.waitFor(() => expect(preview()?.textContent).toContain('Alice'))
+  button('Fond').click()
+  await vi.waitFor(() => expect(preview()).toBeNull())
+})
+
+it('keeps the previous bounds while the list covers the map', async () => {
+  await open()
+  button('Zone').click()
+  await vi.waitFor(() => expect(button('Tout voir')).toBeTruthy())
+  button('Fond').click()
+  await vi.waitFor(() =>
+    expect(dialog()?.querySelector('aside > div:nth-child(2)')?.getAttribute('style')).toContain(
+      'display: none',
+    ),
+  )
+  button('Afficher la liste').click()
+  await vi.waitFor(() => expect(button('Carte')).toBeTruthy())
+  button('Zoom avant').click()
+  await flushPromises()
+  expect(dialog()?.textContent).not.toContain('Aucun étudiant dans cette zone')
+  button('Carte').click()
+  await vi.waitFor(() => expect(document.activeElement).toBe(button('Afficher la liste')))
+})

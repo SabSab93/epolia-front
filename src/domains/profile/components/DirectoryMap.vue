@@ -11,9 +11,9 @@
       aria-label="Carte interactive"
     ></div>
     <template v-if="!failed">
-      <slot :project="project" />
+      <slot :project="project" :zoom-to="zoomTo" />
       <div
-        class="absolute right-epolia-sm top-1/2 z-10 grid -translate-y-1/2 rounded-2xl bg-epolia-page shadow-md"
+        class="absolute right-epolia-sm top-epolia-sm z-10 grid rounded-2xl bg-epolia-page shadow-md"
       >
         <button type="button" aria-label="Zoom avant" @click="zoom(1)">
           <BaseIcon :icon="PlusIcon" />
@@ -71,13 +71,14 @@ import type {
 } from '@/domains/profile/models/types/directoryMap.types'
 
 const props = defineProps<{ points: MapPointTypes[]; viewport?: IDirectoryViewport }>()
-const emit = defineEmits<{ move: [view: IDirectoryViewport] }>()
+const emit = defineEmits<{ move: [view: IDirectoryViewport]; background: [] }>()
 const target = useTemplateRef('target')
-const { failed, project, zoom, retry } = useDirectoryMap(
+const { failed, project, zoom, zoomTo, retry } = useDirectoryMap(
   target,
   () => props.points,
   () => props.viewport,
   (value) => emit('move', value),
+  () => emit('background'),
 )
 const fallback = useTemplateRef('fallback')
 watch(failed, async (unavailable) => {

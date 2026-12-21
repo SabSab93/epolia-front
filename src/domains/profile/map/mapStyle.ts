@@ -18,6 +18,8 @@ function place(size: number, priority: number) {
     zIndex: priority,
     text: new Text({
       font: '500 ' + size + 'px Inter, sans-serif',
+      // Leave space for the price pills near place labels.
+      offsetY: size > 14 ? -18 : 10,
       padding: [5, 9, 5, 9],
       fill: new Fill({ color: size > 14 ? '#2d373e' : '#516070' }),
       stroke: new Stroke({ color: '#fff', width: 3 }),

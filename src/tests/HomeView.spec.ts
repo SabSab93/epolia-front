@@ -35,6 +35,7 @@ describe('HomeView', () => {
       'Podcast',
       'Dessin numérique',
       'Décoration intérieure',
+      'Carte',
       'Devenir étudiant prestataire',
     ])
   })

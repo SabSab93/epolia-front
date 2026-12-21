@@ -2,7 +2,10 @@ import { computed, type Ref } from 'vue'
 import { selectStudentService } from '@/domains/profile/composables/useStudentResultCard'
 import { formatServiceAmount } from '@/domains/services/formatServiceAmount'
 import type { IStudentResultDto } from '@/domains/profile/models/dtos/studentDirectory.dto'
-import type { IDirectoryMarker } from '@/domains/profile/models/types/directoryMap.types'
+import type {
+  IDirectoryMarker,
+  MapPointTypes,
+} from '@/domains/profile/models/types/directoryMap.types'
 
 export function useDirectoryMarkers(students: Ref<IStudentResultDto[]>, query: Ref<string>) {
   const markers = computed(() => {
@@ -34,4 +37,46 @@ export function useDirectoryMarkers(students: Ref<IStudentResultDto[]>, query: R
     markers.value.reduce((sum, group) => sum + group.students.length, 0),
   )
   return { markers, points, placedCount }
+}
+
+// A crowded pin zooms into the towns. Only a single town can open a preview.
+export function projectMarkers(
+  markers: IDirectoryMarker[],
+  project: (point: MapPointTypes) => number[] | null,
+  selectedId?: string,
+  highlightedId?: string,
+) {
+  const pins: Array<{
+    marker: IDirectoryMarker
+    x: number
+    y: number
+    points: MapPointTypes[]
+    selected: boolean
+    highlighted: boolean
+    count: number
+  }> = []
+  for (const marker of markers) {
+    const position = project(marker.point)
+    if (!position) continue
+    const [x, y] = position
+    const highlighted = marker.students.some((student) => student.userId === highlightedId)
+    const selected = marker.students.some((student) => student.userId === selectedId)
+    const neighbour = pins.find((pin) => Math.abs(pin.x - x) < 105 && Math.abs(pin.y - y) < 48)
+    if (neighbour) {
+      neighbour.points.push(marker.point)
+      neighbour.count += marker.students.length
+      neighbour.highlighted ||= highlighted
+    } else {
+      pins.push({
+        marker,
+        x,
+        y,
+        points: [marker.point],
+        selected,
+        highlighted,
+        count: marker.students.length,
+      })
+    }
+  }
+  return pins
 }

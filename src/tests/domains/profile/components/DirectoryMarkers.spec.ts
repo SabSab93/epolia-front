@@ -38,7 +38,7 @@ it('groups identical centres and keeps unmapped students in the list only', asyn
     props: {
       markers: markers.value,
       selectedId: '4',
-      project: () => [16, 49],
+      project: ([longitude]) => [longitude === 5.71 ? 104 : 267, 100],
     },
   })
   const buttons = wrapper.findAll('button')
@@ -47,6 +47,10 @@ it('groups identical centres and keeps unmapped students in the list only', asyn
   expect(buttons[0]!.attributes('aria-pressed')).toBe('true')
   await buttons[0]!.trigger('click')
   expect(wrapper.emitted('select')?.[0]?.[0]).toEqual(markers.value[0])
+  await wrapper.setProps({ project: () => [125, 102] })
+  expect(wrapper.findAll('button')).toHaveLength(1)
+  await wrapper.get('[aria-label="Zoomer sur 3 étudiants"]').trigger('click')
+  expect(wrapper.emitted('zoom')?.[0]?.[0]).toEqual(points.value)
   await wrapper.setProps({ project: () => null })
   expect(wrapper.find('button').exists()).toBe(false)
 })
