@@ -181,6 +181,7 @@ describe('private routes', () => {
       expect(wrapper.find('[aria-current="step"]').exists()).toBe(false)
       expect(wrapper.find('input[id^="price-"]').exists()).toBe(false)
       const back = wrapper.get('header button')
+      expect(back.get('img').attributes('alt')).toBe('')
       expect(back.text()).toBe(fromProfile ? 'Retour à mon profil' : 'Retour au tableau de bord')
       await back.trigger('click')
       await vi.waitFor(() =>

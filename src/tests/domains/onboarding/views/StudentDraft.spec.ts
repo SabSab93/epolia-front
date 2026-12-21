@@ -242,6 +242,7 @@ it.each(['DRAFT', 'VISIBLE'])(
   async (status) => {
     const { wrapper, write, tick, action, router } = await setup(status, 'edit-identity')
     expect(wrapper.get('h1').text()).toBe('Informations personnelles')
+    expect(wrapper.get('header button img').attributes('alt')).toBe('')
     expect(wrapper.text()).not.toContain('Enregistrer et finir plus tard')
     expect(wrapper.find('[aria-current="step"]').exists()).toBe(false)
     const input = wrapper.get('textarea')

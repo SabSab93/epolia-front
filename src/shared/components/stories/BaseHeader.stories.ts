@@ -7,6 +7,7 @@ export type HeaderStoryArgs = {
   title: string
   level: 'h1' | 'h2' | 'h3' | 'h4'
   showBack: boolean
+  backIconOnly: boolean
   backLabel: string
   showActions: boolean
   actionLabel: string
@@ -22,6 +23,7 @@ const meta = {
     title: 'Vos préférences',
     level: 'h1',
     showBack: false,
+    backIconOnly: false,
     backLabel: 'Retour',
     showActions: true,
     actionLabel: 'Enregistrer',
@@ -32,6 +34,7 @@ const meta = {
     title: { name: 'Titre', control: 'text' },
     level: { name: 'Niveau du titre', control: 'select', options: ['h1', 'h2', 'h3', 'h4'] },
     showBack: { name: 'Afficher le retour', control: 'boolean' },
+    backIconOnly: { name: 'Chevron seul', control: 'boolean', if: { arg: 'showBack' } },
     backLabel: { name: 'Libellé du retour', control: 'text', if: { arg: 'showBack' } },
     showActions: { name: 'Afficher les actions', control: 'boolean' },
     actionLabel: { name: 'Libellé de l’action', control: 'text', if: { arg: 'showActions' } },
@@ -44,7 +47,7 @@ const meta = {
     docs: {
       description: {
         component:
-          'En-tête de contenu : `title` obligatoire, `level` h1–h4 (h1 par défaut), `showBack` et `backLabel` (« Retour »). Émet `back` sans naviguer ; le consommateur gère destination, focus après navigation et titre du document. Slot `actions` libre, sans v-model. Exemple dans un `<main>` : `<BaseHeader title="Préférences" show-back @back="revenir"><template #actions><BaseButton label="Enregistrer" /></template></BaseHeader>`. Le layout porte les marges, la largeur et les zones sûres ; pas de position fixe. Un titre n’est pas réduit par son niveau pour tenir sur une ligne. Retour textuel en attendant BaseIcon #15. Les actions des stories sont simulées ; les essais navigateur ne couvrent pas les appareils Android/iOS ni VoiceOver/TalkBack.',
+          'Le titre obligatoire utilise le niveau choisi avec `level` (h1 par défaut, jusqu’à h4). Le bouton de retour affiché par `showBack` émet `back` et laisse la page gérer la navigation, le focus et le titre du document. Avec `backIconOnly`, seul le chevron est visible et `backLabel` nomme la destination pour les lecteurs d’écran. Le slot `actions` accueille les actions de la page. La mise en page gère les marges, la largeur et les zones sûres. Le titre peut occuper plusieurs lignes. Les actions des stories sont simulées. Les essais navigateur ne couvrent pas les appareils Android et iOS ni VoiceOver et TalkBack.',
       },
     },
   },
@@ -63,6 +66,7 @@ const meta = {
           :title="args.title"
           :level="args.level"
           :show-back="args.showBack"
+          :back-icon-only="args.backIconOnly"
           :back-label="args.backLabel"
           @back="simulate(args.backLabel)"
         >
@@ -85,6 +89,16 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 export const Default: Story = {}
+export const ProfileBack: Story = {
+  name: 'Retour au profil',
+  args: {
+    title: 'Informations personnelles',
+    showBack: true,
+    backIconOnly: true,
+    backLabel: 'Retour à mon profil',
+    showActions: false,
+  },
+}
 export const LongTitle: Story = {
   name: 'Titre long',
   args: {

@@ -21,6 +21,23 @@ describe('BaseHeader', () => {
     expect(wrapper.get('button').text()).toBe('Retour')
     await wrapper.setProps({ backLabel: 'Revenir au profil' })
     expect(wrapper.get('button').text()).toBe('Revenir au profil')
+    expect(wrapper.find('button img').exists()).toBe(false)
+  })
+
+  it('keeps the destination accessible when the chevron is the only visible content', async () => {
+    const wrapper = mount(BaseHeader, {
+      props: {
+        title: 'Tarifs',
+        showBack: true,
+        backIconOnly: true,
+        backLabel: 'Retour à mon profil',
+      },
+    })
+    const back = wrapper.get('button')
+    expect(back.get('img').attributes('alt')).toBe('')
+    expect(back.text()).toBe('Retour à mon profil')
+    await back.trigger('click')
+    expect(wrapper.emitted('back')).toEqual([[]])
   })
 
   it('emits return independently from composed actions without submitting a form', async () => {

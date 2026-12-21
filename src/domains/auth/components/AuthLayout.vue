@@ -4,11 +4,13 @@
     tabindex="-1"
     :aria-label="title"
     class="epolia-screen-padding min-h-dvh bg-epolia-page text-epolia-text outline-none"
+    :class="$route.meta.studentOnly && '[--epolia-screen-block:var(--spacing-epolia-sm)]'"
   >
     <div class="mx-auto flex flex-col gap-epolia-lg" :class="wide ? 'max-w-2xl' : 'max-w-md'">
       <BaseHeader
         :title="title"
         show-back
+        :back-icon-only="$route.meta.studentOnly"
         :back-label="$route.meta.backLink?.label ?? backLabel"
         @back="goBack($route.meta.backLink?.to ?? backTo, backAction)"
       />
