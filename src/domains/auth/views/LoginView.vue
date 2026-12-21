@@ -1,10 +1,18 @@
 <template>
   <AuthLayout
     title="Se connecter"
+    :aria-describedby="resetConfirmed ? 'reset-confirmation' : undefined"
     :back-to="returnProfile ?? { name: 'home' }"
     :back-label="returnProfile ? 'Retour' : 'Retour à l’accueil'"
   >
     <div class="flex flex-col gap-epolia-md">
+      <BaseAlert
+        v-if="resetConfirmed"
+        id="reset-confirmation"
+        message="Votre mot de passe a été réinitialisé."
+        variant="success"
+        announcement="polite"
+      />
       <BaseAlert :message="formError || sessionMessage" variant="error" announcement="assertive" />
       <BaseButton
         v-if="auth.status === 'unavailable' && !formError"
@@ -87,6 +95,7 @@ import AuthLayout from '@/domains/auth/components/AuthLayout.vue'
 const form = useTemplateRef('form')
 const {
   contactQuery,
+  resetConfirmed,
   returnProfile,
   auth,
   email,

@@ -17,7 +17,10 @@ export function useForgotPassword() {
   const sent = ref(false)
   const sending = ref(false)
   const emailError = ref('')
-  const error = ref('')
+  const error = ref(
+    auth.invalidResetLink ? 'Ce lien n’est plus valide. Demandez un nouveau lien.' : '',
+  )
+  auth.invalidResetLink = false
   const retryAt = ref(0)
   let lastAddress = ''
   const { secondsLeft, countdown } = useEmailCountdown(() => retryAt.value)
