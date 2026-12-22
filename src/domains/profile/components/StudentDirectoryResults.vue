@@ -19,12 +19,12 @@
     </li>
   </ul>
   <BaseLoader
-    v-if="loading && (!mapVisit || visibleStudents.length > 0)"
+    v-if="loading && showInlineFeedback"
     label="Chargement…"
     :class="{ 'min-h-60': !students.length && !mapVisit }"
   />
   <BaseAlert
-    v-if="failed"
+    v-if="failed && showInlineFeedback"
     message="Impossible de charger la liste."
     variant="error"
     announcement="assertive"
@@ -51,6 +51,7 @@
   </p>
 </template>
 <script setup lang="ts">
+import { computed } from 'vue'
 import StudentResultCard from '@/domains/profile/components/StudentResultCard.vue'
 import BaseAlert from '@/shared/components/BaseAlert.vue'
 import BaseButton from '@/shared/components/BaseButton.vue'
@@ -73,4 +74,7 @@ const {
   activeQuery,
 } = props.directory
 const emit = defineEmits<{ highlight: [id?: string] }>()
+
+// The map heading already announces loading and errors when there are no results.
+const showInlineFeedback = computed(() => !mapVisit.value || visibleStudents.value.length > 0)
 </script>
