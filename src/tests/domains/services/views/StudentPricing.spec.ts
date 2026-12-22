@@ -3,23 +3,28 @@ import { createPinia } from 'pinia'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
+import {
+  createAvailability,
+  loadAvailabilities,
+  loadFilledWeeks,
+} from '@/domains/availability/api/studentAvailabilitiesApi'
+import type { IStudentAvailabilityDto } from '@/domains/availability/models/dtos/studentAvailability.dto'
 import StudentPricing from '@/domains/services/views/StudentPricing.vue'
 import type { IServicePriceDto } from '@/domains/services/models/dtos/servicePricing.dto'
 import BaseAlert from '@/shared/components/BaseAlert.vue'
 import BaseChoiceButtons from '@/shared/components/BaseChoiceButtons.vue'
 import BaseToggleChoice from '@/shared/components/BaseToggleChoice.vue'
 
-// The calendar has its own tests: here it would add API calls to the pricing ones.
-vi.mock('@/domains/availability/components/StudentAvailabilityCalendar.vue', () => ({
-  default: { template: '<div />' },
-}))
-
-const { loadFilledWeeks } = vi.hoisted(() => ({ loadFilledWeeks: vi.fn() }))
-vi.mock('@/domains/availability/api/studentAvailabilitiesApi', () => ({ loadFilledWeeks }))
+vi.mock('@/domains/availability/api/studentAvailabilitiesApi')
 
 enableAutoUnmount(afterEach)
+afterEach(() => {
+  vi.useRealTimers()
+})
 beforeEach(() => {
-  loadFilledWeeks.mockResolvedValue(1)
+  vi.mocked(createAvailability).mockReset()
+  vi.mocked(loadAvailabilities).mockResolvedValue([])
+  vi.mocked(loadFilledWeeks).mockResolvedValue(1)
 })
 
 const photo: IServicePriceDto = {
@@ -339,10 +344,62 @@ it('continues without a new save when every price is already saved', async () =>
   expect(wrapper.getComponent(StudentPricing).emitted('saved')).toHaveLength(1)
 })
 
+async function submitWithNewSlot() {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-12-02T09:00:00'))
+  const { fetch, open } = await setupPricing()
+  fetch.mockResolvedValueOnce(
+    Response.json([{ ...photo, pricingType: 'HOURLY', priceCents: 2500 }]),
+  )
+  const wrapper = open()
+  await flushPromises()
+  vi.mocked(loadFilledWeeks).mockClear()
+  const add = wrapper.findAll('button').find((button) => button.text() === 'Ajouter un créneau')!
+  await add.trigger('click')
+  const [start, end] = wrapper.findAll<HTMLInputElement>('input[type="time"]')
+  await start!.setValue('10:00')
+  await end!.setValue('12:00')
+  end!.element.focus()
+  const submit = wrapper.get<HTMLButtonElement>('button[type="submit"]').element
+  submit.focus()
+  submit.click()
+  await flushPromises()
+  return wrapper
+}
+
+it('waits for the first slot to be saved before counting weeks on a single submit', async () => {
+  let finish!: (slot: IStudentAvailabilityDto) => void
+  vi.mocked(createAvailability).mockReturnValueOnce(new Promise((resolve) => (finish = resolve)))
+  vi.mocked(loadFilledWeeks).mockResolvedValueOnce(0)
+  const wrapper = await submitWithNewSlot()
+  expect(createAvailability).toHaveBeenCalledTimes(1)
+  expect(loadFilledWeeks).not.toHaveBeenCalled()
+  expect(wrapper.getComponent(StudentPricing).emitted('saved')).toBeUndefined()
+  finish({
+    id: 'first',
+    startsAt: new Date('2026-12-02T10:00:00').toISOString(),
+    endsAt: new Date('2026-12-02T12:00:00').toISOString(),
+  })
+  await flushPromises()
+  expect(createAvailability).toHaveBeenCalledTimes(1)
+  expect(loadFilledWeeks).toHaveBeenCalledTimes(1)
+  expect(wrapper.getComponent(StudentPricing).emitted('saved')).toHaveLength(1)
+})
+
+it('keeps a failed slot editable even if another week already counts', async () => {
+  vi.mocked(createAvailability).mockRejectedValueOnce(new Error('offline'))
+  const wrapper = await submitWithNewSlot()
+  expect(wrapper.getComponent(StudentPricing).emitted('saved')).toBeUndefined()
+  expect(document.activeElement?.textContent).toBe('Pas enregistré : vérifiez votre connexion.')
+  expect(
+    wrapper.findAll<HTMLInputElement>('input[type="time"]').map((input) => input.element.value),
+  ).toEqual(['10:00', '12:00'])
+})
+
 it('asks for a slot before the end of the counted weeks', async () => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date('2026-12-20T15:00:00'))
-  loadFilledWeeks.mockResolvedValue(0)
+  vi.mocked(loadFilledWeeks).mockResolvedValue(0)
   const { fetch, open } = await setupPricing()
   fetch.mockResolvedValueOnce(
     Response.json([{ ...photo, pricingType: 'HOURLY', priceCents: 2500 }]),
@@ -363,7 +420,7 @@ it('asks for a slot before the end of the counted weeks', async () => {
 })
 
 it('keeps the step open when the slots cannot be checked', async () => {
-  loadFilledWeeks.mockRejectedValue(new Error('offline'))
+  vi.mocked(loadFilledWeeks).mockRejectedValue(new Error('offline'))
   const { fetch, open } = await setupPricing()
   fetch.mockResolvedValueOnce(
     Response.json([{ ...photo, pricingType: 'HOURLY', priceCents: 2500 }]),

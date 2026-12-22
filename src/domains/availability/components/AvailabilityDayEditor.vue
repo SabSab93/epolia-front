@@ -83,7 +83,15 @@
             </button>
           </div>
         </div>
-        <p v-if="row.error" class="text-epolia-body-small text-epolia-error">{{ row.error }}</p>
+        <p
+          v-if="row.error"
+          ref="saveErrors"
+          role="alert"
+          tabindex="-1"
+          class="text-epolia-body-small text-epolia-error"
+        >
+          {{ row.error }}
+        </p>
         <BaseButton
           v-if="row.status === 'error'"
           class="self-start"
@@ -141,7 +149,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, useId } from 'vue'
+import { computed, onBeforeUnmount, ref, useId, useTemplateRef } from 'vue'
 import IconAdd from '~icons/material-symbols/add'
 import IconSaved from '~icons/material-symbols/check-circle-outline'
 import IconCopy from '~icons/material-symbols/content-copy-outline'
@@ -214,6 +222,16 @@ function savedRow(slot: IStudentAvailabilityDto): ISlotRow {
 }
 
 const rows = ref<ISlotRow[]>(props.slots.map(savedRow))
+const saveErrors = useTemplateRef<globalThis.HTMLElement[]>('saveErrors')
+
+function focusSaveError() {
+  if (!rows.value.some((row) => row.status === 'error')) return false
+  saveErrors.value?.[0]?.focus()
+  return true
+}
+
+defineExpose({ focusSaveError })
+
 const message = ref('')
 const announcement = ref('')
 // Only the delete and copy dialogs are cancelled when the day closes: a save
@@ -250,7 +268,7 @@ function leaveRow(row: ISlotRow, event: globalThis.FocusEvent) {
   if (event.relatedTarget instanceof globalThis.Node && fieldset.contains(event.relatedTarget)) {
     return
   }
-  if (row.start && row.end && changed(row)) startSave(row)
+  if (row.status === 'idle' && row.start && row.end && changed(row)) startSave(row)
 }
 
 function startSave(row: ISlotRow) {

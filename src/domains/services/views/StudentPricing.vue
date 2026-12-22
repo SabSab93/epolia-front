@@ -162,7 +162,7 @@
         announcement="assertive"
         :message="availabilityError"
       />
-      <StudentAvailabilityCalendar @changed="availabilityError = ''" />
+      <StudentAvailabilityCalendar ref="calendar" @changed="availabilityError = ''" />
     </BaseCard>
     <BaseAlert v-if="message" variant="error" announcement="assertive" :message="message" />
     <BaseAlert
@@ -231,6 +231,7 @@ function slotInstruction() {
 const availabilityHint = slotInstruction()
 const availabilityError = ref('')
 const slotAlert = useTemplateRef<InstanceType<typeof BaseAlert>>('slotAlert')
+const calendar = useTemplateRef<InstanceType<typeof StudentAvailabilityCalendar>>('calendar')
 const checkingSlots = ref(false)
 const request = new globalThis.AbortController()
 onBeforeUnmount(() => request.abort())
@@ -255,9 +256,11 @@ function onPricing(event: 'saved' | 'restored', saved = false) {
 }
 
 async function continueWithSlots() {
+  if (checkingSlots.value) return
   checkingSlots.value = true
   availabilityError.value = ''
   try {
+    if (!(await calendar.value?.confirmSaves()) || request.signal.aborted) return
     const slot = await hasUpcomingSlot()
     if (request.signal.aborted) return
     if (slot) {

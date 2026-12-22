@@ -33,6 +33,7 @@
     </div>
     <AvailabilityDayEditor
       v-else
+      ref="editor"
       :key="`${dayKey(selected)}-${loads}`"
       :day="selected"
       :today="today"
@@ -45,7 +46,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import AvailabilityDayEditor from '@/domains/availability/components/AvailabilityDayEditor.vue'
 import AvailabilityWeekStrip from '@/domains/availability/components/AvailabilityWeekStrip.vue'
@@ -80,11 +81,24 @@ const selectedSlots = computed(() =>
 
 // Saves started by leaving a field, possibly from a day no longer on screen.
 const pendingSaves = new Set<Promise<void>>()
+const editor = useTemplateRef<InstanceType<typeof AvailabilityDayEditor>>('editor')
 
 function trackSave(save: Promise<void>) {
   pendingSaves.add(save)
   void save.finally(() => pendingSaves.delete(save))
 }
+
+async function waitForSaves() {
+  while (pendingSaves.size) await Promise.allSettled([...pendingSaves])
+}
+
+async function confirmSaves() {
+  await waitForSaves()
+  await nextTick()
+  return !editor.value?.focusSaveError()
+}
+
+defineExpose({ confirmSaves })
 
 async function load() {
   request?.abort()
@@ -92,7 +106,7 @@ async function load() {
   request = controller
   status.value = 'loading'
   // A week read before a save ends would show the old times.
-  await Promise.allSettled([...pendingSaves])
+  await waitForSaves()
   if (controller.signal.aborted) return
   try {
     const week = await loadAvailabilities(monday.value, addDays(monday.value, 7), controller.signal)
