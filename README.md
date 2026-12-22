@@ -106,22 +106,60 @@ besoin.
 
 ## Variables d'environnement
 
-| Variable       | Description                 | Exemple                 |
-| -------------- | --------------------------- | ----------------------- |
-| `VITE_API_URL` | URL de base de l'API Epolia | `http://localhost:3000` |
+### Compilation locale
 
-Tout build (`npm run build`, quel que soit le mode) refuse de compiler si
-`VITE_API_URL` manque ou n'est pas en `https`. Seuls `http://localhost` et
-`http://127.0.0.1` sont acceptés, pour tester avec l'API locale.
+Pour tester avec l’API locale, utiliser `VITE_API_URL=http://localhost:3000 npm run build`.
+Hors CI et Vercel, sans cible web, seuls `localhost` et `127.0.0.1` sont admis.
+Cela vaut aussi pour la compilation lancée par `npm run cap:sync`. Le serveur
+`npm run dev` et Storybook restent indépendants de ce contrôle.
 
-Le texte des [CGU de démonstration](src/domains/auth/content/cgu-test-v1.json)
-est séparé du formulaire et porte la version `cgu-test-v1`. Configurer la même valeur dans `REGISTRATION_TERMS_VERSION` sur
-l’API de test. Pour un build de démonstration, définir aussi
-`VITE_REGISTRATION_TERMS_VERSION=cgu-test-v1` avant compilation. Utiliser des
-données fictives pour ce parcours de démonstration.
+### Sites DEV et PP
 
-Ne jamais commiter de secret. Seules les valeurs non sensibles doivent apparaitre
-dans `.env.example`.
+Les deux sites partagent l’API de test. Pour reproduire les compilations de la CI
+ou préparer une livraison Front depuis un même commit, exécuter après `npm ci`
+et `npm run typecheck` les commandes suivantes dans un sous-shell.
+
+```sh
+(
+  export VITE_API_URL=https://epolia-api-dev.onrender.com
+  export VITE_REGISTRATION_TERMS_VERSION=cgu-test-v1
+  EPOLIA_WEB_TARGET=dev npm exec -- vite build --outDir dist/dev
+  EPOLIA_WEB_TARGET=pp npm exec -- vite build --outDir dist/pp
+)
+```
+
+Sur un téléphone, `localhost` désigne le téléphone. Pour synchroniser Capacitor
+avec l’API de test dans le répertoire habituel `dist`, utiliser la commande suivante.
+
+```sh
+EPOLIA_WEB_TARGET=dev VITE_API_URL=https://epolia-api-dev.onrender.com \
+  VITE_REGISTRATION_TERMS_VERSION=cgu-test-v1 npm run cap:sync
+```
+
+GitHub Actions doit fournir `EPOLIA_WEB_TARGET`. Sur Vercel, le contrôle lit
+[`VERCEL_PROJECT_PRODUCTION_URL`](https://vercel.com/docs/environment-variables/system-environment-variables)
+pour distinguer `epolia-dev.vercel.app` (DEV) de `epolia-pp.vercel.app` (PP).
+Les deux projets peuvent porter la mention « Production » chez Vercel.
+Une adresse de projet absente, inconnue ou contraire à la cible explicite bloque
+la compilation. La PROD Epolia reste désactivée.
+
+Vite exige l’URL exacte de l’API de test et la version des
+[CGU du formulaire](src/domains/auth/content/cgu-test-v1.json), quel que soit le
+mode. Cette version doit aussi correspondre à `REGISTRATION_TERMS_VERSION` côté
+API. La compilation ne lit aucun réglage du serveur. Utiliser des données fictives
+pour l’inscription. Les variables `VITE_*` sont publiques, ne jamais y mettre de secret.
+
+La ligne `[web]` du journal donne la version du `package.json`, le commit
+(`VERCEL_GIT_COMMIT_SHA` ou `GITHUB_SHA`, sinon `unavailable`), la cible et l’API.
+La CI compile les sites sans déployer, publier dans les stores ni activer GA4.
+
+### Vérification après mise en ligne
+
+Ouvrir directement `/` sur chacun des deux sites et recharger la page. Pour la
+PP, passer d’abord la protection Vercel. Dans l’onglet Réseau, vérifier que
+`GET /api/student-profiles` répond en HTTP 200 sur l’API de test et que
+`Access-Control-Allow-Origin` correspond à l’origine du site consulté. Vérifier
+que la liste ou son état vide s’affiche et qu’aucune requête GA4 ne part.
 
 ## Structure
 

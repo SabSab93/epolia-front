@@ -32,10 +32,13 @@ jobs:
       - name: Test
         run: npm run test
 
-      - name: Build app
-        run: npm run build
+      - name: Build DEV and PP sites
         env:
-          VITE_API_URL: http://localhost:3000
+          VITE_API_URL: https://epolia-api-dev.onrender.com
+          VITE_REGISTRATION_TERMS_VERSION: cgu-test-v1
+        run: |
+          EPOLIA_WEB_TARGET=dev npm exec -- vite build --outDir dist/dev
+          EPOLIA_WEB_TARGET=pp npm exec -- vite build --outDir dist/pp
 
       - name: Build Storybook
         run: npm run build-storybook
