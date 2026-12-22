@@ -6,6 +6,16 @@
       :days-with-slots="daysWithSlots"
       @select="select"
     />
+    <BaseAlert
+      v-for="row in otherErrors"
+      :key="row.key"
+      ref="saveAlerts"
+      tabindex="-1"
+      variant="error"
+      announcement="assertive"
+      :title="`${dayLabel(row.day)}, de ${row.start} à ${row.end}`"
+      :message="row.error"
+    />
     <BaseLoader
       v-if="status === 'loading'"
       loading
@@ -38,9 +48,11 @@
       :day="selected"
       :today="today"
       :slots="selectedSlots"
+      :drafts="selectedDrafts"
       :on-saved="keep"
       :on-removed="forget"
       :track-save="trackSave"
+      @discard="discardDraft"
     />
   </div>
 </template>
@@ -51,7 +63,8 @@ import { RouterLink } from 'vue-router'
 import AvailabilityDayEditor from '@/domains/availability/components/AvailabilityDayEditor.vue'
 import AvailabilityWeekStrip from '@/domains/availability/components/AvailabilityWeekStrip.vue'
 import { loadAvailabilities } from '@/domains/availability/api/studentAvailabilitiesApi'
-import { addDays, dayKey, startOfWeek } from '@/domains/availability/availabilityDates'
+import { addDays, dayKey, dayLabel, startOfWeek } from '@/domains/availability/availabilityDates'
+import { useAvailabilitySaves } from '@/domains/availability/composables/useAvailabilitySaves'
 import type { IStudentAvailabilityDto } from '@/domains/availability/models/dtos/studentAvailability.dto'
 import { ApiError } from '@/shared/api/apiClient'
 import BaseAlert from '@/shared/components/BaseAlert.vue'
@@ -79,23 +92,20 @@ const selectedSlots = computed(() =>
   slots.value.filter((slot) => startDay(slot) === dayKey(selected.value)),
 )
 
-// Saves started by leaving a field, possibly from a day no longer on screen.
-const pendingSaves = new Set<Promise<void>>()
+// Keep the dated alert until the editor can show the error on its own row.
+const visibleDay = computed(() => (status.value === 'ready' ? dayKey(selected.value) : null))
+const { selectedDrafts, otherErrors, trackSave, waitForSaves, discardDraft } =
+  useAvailabilitySaves(visibleDay)
 const editor = useTemplateRef<InstanceType<typeof AvailabilityDayEditor>>('editor')
-
-function trackSave(save: Promise<void>) {
-  pendingSaves.add(save)
-  void save.finally(() => pendingSaves.delete(save))
-}
-
-async function waitForSaves() {
-  while (pendingSaves.size) await Promise.allSettled([...pendingSaves])
-}
+const saveAlerts = useTemplateRef<InstanceType<typeof BaseAlert>[]>('saveAlerts')
 
 async function confirmSaves() {
   await waitForSaves()
   await nextTick()
-  return !editor.value?.focusSaveError()
+  if (editor.value?.focusSaveError()) return false
+  if (!otherErrors.value.length) return true
+  saveAlerts.value?.[0]?.$el.focus()
+  return false
 }
 
 defineExpose({ confirmSaves })

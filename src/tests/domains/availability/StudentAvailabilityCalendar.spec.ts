@@ -405,6 +405,90 @@ it('keeps a slot saved while the student already opened another day', async () =
   ])
 })
 
+it('keeps a rejected slot on its own day, then saves the correction once', async () => {
+  let reject!: (error: Error) => void
+  vi.mocked(api.createAvailability)
+    .mockReturnValueOnce(new Promise((_, fail) => (reject = fail)))
+    .mockResolvedValueOnce({
+      id: 'later',
+      startsAt: '2026-12-02T16:00:00.000Z',
+      endsAt: '2026-12-02T17:00:00.000Z',
+    })
+  await open()
+  await click('Ajouter un créneau')
+  await timeInputs()[2]!.setValue('15:00')
+  await timeInputs()[3]!.setValue('18:00')
+  await leaveRow(1)
+  await click('jeudi 3 décembre')
+  expect(timeInputs()).toHaveLength(0)
+  reject(new ApiError(409, 'Conflict', 'AVAILABILITY_OVERLAP'))
+  await flushPromises()
+
+  const alert = wrapper.get('[role="alert"]')
+  expect(alert.text()).toContain('mercredi 2 décembre')
+  expect(alert.text()).toContain('Pas enregistré')
+  expect(timeInputs()).toHaveLength(0)
+  const today = 'mercredi 2 décembre, aujourd’hui, avec des créneaux'
+  await click(today)
+  const values = () => timeInputs().map((input) => (input.element as HTMLInputElement).value)
+  expect(values()).toEqual(['14:00', '17:00', '15:00', '18:00'])
+  expect(rowStatus(1).attributes('aria-label')).toBe('Pas enregistré')
+  expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
+  await timeInputs()[2]!.setValue('17:00')
+  await leaveRow(1)
+  await click('jeudi 3 décembre')
+  expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+  await click(today)
+  expect(values()).toEqual(['14:00', '17:00', '17:00', '18:00'])
+  expect(api.createAvailability).toHaveBeenCalledTimes(2)
+})
+
+it('keeps an edited slot once when returning before the update fails', async () => {
+  let reject!: (error: Error) => void
+  vi.mocked(api.updateAvailability).mockReturnValueOnce(new Promise((_, fail) => (reject = fail)))
+  await open()
+  await timeInputs()[1]!.setValue('18:00')
+  await leaveRow(0)
+  await click('jeudi 3 décembre')
+  await click('mercredi 2 décembre, aujourd’hui, avec des créneaux')
+  reject(new Error('offline'))
+  await flushPromises()
+
+  expect(timeInputs()).toHaveLength(2)
+  expect((timeInputs()[1]!.element as HTMLInputElement).value).toBe('18:00')
+  expect(rowStatus(0).attributes('aria-label')).toBe('Pas enregistré')
+  await timeInputs()[1]!.setValue('17:00')
+  await leaveRow(0)
+  await click('jeudi 3 décembre')
+  expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+  expect(api.updateAvailability).toHaveBeenCalledTimes(1)
+})
+
+it('blocks confirmation while a rejected day is being reloaded or cannot be opened', async () => {
+  vi.mocked(api.createAvailability).mockRejectedValueOnce(new Error('offline'))
+  await open()
+  await click('Ajouter un créneau')
+  await timeInputs()[2]!.setValue('18:00')
+  await timeInputs()[3]!.setValue('19:00')
+  await leaveRow(1)
+  await click('Semaine suivante')
+  let reject!: (error: Error) => void
+  vi.mocked(api.loadAvailabilities).mockReturnValueOnce(new Promise((_, fail) => (reject = fail)))
+  await click('Semaine précédente')
+
+  const calendar = wrapper.getComponent(StudentAvailabilityCalendar)
+  expect(await calendar.vm.confirmSaves()).toBe(false)
+  expect(document.activeElement?.textContent).toContain('Pas enregistré')
+  reject(new Error('offline'))
+  await flushPromises()
+  expect(await calendar.vm.confirmSaves()).toBe(false)
+  await click('Réessayer')
+  expect(rowStatus(1).attributes('aria-label')).toBe('Pas enregistré')
+  await click('Supprimer le créneau 2')
+  expect(await calendar.vm.confirmSaves()).toBe(true)
+  expect(api.deleteAvailability).not.toHaveBeenCalled()
+})
+
 it('waits for a save in progress before loading another week', async () => {
   let finish!: (slot: IStudentAvailabilityDto) => void
   vi.mocked(api.updateAvailability).mockReturnValue(
