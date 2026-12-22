@@ -228,7 +228,7 @@ it('keeps progress without repeating the pending status or offering another regi
     missing: ['verification'],
   })
   const wrapper = await mountCard()
-  await wrapper.setProps({ verificationPending: true })
+  await wrapper.setProps({ hideVerificationHint: true })
   expect(wrapper.text()).toContain('86 %')
   expect(wrapper.text()).not.toContain('une fois votre justificatif accepté')
   expect(wrapper.text()).not.toContain('Il manque encore')

@@ -60,7 +60,7 @@
                   {{ education }}
                 </p>
                 <BaseTag
-                  v-if="verifiedEducation"
+                  v-if="verifiedEducation && !renewalLabel"
                   label="Justificatif accepté"
                   class="profile-tag text-epolia-primary"
                 >
@@ -84,7 +84,7 @@
         <StudentPublicationCard
           :from-profile="summary"
           :needs-resume="needsResume"
-          :verification-pending="verification?.status === 'PENDING'"
+          :hide-verification-hint="loading || verification?.status === 'PENDING' || !!renewalLabel"
           :details-unavailable="pending || failed"
           @eligibility-change="eligibleForPublication = $event"
           @refresh-details="load"
@@ -111,7 +111,11 @@
                         v-if="verification"
                         class="min-h-0 rounded-full border-transparent px-epolia-xs text-xs"
                         :label="verificationLabel"
-                        :class="statusStyles[verification.status]"
+                        :class="
+                          renewalLabel
+                            ? 'text-epolia-text-secondary'
+                            : statusStyles[verification.status]
+                        "
                       />
                     </span>
                   </span>
@@ -225,6 +229,7 @@ const {
   education,
   links,
   verificationLabel,
+  renewalLabel,
   needsResume,
   eligibleForPublication,
   showActivity,

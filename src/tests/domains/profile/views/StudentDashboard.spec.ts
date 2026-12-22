@@ -40,6 +40,7 @@ function mountDashboard(
     hasSubmitted: computed(() => !!verification),
     education: ref(undefined),
     futureStart: ref(null),
+    renewalLabel: ref(''),
     validUntil: ref('31 août 2027'),
     allowsPublicProfile,
     verification: computed(() => verification),

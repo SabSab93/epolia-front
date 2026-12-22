@@ -13,12 +13,17 @@
       Depuis le {{ formatDate(study.startDate) }}
     </p>
     <div
-      v-if="profileEdit && !pending && currentCertificate && (futureStart || validUntil)"
+      v-if="
+        profileEdit && !pending && currentCertificate && (renewalLabel || futureStart || validUntil)
+      "
       class="grid gap-epolia-2xs border-t border-epolia-border pt-epolia-sm"
     >
-      <p class="font-semibold">Justificatif accepté</p>
+      <p class="font-semibold">
+        {{ renewalLabel ? 'Justificatif étudiant' : 'Justificatif accepté' }}
+      </p>
       <p class="text-epolia-body-small text-epolia-text-secondary">
-        <template v-if="futureStart">Valide à partir du {{ futureStart }}</template>
+        <template v-if="renewalLabel">{{ renewalLabel }}</template>
+        <template v-else-if="futureStart">Valide à partir du {{ futureStart }}</template>
         <template v-else>Valide jusqu’au {{ validUntil }}</template>
       </p>
     </div>
@@ -67,7 +72,7 @@ const props = defineProps<{ study: IEducationDto; profileEdit?: boolean }>()
 defineEmits<{ continue: [] }>()
 const route = useRoute()
 const router = useRouter()
-const { education, verification, futureStart, validUntil, error, loading, reload } =
+const { education, verification, futureStart, renewalLabel, validUntil, error, loading, reload } =
   useStudentVerificationHistory()
 const pending = computed(() => props.study.editLock === 'PENDING')
 const currentCertificate = computed(
