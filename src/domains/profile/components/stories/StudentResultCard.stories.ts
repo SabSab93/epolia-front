@@ -30,6 +30,28 @@ const meta = {
 
 export default meta
 export const Complete: StoryObj<typeof meta> = { name: 'Maquette de Lucas' }
+export const LongEducation: StoryObj<typeof meta> = {
+  name: 'Formation longue sans avis',
+  args: {
+    student: {
+      publicIdentity: {
+        firstName: 'Clara',
+        lastNameInitial: 'M',
+        city: 'Grenoble',
+        travelRadiusKm: 10,
+      },
+      education: 'designer en aménagement intérieur et scénographie',
+      services: [
+        {
+          id: 'one',
+          label: 'Conseil en décoration intérieure',
+          priceCents: 14500,
+          pricingType: 'HOURLY',
+        },
+      ],
+    },
+  },
+}
 export const Defaults: StoryObj<typeof meta> = {
   name: 'Données publiques actuelles',
   args: {

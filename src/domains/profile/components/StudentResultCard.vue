@@ -3,22 +3,20 @@
     class="@container gap-epolia-sm rounded-3xl border-0 ring-1 ring-epolia-secondary-active ring-inset"
   >
     <template #header>
-      <div class="flex min-h-15 flex-wrap items-start gap-epolia-sm">
+      <div class="student-header grid min-h-15 items-start gap-x-epolia-sm gap-y-1.5">
         <BaseAvatar
           alt=""
           :src="student.photoUrl"
           :initials="initials"
           :badge-label="student.verified ? 'Statut étudiant vérifié' : undefined"
-          class="student-avatar me-epolia-2xs size-14"
+          class="student-avatar size-14 @[15rem]:me-epolia-2xs @max-[15rem]:size-10"
         >
           <template v-if="student.verified" #badge>
             <img src="@/assets/svg/home/check.svg" alt="" class="size-3" />
           </template>
         </BaseAvatar>
-        <div
-          class="student-info grid min-w-0 flex-[1_1_6rem] grid-cols-1 gap-1.5 text-[0.8125rem]/[1.23]"
-        >
-          <div class="student-name flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+        <div class="contents text-[0.8125rem]/[1.23]">
+          <div class="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
             <BaseTitle
               level="h2"
               class="min-w-0 max-w-full text-epolia-title-xs! leading-[1.1]! font-extrabold! [font-stretch:100%]!"
@@ -27,7 +25,7 @@
             </BaseTitle>
             <span
               class="inline-flex items-center gap-1.5"
-              :class="student.reviews ? 'font-bold' : 'text-epolia-primary'"
+              :class="student.reviews ? 'font-bold' : 'w-full text-epolia-primary'"
             >
               <img
                 src="@/assets/svg/home/rating.svg"
@@ -51,7 +49,7 @@
         <p
           v-if="service"
           :class="{ 'fixed-price': service.pricingType === 'FIXED' }"
-          class="ms-auto flex max-w-full min-w-19 flex-wrap items-baseline justify-center gap-x-0.5 rounded-full bg-epolia-primary/20 px-epolia-sm py-1.5 leading-[1.0625]"
+          class="student-price ms-auto flex max-w-full min-w-19 flex-wrap items-baseline justify-center gap-x-0.5 rounded-full bg-epolia-primary/20 px-epolia-sm py-1.5 leading-[1.0625]"
         >
           <span class="font-epolia-heading font-extrabold">{{
             formatServicePrice(service.priceCents)
@@ -101,6 +99,22 @@ const { identity, initials, locationLabel, service, displayedServices } = useStu
 </script>
 
 <style scoped>
+.student-header {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+.student-avatar {
+  grid-row: 1 / 3;
+}
+
+.student-price {
+  grid-area: 1 / 3;
+}
+
+.student-education {
+  grid-column: 2 / -1;
+}
+
 .student-avatar :deep(.base-avatar-badge) {
   width: 1.5rem;
   height: 1.5rem;
@@ -112,24 +126,30 @@ const { identity, initials, locationLabel, service, displayedServices } = useStu
   padding-block: 0.375rem;
 }
 
-@container (16rem <= width < 19rem) {
-  .student-info {
-    display: contents;
-  }
-
-  .student-name {
-    flex: 1 1 5rem;
+@container (width < 19rem) {
+  .student-avatar {
+    grid-row: 1;
   }
 
   .student-education {
-    order: 1;
-    flex-basis: 100%;
+    grid-column: 1 / -1;
   }
 
   .fixed-price {
     flex-direction: column;
     align-items: center;
     padding-inline: 0.375rem;
+  }
+}
+
+@container (width < 15rem) {
+  .student-header {
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: var(--spacing-epolia-2xs);
+  }
+
+  .student-price {
+    grid-area: 2 / 1 / auto / -1;
   }
 }
 
