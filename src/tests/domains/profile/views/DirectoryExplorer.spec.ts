@@ -145,6 +145,35 @@ it('shows only one loading message while refreshing the map results', async () =
   await vi.waitFor(() => expect(dialog()?.textContent).not.toContain('Chargement…'))
 })
 
+it('announces a failed map refresh once and restores the results on retry', async () => {
+  await open()
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({}, { status: 503 }))
+  button('Zone').click()
+  const message = 'Impossible de charger la liste.'
+  await vi.waitFor(() => expect(dialog()?.textContent).toContain(message))
+  expect(dialog()?.textContent?.match(/Impossible de charger la liste\./g)).toHaveLength(1)
+  expect(dialog()?.querySelector('aside [role="status"]')?.textContent).toContain(message)
+  expect(dialog()?.textContent?.match(/Réessayer/g)).toHaveLength(1)
+  button('Réessayer').click()
+  await vi.waitFor(() => expect(dialog()?.textContent).toContain('3 étudiants dans cette zone'))
+  expect(dialog()?.textContent).not.toContain(message)
+  expect(dialog()?.textContent).not.toContain('Réessayer')
+})
+
+it('keeps the previous map results and announces a failed next page', async () => {
+  await open()
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ items: students, nextCursor: 'next' }))
+  button('Zone').click()
+  await vi.waitFor(() => expect(dialog()?.textContent).toContain('3+ étudiants dans cette zone'))
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({}, { status: 503 }))
+  button('Voir plus').click()
+  await vi.waitFor(() => expect(dialog()?.textContent).toContain('Réessayer'))
+  expect(dialog()?.querySelector('[role="alert"]')?.textContent).toContain(
+    'Impossible de charger la liste.',
+  )
+  expect(dialog()?.querySelectorAll('aside a[href^="/etudiants/"]')).toHaveLength(3)
+})
+
 it('returns to the home list when the map wordmark is activated', async () => {
   const { router } = await open()
   const home = dialog()?.querySelector<HTMLAnchorElement>('a[aria-label="Accueil Epolia"]')
