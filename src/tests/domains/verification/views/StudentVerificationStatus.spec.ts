@@ -10,6 +10,7 @@ import type {
   IEducationDto,
 } from '@/domains/studies/models/dtos/education.dto'
 import type {
+  CertificateValidityStatusTypes,
   IStudentVerificationDto,
   StudentVerificationStatusTypes,
 } from '@/domains/verification/models/dtos/studentVerification.dto'
@@ -73,6 +74,7 @@ async function openDashboard(
     pendingStatusResponse,
     pendingOnSubmit = false,
     actions,
+    validityStatus = 'VALID',
     failUpload = false,
     unchanged = false,
   }: {
@@ -91,6 +93,7 @@ async function openDashboard(
     pendingStatusResponse?: Promise<void>
     pendingOnSubmit?: boolean
     actions?: IEducationActionsDto
+    validityStatus?: CertificateValidityStatusTypes
     failUpload?: boolean
     unchanged?: boolean
   } = {},
@@ -147,7 +150,11 @@ async function openDashboard(
           education: actions,
           currentStatus: history[0]?.status ?? null,
           history,
-          coverage: { ...dates, allowsPublicProfile: false, validityStatus: 'VALID' },
+          coverage: {
+            ...dates,
+            allowsPublicProfile: validityStatus === 'GRACE_PERIOD',
+            validityStatus,
+          },
         })
       case '/api/student-verifications': {
         submit(options?.method, url.searchParams.get('educationId'), options?.body)
@@ -761,6 +768,44 @@ it('shows the impact and opening date without publishing a future course', async
     request.mock.calls.every(([, options]) => !options?.method || options.method === 'GET'),
   ).toBe(true)
 })
+
+it.each([
+  ['GRACE_PERIOD', 'À renouveler avant le 30 septembre 2027'],
+  ['EXPIRED', 'Expiré le 31 août 2027'],
+] as const)(
+  'shows %s consistently on the dashboard, certificate and studies',
+  async (validityStatus, label) => {
+    const { wrapper, router, button } = await openDashboard(
+      [{ ...accepted, validFrom: '2020-09-01' }],
+      { validityStatus, educations: [verified], actions: { ...verified, canRenew: true } },
+    )
+    await vi.waitFor(() =>
+      expect(wrapper.get('[aria-label="Statut du justificatif"]').text()).toBe(label),
+    )
+    expect(wrapper.text()).not.toContain('Justificatif accepté')
+    await router.push({ name: 'student-verification-status' })
+    await vi.waitFor(() => expect(button('Renouveler mon justificatif')).toBeDefined())
+    expect(wrapper.text()).toContain(label)
+    expect(wrapper.text()).not.toContain('Justificatif accepté')
+    await router.push({ name: 'student-edit-studies' })
+    await vi.waitFor(() => expect(button('Changer de formation')).toBeDefined())
+    expect(wrapper.text()).toContain(label)
+    expect(wrapper.text()).not.toContain('Justificatif accepté')
+  },
+)
+
+it.each(['PENDING', 'REJECTED'] as const)(
+  'keeps a newer %s decision ahead of expired coverage',
+  async (status) => {
+    const { wrapper } = await openDashboard([documentFor(status), accepted], {
+      validityStatus: 'EXPIRED',
+    })
+    const expected = status === 'PENDING' ? 'En cours de vérification' : 'Refusé'
+    await vi.waitFor(() =>
+      expect(wrapper.get('[aria-label="Statut du justificatif"]').text()).toBe(expected),
+    )
+  },
+)
 
 it('renews only the same course without an education change confirmation', async () => {
   const { wrapper, button, fillDeposit, submit } = await openDashboard([accepted], {

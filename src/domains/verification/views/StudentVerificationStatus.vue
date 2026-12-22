@@ -40,6 +40,7 @@
           :education="education"
           :valid-until="validUntil"
           :future-start="futureStart"
+          :renewal-label="renewalLabel"
           :allows-public-profile="allowsPublicProfile"
           @open="openSection"
           @replace="replacing = true"
@@ -117,6 +118,7 @@ const {
   openSection,
   previousRequests,
   futureStart,
+  renewalLabel,
   validUntil,
   allowsPublicProfile,
   loading,

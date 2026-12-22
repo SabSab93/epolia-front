@@ -1,15 +1,19 @@
 <template>
   <template v-if="verification?.status === 'APPROVED'">
     <span
+      v-if="!renewalLabel"
       class="grid size-18 shrink-0 place-items-center rounded-full bg-epolia-alert-success-surface"
     >
       <img :src="approvedIcon" alt="" width="32" height="32" />
     </span>
     <div class="grid grid-cols-1 gap-epolia-xs wrap-anywhere">
       <BaseTitle level="h1" data-verification-heading tabindex="-1" class="outline-none">
-        Justificatif accepté
+        {{ renewalLabel ? 'Justificatif étudiant' : 'Justificatif accepté' }}
       </BaseTitle>
-      <p v-if="futureStart" class="text-epolia-body text-epolia-text-secondary">
+      <p v-if="renewalLabel" class="text-epolia-body text-epolia-text-secondary">
+        {{ renewalLabel }}
+      </p>
+      <p v-else-if="futureStart" class="text-epolia-body text-epolia-text-secondary">
         Valide à partir du
         <time :datetime="verification.validFrom ?? undefined">{{ futureStart }}</time>
       </p>
@@ -160,6 +164,7 @@ defineProps<{
   verification: IStudentVerificationDto | null
   validUntil: string | null
   futureStart: string | null
+  renewalLabel: string
   allowsPublicProfile: boolean
 }>()
 const emit = defineEmits<{ replace: []; open: [name: string] }>()

@@ -96,6 +96,7 @@ export function useStudentDashboard(summary: () => boolean) {
     if (status === 'PENDING') return 'En cours de vérification'
     if (status === 'REJECTED') return 'Refusé'
     if (status !== 'APPROVED') return ''
+    if (history.renewalLabel.value) return history.renewalLabel.value
     if (history.futureStart.value) return 'Valide à partir du ' + history.futureStart.value
     return verifiedEducation.value && history.validUntil.value
       ? 'Valide jusqu’au ' + history.validUntil.value

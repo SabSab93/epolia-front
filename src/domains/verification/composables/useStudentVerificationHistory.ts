@@ -66,6 +66,19 @@ export function useStudentVerificationHistory() {
       ? formatDate(value)
       : null
   })
+  const renewalLabel = computed(() => {
+    // Coverage can still refer to the previous certificate during a renewal.
+    if (verification.value?.status !== 'APPROVED' || futureStart.value) return ''
+    const coverage = result.value?.coverage
+    if (coverage?.validityStatus === 'GRACE_PERIOD') {
+      const deadline = formatDate(coverage.renewalDeadline)
+      return deadline ? 'À renouveler avant le ' + deadline : 'À renouveler'
+    }
+    if (coverage?.validityStatus === 'EXPIRED') {
+      return validUntil.value ? 'Expiré le ' + validUntil.value : 'Expiré'
+    }
+    return ''
+  })
 
   return {
     verification,
@@ -73,6 +86,7 @@ export function useStudentVerificationHistory() {
     education,
     hasSubmitted,
     futureStart,
+    renewalLabel,
     validUntil,
     allowsPublicProfile: computed(() => result.value?.coverage.allowsPublicProfile ?? false),
     loading,
