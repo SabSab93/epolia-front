@@ -1,6 +1,6 @@
 <template>
   <header v-if="links.length" class="w-full max-w-md text-end">
-    <AccountMenu :links="links" :settings="settings" :student-dashboard="studentDashboard" />
+    <AccountMenu :links="links" :settings="settings" />
   </header>
 </template>
 
@@ -8,6 +8,6 @@
 import { useAppHeader } from '@/composables/useAppHeader'
 import AccountMenu from '@/domains/auth/components/AccountMenu.vue'
 
-const props = defineProps<{ settings?: boolean; studentDashboard?: boolean }>()
-const { links } = useAppHeader(() => props.studentDashboard)
+defineProps<{ settings?: boolean }>()
+const { links } = useAppHeader()
 </script>

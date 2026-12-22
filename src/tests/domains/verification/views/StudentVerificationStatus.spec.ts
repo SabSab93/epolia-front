@@ -768,8 +768,10 @@ it('renews only the same course without an education change confirmation', async
     actions: { ...verified, canRenew: true },
   })
   await vi.waitFor(() => expect(button('Renouveler mon justificatif')).toBeDefined())
+  expect(wrapper.get('nav a').attributes('href')).toBe('/compte/tableau-de-bord')
   await button('Renouveler mon justificatif').trigger('click')
   const file = await fillDeposit()
+  expect(wrapper.find('nav.profile-navigation').exists()).toBe(false)
   await wrapper.get('form').trigger('submit')
   await vi.waitFor(() => expect(submit).toHaveBeenCalledExactlyOnceWith('POST', verified.id, file))
   expect(wrapper.text()).not.toContain('Avant l’envoi')

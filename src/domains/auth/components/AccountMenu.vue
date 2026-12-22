@@ -17,11 +17,7 @@
         <PopoverClose v-for="link in links" :key="link.label" as-child>
           <AuthLink
             :to="link.to"
-            class="px-epolia-sm"
-            :class="{
-              'rounded-epolia text-start! no-underline! hover:bg-epolia-secondary-hover active:bg-epolia-secondary-active':
-                studentDashboard,
-            }"
+            class="rounded-epolia px-epolia-sm text-start! no-underline! hover:bg-epolia-secondary-hover active:bg-epolia-secondary-active"
             >{{ link.label }}</AuthLink
           >
         </PopoverClose>
@@ -37,5 +33,5 @@ import { PopoverClose, PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigge
 import type { AccountMenuLinkTypes } from '@/domains/auth/models/types/accountMenuLink.type'
 import AuthLink from '@/domains/auth/components/AuthLink.vue'
 
-defineProps<{ settings?: boolean; studentDashboard?: boolean; links: AccountMenuLinkTypes[] }>()
+defineProps<{ settings?: boolean; links: AccountMenuLinkTypes[] }>()
 </script>

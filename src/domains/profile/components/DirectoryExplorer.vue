@@ -154,11 +154,16 @@
           @select="selectedId = $event"
           @close="dismiss"
         />
+        <StudentNavigation v-if="auth.activeProfile === AccountRoleEnum.Student" />
       </DialogContent>
     </DialogPortal>
   </DialogRoot>
 </template>
 <script setup lang="ts">
+import StudentNavigation from '@/domains/profile/components/StudentNavigation.vue'
+import { useAuthStore } from '@/domains/auth/stores/authStore'
+import { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
+
 import { computed, defineAsyncComponent, onBeforeUnmount, ref, shallowRef } from 'vue'
 import { DialogContent, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui'
 import BackIcon from '~icons/material-symbols/arrow-back-rounded'
@@ -176,6 +181,7 @@ import StudentDirectoryResults from '@/domains/profile/components/StudentDirecto
 import { useDirectoryExplorer } from '@/domains/profile/composables/useDirectoryExplorer'
 import type { useStudentDirectory } from '@/domains/profile/composables/useStudentDirectory'
 
+const auth = useAuthStore()
 const props = defineProps<{ directory: ReturnType<typeof useStudentDirectory> }>()
 const emit = defineEmits<{ close: [] }>()
 const { markers, points, viewport, submitSearch, searchText, searchError, activeQuery } =
@@ -239,6 +245,13 @@ function escape(event: globalThis.KeyboardEvent) {
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) 49%;
 }
+.explorer:has(> .profile-navigation) {
+  padding-bottom: 0;
+}
+.explorer > :deep(.profile-navigation) {
+  grid-column: 1 / -1;
+  grid-row: 4;
+}
 header {
   grid-area: header;
 }
@@ -258,6 +271,9 @@ header {
 @media (width < 48rem) {
   .results {
     box-shadow: 0 -3px 12px #0001;
+  }
+  .explorer.half:not(.previewing):has(> .profile-navigation) {
+    grid-template-rows: auto repeat(2, minmax(0, 1fr));
   }
   .explorer.map {
     grid-template-rows: auto minmax(0, 1fr) auto;
@@ -281,6 +297,9 @@ header {
   }
 }
 @media (width >= 48rem) {
+  .explorer > :deep(.profile-navigation) {
+    grid-row: 3;
+  }
   .explorer {
     grid-template-areas: 'header header' 'results map';
     grid-template-columns: min(42%, 26rem) minmax(0, 1fr);
