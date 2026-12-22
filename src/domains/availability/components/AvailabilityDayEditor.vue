@@ -161,6 +161,7 @@ import {
   updateAvailability,
 } from '@/domains/availability/api/studentAvailabilitiesApi'
 import { dayKey, dayLabel, slotTimes, timeOf } from '@/domains/availability/availabilityDates'
+import type { ISlotRow } from '@/domains/availability/models/slotRow'
 import type {
   IAvailabilityTimes,
   IStudentAvailabilityDto,
@@ -174,18 +175,7 @@ import BaseLoader from '@/shared/components/BaseLoader.vue'
 import BaseModal from '@/shared/components/BaseModal.vue'
 import BaseTitle from '@/shared/components/BaseTitle.vue'
 
-// One row per slot of the day. A saved row keeps the times last saved, to
-// know whether it changed and to describe it before deleting it.
-interface ISlotRow {
-  key: number
-  id?: string
-  start: string
-  end: string
-  savedStart: string
-  savedEnd: string
-  status: 'idle' | 'saving' | 'saved' | 'error'
-  error: string
-}
+const emit = defineEmits<{ discard: [row: ISlotRow] }>()
 
 // The callbacks are props, not emits: a save started by leaving a field can
 // end after the student opened another day, and Vue drops the emits of an
@@ -195,22 +185,23 @@ const props = defineProps<{
   today: Date
   /** The saved slots that start on `day`, in order. Read when the editor opens. */
   slots: readonly IStudentAvailabilityDto[]
+  drafts: readonly ISlotRow[]
   onSaved: (slot: IStudentAvailabilityDto) => void
   onRemoved: (id: string) => void
   /** Lets the calendar wait for the saves in progress before loading a week. */
-  trackSave: (save: Promise<void>) => void
+  trackSave: (row: ISlotRow, save: Promise<void>) => void
 }>()
 
 const titleId = useId()
 const title = computed(() => dayLabel(props.day))
 const past = dayKey(props.day) < dayKey(props.today)
-let nextKey = 0
 
 function savedRow(slot: IStudentAvailabilityDto): ISlotRow {
   const start = timeOf(new Date(slot.startsAt))
   const end = timeOf(new Date(slot.endsAt))
   return {
-    key: nextKey++,
+    key: Symbol(),
+    day: props.day,
     id: slot.id,
     start,
     end,
@@ -221,7 +212,11 @@ function savedRow(slot: IStudentAvailabilityDto): ISlotRow {
   }
 }
 
-const rows = ref<ISlotRow[]>(props.slots.map(savedRow))
+// A pending or rejected edit replaces its saved version, never a second row.
+const rows = ref<ISlotRow[]>([
+  ...props.slots.filter((slot) => !props.drafts.some((row) => row.id === slot.id)).map(savedRow),
+  ...props.drafts,
+])
 const saveErrors = useTemplateRef<globalThis.HTMLElement[]>('saveErrors')
 
 function focusSaveError() {
@@ -244,6 +239,7 @@ function changed(row: ISlotRow) {
 
 // An edit makes the last status and messages out of date.
 function edited(row: ISlotRow) {
+  if (row.status === 'error') emit('discard', row)
   if (row.status !== 'saving') row.status = 'idle'
   row.error = ''
   message.value = ''
@@ -252,7 +248,8 @@ function edited(row: ISlotRow) {
 function addRow() {
   message.value = ''
   rows.value.push({
-    key: nextKey++,
+    key: Symbol(),
+    day: props.day,
     start: '',
     end: '',
     savedStart: '',
@@ -272,7 +269,7 @@ function leaveRow(row: ISlotRow, event: globalThis.FocusEvent) {
 }
 
 function startSave(row: ISlotRow) {
-  props.trackSave(saveRow(row))
+  props.trackSave(row, saveRow(row))
 }
 
 // Names the slot it overlaps when it is on screen.
@@ -344,6 +341,7 @@ const removalError = ref('')
 
 function askRemoval(row: ISlotRow) {
   if (!row.id) {
+    emit('discard', row)
     rows.value = rows.value.filter((other) => other !== row)
     return
   }
@@ -367,6 +365,7 @@ async function remove() {
     }
   }
   props.onRemoved(row.id)
+  emit('discard', row)
   rows.value = rows.value.filter((other) => other !== row)
   removal.value = undefined
   removing.value = false
