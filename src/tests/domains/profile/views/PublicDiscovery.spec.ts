@@ -100,7 +100,7 @@ it.each([401, 503])(
   },
 )
 
-it('allows a student to explore and sign out without displaying private account information', async () => {
+it('keeps the student dashboard accessible on the list and public profile', async () => {
   sessionStorage.setItem('epolia.access-token', 'stored')
   session.mockResolvedValueOnce(
     Response.json({
@@ -112,12 +112,18 @@ it('allows a student to explore and sign out without displaying private account 
   )
   const { view } = await openHome()
   expect(view.text()).not.toContain('hidden@example.test')
-  await view
-    .findAll('button')
-    .find((button) => button.text() === 'Se déconnecter')!
-    .trigger('click')
-  await vi.waitFor(() => expect(view.text()).toContain('Se connecter'))
-  expect(view.findAll('a[href^="/etudiants/"]')).toHaveLength(2)
+  expect(view.text()).not.toContain('Se déconnecter')
+  expect(view.find('[aria-label="Options du compte"]').exists()).toBe(false)
+  const dashboard = 'nav a[href="/compte/tableau-de-bord"]'
+  expect(view.get(dashboard).text()).toBe('Dashboard')
+  await view.get('a[href^="/etudiants/"]').trigger('click')
+  await vi.waitFor(() => expect(view.get('h1').text()).toBe('Alice S.'))
+  expect(view.get(dashboard).text()).toBe('Dashboard')
+  expect(view.findAll('nav .destination').map((item) => item.text())).toEqual([
+    'Missions',
+    'Dashboard',
+    'Messages',
+  ])
 })
 
 it('connects verification to Explorer, account and back without reopening a verified code', async () => {
@@ -189,7 +195,9 @@ it.each([true, false])(
     response.resolve(
       Response.json({ id: 'owner', roles: ['CUSTOMER'], email: null, emailVerified: verified }),
     )
-    await vi.waitFor(() => expect(view.text()).toContain('Se déconnecter'))
+    await vi.waitFor(() => expect(useAuthStore().isAuthenticated).toBe(true))
+    if (verified) expect(view.text()).not.toContain('Se déconnecter')
+    expect(view.find('[aria-label="Options du compte"]').exists()).toBe(false)
     await vi.waitFor(() => expect(view.findAll('a[href^="/etudiants/"]')).toHaveLength(2))
     expect(view.find(account).exists()).toBe(verified)
     expect(input.element.value).toBe('cours de')

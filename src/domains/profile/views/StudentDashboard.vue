@@ -1,7 +1,7 @@
 <template>
-  <div class="student-space flex min-h-dvh flex-col bg-epolia-page text-epolia-text">
+  <div class="epolia-browse-layout bg-epolia-page text-epolia-text">
     <main
-      class="epolia-screen-padding @container mx-auto w-full max-w-md flex-1 [--epolia-screen-block:0px]"
+      class="epolia-screen-padding @container mx-auto w-full max-w-md [--epolia-screen-block:0px]"
     >
       <div
         class="flex min-h-16 items-center gap-epolia-xs"
@@ -18,7 +18,7 @@
         <BaseTitle ref="heading" level="h1" tabindex="-1" class="min-w-0 flex-1 outline-none">
           {{ summary ? 'Mon profil' : 'Tableau de bord' }}
         </BaseTitle>
-        <div class="shrink-0"><AppHeader :settings="summary" student-dashboard /></div>
+        <div class="shrink-0"><AppHeader :settings="summary" /></div>
       </div>
       <div class="grid gap-epolia-md pt-epolia-2xs pb-epolia-lg">
         <BaseCard class="rounded-2xl">
@@ -256,18 +256,6 @@ const statusStyles = {
 </script>
 <style scoped>
 @reference "@/assets/main.css";
-@media (min-width: 20rem) and (min-height: 32rem) {
-  .student-space {
-    height: 100dvh;
-  }
-  .student-space > main {
-    /* Keep absolutely positioned screen-reader text inside this scroll area. */
-    position: relative;
-    min-height: 0;
-    overflow-y: auto;
-    scroll-padding-block: var(--spacing-epolia-sm);
-  }
-}
 .dashboard-header {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 3rem;

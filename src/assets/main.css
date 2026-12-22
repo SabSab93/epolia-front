@@ -147,6 +147,15 @@
     calc(var(--spacing-epolia-md) + env(safe-area-inset-left, 0px));
 }
 
+@utility epolia-browse-layout {
+  @apply flex h-dvh flex-col;
+  & > main {
+    /* Keep absolutely positioned screen-reader text inside the scroll area. */
+    @apply relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto;
+    scroll-padding-block: var(--spacing-epolia-sm);
+  }
+}
+
 @utility epolia-home-link {
   @apply w-fit min-h-12 content-center rounded-epolia font-epolia-heading font-extrabold active:text-epolia-primary;
   @apply focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-epolia-focus;

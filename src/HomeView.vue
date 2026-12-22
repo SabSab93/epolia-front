@@ -1,5 +1,5 @@
 <template>
-  <div class="flex min-h-dvh flex-col" :class="{ 'customer-home': showCustomerNavigation }">
+  <div class="flex min-h-dvh flex-col" :class="{ 'epolia-browse-layout': auth.activeProfile }">
     <main
       ref="content"
       tabindex="-1"
@@ -27,8 +27,17 @@
               {{ showCustomerNavigation ? 'Profil particulier' : 'Profil étudiant' }}
             </p>
           </div>
-          <div class="ms-auto flex max-w-full flex-wrap items-center justify-end gap-epolia-xs">
-            <AppHeader class="w-auto!" />
+          <div
+            v-if="!auth.activeProfile"
+            class="ms-auto flex max-w-full flex-wrap items-center justify-end gap-epolia-xs"
+          >
+            <RouterLink
+              v-if="auth.user && !auth.user.emailVerified"
+              :to="{ name: 'email-verification' }"
+              class="inline-flex min-h-12 items-center font-semibold text-epolia-primary"
+            >
+              Confirmer mon adresse e-mail
+            </RouterLink>
             <BaseButton
               v-if="auth.isAuthenticated || auth.removalFailed || signingOut"
               label="Se déconnecter"
@@ -113,12 +122,14 @@
         />
       </div>
     </main>
-    <CustomerNavigation v-if="showCustomerNavigation" />
+    <StudentNavigation v-if="auth.activeProfile === AccountRoleEnum.Student" />
+    <CustomerNavigation v-else-if="showCustomerNavigation" />
   </div>
 </template>
 
 <script setup lang="ts">
-import AppHeader from '@/AppHeader.vue'
+import StudentNavigation from '@/domains/profile/components/StudentNavigation.vue'
+import { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
 import { useHomeView } from '@/composables/useHomeView'
 import CustomerNavigation from '@/domains/profile/components/CustomerNavigation.vue'
 import BaseAlert from '@/shared/components/BaseAlert.vue'
@@ -184,19 +195,6 @@ const {
   .hero-top,
   .home-art .hero-side {
     display: none;
-  }
-}
-
-/* On short landscape screens let the whole page scroll, including the navigation. */
-@media (min-height: 30rem) {
-  .customer-home {
-    height: 100dvh;
-  }
-
-  .customer-home > main {
-    min-height: 0;
-    overflow-x: hidden;
-    overflow-y: auto;
   }
 }
 </style>

@@ -3,6 +3,8 @@ import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createMemoryHistory } from 'vue-router'
 import App from '@/App.vue'
+import { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
+import { useAuthStore } from '@/domains/auth/stores/authStore'
 import { deferred } from '@/tests/deferred'
 import { createAppRouter } from '@/router'
 
@@ -85,19 +87,38 @@ function button(label: string) {
 }
 const dialog = () => document.querySelector('[role="dialog"]')
 const preview = () => document.querySelector('[aria-label="Aperçu de la commune"]')
-async function open() {
+async function open(asStudent = false) {
   const pinia = createPinia()
+  if (asStudent) {
+    const auth = useAuthStore(pinia)
+    auth.user = {
+      id: 'user',
+      email: null,
+      emailVerified: true,
+      roles: [AccountRoleEnum.Student, AccountRoleEnum.Customer],
+    }
+    vi.spyOn(auth, 'restore').mockResolvedValue()
+  }
   const router = createAppRouter(createMemoryHistory(), pinia)
   await router.push('/')
   const page = mount(App, { attachTo: document.body, global: { plugins: [pinia, router] } })
   await vi.waitFor(() => expect(page.findAll('a[href^="/etudiants/"]')).toHaveLength(3))
   button('Carte').click()
   await vi.waitFor(() => expect(button('Grenoble, 2 étudiants')).toBeTruthy())
-  return { router, page }
+  return { router, page, pinia }
 }
+
+it('puts student navigation inside the map dialog only for an active student', async () => {
+  const { pinia } = await open(true)
+  expect(dialog()?.querySelector('nav a')?.getAttribute('href')).toBe('/compte/tableau-de-bord')
+  useAuthStore(pinia).selectProfile(AccountRoleEnum.Customer)
+  await flushPromises()
+  expect(dialog()!.querySelector('nav')).toBeNull()
+})
 
 it('opens a grouped preview and restores the current profile on return', async () => {
   const { page, router } = await open()
+  expect(dialog()!.querySelector('nav')).toBeNull()
   expect(dialog()?.textContent).toContain('2 sur 3 apparaissent sur la carte')
   button('Grenoble, 2 étudiants').click()
   await vi.waitFor(() => expect(preview()?.textContent).toContain('Alice'))

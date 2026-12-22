@@ -333,14 +333,11 @@ describe('private routes', () => {
     expect(wrapper.text()).not.toContain('Vérification de la session')
     expect(wrapper.text()).toContain('Données privées')
 
-    // Leave a private route in history before using the real logout action.
     await router.push('/')
-    const logout = wrapper.findAll('button').find((button) => button.text() === 'Se déconnecter')!
-    logout.element.focus()
-    await logout.trigger('click')
+    expect(wrapper.text()).not.toContain('Se déconnecter')
+    await auth.logout()
     expect(auth.isAuthenticated).toBe(false)
-    await vi.waitFor(() => expect(wrapper.text()).toContain('Vous êtes déconnecté.'))
-    expect(document.activeElement).toBe(wrapper.get('main').element)
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Se connecter'))
 
     router.back()
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('login'))
@@ -382,7 +379,9 @@ describe('private routes', () => {
         roles: [AccountRoleEnum.Customer],
       }),
     )
-    await vi.waitFor(() => expect(wrapper.text()).toContain('Se déconnecter'))
+    await vi.waitFor(() =>
+      expect(wrapper.find('nav a[href="/compte/particulier"]').exists()).toBe(true),
+    )
     expect(router.currentRoute.value.name).toBe('home')
     await vi.waitFor(() => expect(document.activeElement).toBe(wrapper.get('main').element))
   })
@@ -441,16 +440,16 @@ describe('private routes', () => {
         }),
       ),
     )
-    const { pinia, router } = setup()
+    const { pinia, router, auth } = setup()
     await router.push('/')
     const wrapper = mount(App, { attachTo: document.body, global: { plugins: [pinia, router] } })
-    await vi.waitFor(() => expect(wrapper.text()).toContain('Se déconnecter'))
-    const logout = wrapper.findAll('button').find((button) => button.text() === 'Se déconnecter')!
-    logout.element.focus()
-    await logout.trigger('click')
+    await vi.waitFor(() => expect(auth.isAuthenticated).toBe(true))
+    await auth.logout()
     await vi.waitFor(() => expect(wrapper.text()).toContain('n’a pas pu être effacé'))
     expect(wrapper.get('button').text()).toBe('Se déconnecter')
     expect(wrapper.text()).not.toContain('Vous êtes déconnecté.')
+    await wrapper.get('button').trigger('click')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Vous êtes déconnecté.'))
     await vi.waitFor(() => expect(document.activeElement).toBe(wrapper.get('main').element))
   })
 
@@ -510,12 +509,15 @@ describe('adding a role to the current account', () => {
       await vi.waitFor(() => expect(wrapper.get('h1').text()).toBe('Mon compte'))
       expect(wrapper.text()).not.toContain('Passer au profil étudiant')
     } else {
+      const dashboard = 'nav a[href="/compte/tableau-de-bord"]'
+      await vi.waitFor(() => expect(wrapper.find(dashboard).exists()).toBe(true))
+      await wrapper.get(dashboard).trigger('click')
       const trigger = 'header button[aria-label="Options du compte"]'
       await vi.waitFor(() => expect(wrapper.find(trigger).exists()).toBe(true))
       await wrapper.get(trigger).trigger('click')
       const menu = document.body.querySelector('[role="dialog"][aria-label="Options du compte"]')!
-      expect(menu.textContent).toContain('Mon parcours étudiant')
-      expect(menu.textContent).toContain('Refaire le parcours étudiant (dev)')
+      expect(menu.textContent).not.toContain('Mon parcours étudiant')
+      expect(menu.textContent).toContain('Refaire le parcours (dev)')
     }
 
     const action = Array.from(document.querySelectorAll('a')).find(
@@ -607,7 +609,10 @@ describe('adding a role to the current account', () => {
     await router.push('/')
     const wrapper = mount(App, { attachTo: document.body, global: { plugins: [pinia, router] } })
     const trigger = 'header button[aria-label="Options du compte"]'
-    await vi.waitFor(() => expect(wrapper.find(trigger).exists()).toBe(true))
+    const verify = 'a[href="/compte/confirmer-e-mail"]'
+    await vi.waitFor(() => expect(wrapper.find(verify).exists()).toBe(true))
+    expect(wrapper.find('nav').exists()).toBe(false)
+    expect(wrapper.find(trigger).exists()).toBe(false)
 
     async function openMenuLink(label: string) {
       await wrapper.get(trigger).trigger('click')
@@ -619,7 +624,7 @@ describe('adding a role to the current account', () => {
       link!.click()
     }
 
-    await openMenuLink('Confirmer mon adresse e-mail')
+    await wrapper.get(verify).trigger('click')
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('email-verification'))
     expect(
       fetchMock.mock.calls.every(([url]) => new URL(String(url)).pathname === '/api/auth/me'),
@@ -630,8 +635,9 @@ describe('adding a role to the current account', () => {
     expect(wrapper.text()).toContain('étape 1 sur 6, Identité')
     await wrapper.get('main button').trigger('click')
     await vi.waitFor(() => expect(wrapper.get('h1').text()).toBe(studentSteps[0].title))
-    await router.push('/')
-    await openMenuLink('Refaire le parcours étudiant (dev)')
+    expect(wrapper.find('nav.profile-navigation').exists()).toBe(false)
+    await router.push('/compte/tableau-de-bord')
+    await openMenuLink('Refaire le parcours (dev)')
     await vi.waitFor(() => expect(wrapper.find('form textarea').exists()).toBe(true))
     expect(router.currentRoute.value.name).toBe('student-' + studentSteps[0].id)
     expect(wrapper.get('textarea').element.value).toBe('')

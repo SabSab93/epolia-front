@@ -35,7 +35,7 @@ import ChatIcon from '~icons/material-symbols/forum-outline-rounded'
 import DashboardIcon from '~icons/material-symbols/explore-outline-rounded'
 import BaseIcon from '@/shared/components/BaseIcon.vue'
 import BaseModal from '@/shared/components/BaseModal.vue'
-const props = defineProps<{ summary: boolean }>()
+const props = defineProps<{ summary?: boolean }>()
 const notice = ref('')
 const unavailable = computed(() => (props.summary ? 'Bientôt disponible' : 'Indisponible'))
 const items = [
