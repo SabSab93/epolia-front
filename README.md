@@ -178,11 +178,11 @@ DEV et PP acceptent un commit de toute branche déjà poussée. Pour tester une
 même modification sur les deux sites, pointer les deux tags vers le même commit.
 Un nouvel essai peut utiliser `rc1`, puis `rc2`. La PP peut commencer directement.
 La PROD exige le tag stable au sommet de `release/v0.1.0` pour cet exemple,
-sans dépendre de la PP. La même exécution vérifie le tag puis enchaîne **Tests**, **Build Docker**, **Execute Plan** et **Execute Apply**. Seule la PROD attend un accord après le plan.
+sans dépendre de la PP. La même exécution vérifie le tag puis enchaîne **Tests / quality**, **Build Docker**, **Execute Plan** et **Execute Apply**. Seule la PROD attend un accord après le plan.
 
 L’image du site reste sur la machine de test. DEV et PP vérifient la santé de l’API, la liste des étudiants et le CORS de leur site. La simulation PROD compile avec une adresse réservée non routable et ne contacte aucune API réelle.
 
-Dans **Actions**, ouvrir l’exécution au nom du tag pour voir les étapes et leur résultat. Seul **Execute Apply** de la cible choisie s’exécute. GitHub indique l’autre comme ignoré. Après un incident temporaire, utiliser **Re-run jobs** → **Re-run all jobs** sur cette exécution pour recalculer le plan et refaire la confirmation PROD. Le tag et le commit restent identiques. Pour corriger le code, pousser un nouveau tag.
+Dans **Actions**, ouvrir l’exécution au nom du tag pour voir les étapes et leur résultat. GitHub affiche un seul **Execute Apply** pour la cible du tag. Si le plan échoue, cette étape est ignorée. Après un incident temporaire, utiliser **Re-run jobs** → **Re-run all jobs** sur cette exécution pour recalculer le plan et refaire la confirmation PROD. Le tag et le commit restent identiques. Pour corriger le code, pousser un nouveau tag.
 
 Pour le tag stable, ouvrir **Review deployments** → **prod-simulation** → **Approve and deploy**. La personne qui a poussé le tag peut confirmer. Garder la liste des approbateurs de cet environnement GitHub à jour lors de chaque arrivée ou départ de collaborateurs en écriture. La confirmation ne déclenche aucun déploiement réel.
 
