@@ -1,0 +1,70 @@
+name: Web release (simulation)
+
+on:
+  push:
+    tags: ['dev-*', 'pp-*']
+  workflow_dispatch:
+    inputs:
+      operation:
+        type: choice
+        options: [prod, rollback]
+        required: true
+        description: Simulate a production release or a web rollback
+      tag:
+        type: string
+        required: true
+        description: Target tag to deploy or restore
+      current_tag:
+        type: string
+        description: Current tag to replace (required for rollback)
+      prod_api:
+        type: choice
+        options: [compatible, missing-directory]
+        description: Simulated production API
+      confirm:
+        type: boolean
+        default: false
+        description: Also simulate Execute Apply after a successful plan
+
+permissions:
+  contents: read
+
+jobs:
+  identify:
+    if: github.event_name == 'workflow_dispatch' || (github.event.created && !github.event.deleted && !github.event.forced)
+    runs-on: ubuntu-latest
+    outputs:
+      commit: ${{ steps.release.outputs.commit }}
+      target: ${{ steps.release.outputs.target }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/heads/main
+          fetch-depth: 0
+          persist-credentials: false
+      - id: release
+        run: node scripts/web-release.mjs identify
+
+  validate:
+    needs: identify
+    uses: ./.github/workflows/ci.yml
+    with:
+      commit: ${{ needs.identify.outputs.commit }}
+
+  simulate:
+    needs: [identify, validate]
+    runs-on: ubuntu-latest
+    concurrency: web-simulation-${{ needs.identify.outputs.target }}
+    env:
+      TESTED_COMMIT: ${{ needs.identify.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/heads/main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Execute Plan
+        run: node scripts/web-release.mjs plan
+      - name: Execute Apply (simulation only)
+        if: github.event_name == 'push' || inputs.confirm
+        run: node scripts/web-release.mjs apply
