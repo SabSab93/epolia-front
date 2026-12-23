@@ -123,7 +123,7 @@ it.each([
 function run(step: string, tag: string, options: Record<string, string> = {}) {
   const manual = Boolean(options.operation)
   const ref = manual ? 'refs/heads/main' : 'refs/tags/' + tag
-  const sha = options.sha || commit
+  const sha = options.sha || (tag === 'v1.0.2' ? stable : tag === 'v1.0.3' ? previous : commit)
   const event = manual
     ? { inputs: { tag, confirm: 'true', prod_api: 'compatible', ...options } }
     : { ref, after: sha, created: true, deleted: false, forced: false }
@@ -139,6 +139,14 @@ function run(step: string, tag: string, options: Record<string, string> = {}) {
       GITHUB_REF: options.ref || ref,
       GITHUB_SHA: sha,
       GITHUB_OUTPUT: 'out',
+      GITHUB_REF_PROTECTED: options.protected || 'true',
+      GITHUB_RUN_ID: '27',
+      GITHUB_RUN_ATTEMPT: options.attempt || '1',
+      BUILD_IMAGE: options.image || 'sha256:' + '1'.repeat(64),
+      PROD_APPROVED: options.approved,
+      APPROVED_PLAN: existsSync(join(cwd, 'out'))
+        ? readFileSync(join(cwd, 'out'), 'utf8').trim().split('\n').at(-1)?.slice(5)
+        : '',
       GITHUB_STEP_SUMMARY: 'summary',
       TESTED_COMMIT: options.tested || commit,
       RUNNER_TEMP: cwd,
@@ -150,9 +158,7 @@ function run(step: string, tag: string, options: Record<string, string> = {}) {
 
 it('rejects a different release version in both PP and production', () => {
   expect(run('identify', 'pp-v1.2.0-rc0').stderr).toContain('Release tag version mismatch')
-  expect(run('identify', 'v1.2.0', { operation: 'prod' }).stderr).toContain(
-    'Release tag version mismatch',
-  )
+  expect(run('identify', 'v1.2.0').stderr).toContain('Release tag version mismatch')
 })
 
 it.each(['dev-221-rc0', 'pp-v1.1.0-rc1'])('simulates %s independently on its own site', (tag) => {
@@ -165,10 +171,10 @@ it.each(['dev-221-rc0', 'pp-v1.1.0-rc1'])('simulates %s independently on its own
   expect(readFileSync(join(cwd, 'out'), 'utf8')).toContain('commit=' + commit)
 })
 
-it.each(['dev-v1.0.2-rc0', 'dev-0221-rc0', 'pp-v1.0.2', 'DEV-221-rc0', 'v1.0.2'])(
+it.each(['dev-v1.0.2-rc0', 'dev-0221-rc0', 'pp-v1.0.2', 'DEV-221-rc0'])(
   'rejects a push of %s',
   (tag) => {
-    const message = tag === 'v1.0.2' ? 'Production is manual only' : 'Invalid web tag'
+    const message = 'Invalid web tag'
     expect(run('identify', tag).stderr).toContain(message)
   },
 )
@@ -189,20 +195,32 @@ it('blocks missing CORS and directory failures even with a healthy API', () => {
 })
 
 it('simulates a stable release without any matching PP tag and requires confirmation', () => {
-  const options = { operation: 'prod', tested: stable }
-  expect(run('identify', 'v1.0.3', options).stderr).toContain('release branch tip')
-  expect(run('identify', 'v1.0.2', { ...options, ref: 'refs/heads/feature' }).stderr).toContain(
-    'from main',
-  )
-  expect(run('plan', 'v1.0.2', { ...options, prod_api: 'missing-directory' }).stderr).toContain(
+  const options = { tested: stable }
+  expect(run('identify', 'v1.0.3').stderr).toContain('release branch tip')
+  expect(run('identify', 'v1.0.2', { operation: 'prod' }).stderr).toContain('Only rollback')
+  expect(run('identify', 'v1.0.2', { protected: 'false' }).status).not.toBe(0)
+  expect(run('plan', 'v1.0.2', options).status).toBe(0)
+  expect(run('apply', 'v1.0.2', options).stderr).toContain('confirmation required')
+  expect(existsSync(join(cwd, 'web-prod.json'))).toBe(false)
+  const approved = { ...options, approved: 'true' }
+  expect(
+    run('apply', 'v1.0.2', { ...approved, image: 'sha256:' + '2'.repeat(64) }).stderr,
+  ).toContain('Plan changed')
+  expect(run('apply', 'v1.0.2', approved).status).toBe(0)
+  const retry = { ...options, attempt: '2' }
+  expect(run('apply', 'v1.0.2', { ...retry, approved: 'true' }).stderr).toContain('Plan changed')
+  expect(run('plan', 'v1.0.2', retry).status).toBe(0)
+  expect(run('apply', 'v1.0.2', { ...retry, approved: 'true' }).status).toBe(0)
+})
+
+it('also requires production approval when restoring an earlier stable release', () => {
+  const options = { operation: 'rollback', current_tag: 'v1.0.2', tested: previous }
+  expect(run('plan', 'v1.0.1', { ...options, prod_api: 'missing-directory' }).stderr).toContain(
     'lacks the directory',
   )
-  expect(run('plan', 'v1.0.2', options).status).toBe(0)
-  expect(run('apply', 'v1.0.2', { ...options, confirm: 'false' }).stderr).toContain(
-    'confirmation required',
-  )
-  expect(existsSync(join(cwd, 'web-prod.json'))).toBe(false)
-  expect(run('apply', 'v1.0.2', options).status).toBe(0)
+  expect(run('plan', 'v1.0.1', options).status).toBe(0)
+  expect(run('apply', 'v1.0.1', options).stderr).toContain('confirmation required')
+  expect(run('apply', 'v1.0.1', { ...options, approved: 'true' }).status).toBe(0)
 })
 
 it('restores only the selected site and rejects a different plan', () => {

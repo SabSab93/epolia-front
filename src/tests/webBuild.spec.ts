@@ -42,6 +42,18 @@ describe('Web build configuration', () => {
     )
   })
 
+  it('keeps the production rehearsal offline and outside Vercel', async () => {
+    vi.stubEnv('EPOLIA_WEB_TARGET', 'prod-simulation')
+    await expect(build()).rejects.toThrow('EPOLIA_WEB_TARGET')
+    vi.stubEnv('GITHUB_ACTIONS', 'true')
+    await expect(build()).rejects.toThrow('offline API')
+    vi.stubEnv('VITE_API_URL', 'https://api.epolia.invalid')
+    await expect(build()).resolves.toBeDefined()
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('api=https://api.epolia.invalid'))
+    vi.stubEnv('VERCEL', '1')
+    await expect(build()).rejects.toThrow('Vercel')
+  })
+
   it.each([undefined, 'prod', 'local'])('rejects a CI target of %s', async (target) => {
     vi.stubEnv('EPOLIA_WEB_TARGET', target)
     await expect(build()).rejects.toThrow('EPOLIA_WEB_TARGET')

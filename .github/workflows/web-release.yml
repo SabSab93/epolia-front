@@ -1,22 +1,24 @@
 name: Web release (simulation)
+run-name: Front / ${{ github.event_name == 'push' && github.ref_name || format('rollback {0}', inputs.tag) }}
 
 on:
   push:
-    tags: ['dev-*', 'pp-*']
+    tags: ['**']
   workflow_dispatch:
     inputs:
       operation:
         type: choice
-        options: [prod, rollback]
+        options: [rollback]
         required: true
-        description: Simulate a production release or a web rollback
+        description: Manual web rollback only
       tag:
         type: string
         required: true
-        description: Target tag to deploy or restore
+        description: Target tag to restore
       current_tag:
         type: string
-        description: Current tag to replace (required for rollback)
+        description: Current tag to replace
+        required: true
       prod_api:
         type: choice
         options: [compatible, missing-directory]
@@ -31,13 +33,14 @@ permissions:
 
 jobs:
   identify:
-    if: github.event_name == 'workflow_dispatch' || (github.event.created && !github.event.deleted && !github.event.forced)
+    name: Verify tag
     runs-on: ubuntu-latest
     outputs:
       commit: ${{ steps.release.outputs.commit }}
       target: ${{ steps.release.outputs.target }}
     steps:
-      - uses: actions/checkout@v4
+      - &checkout
+        uses: actions/checkout@v4
         with:
           ref: refs/heads/main
           fetch-depth: 0
@@ -45,26 +48,127 @@ jobs:
       - id: release
         run: node scripts/web-release.mjs identify
 
-  validate:
+  tests:
+    name: Tests
     needs: identify
     uses: ./.github/workflows/ci.yml
     with:
       commit: ${{ needs.identify.outputs.commit }}
 
-  simulate:
-    needs: [identify, validate]
+  image:
+    name: Build Docker
+    needs: [identify, tests]
     runs-on: ubuntu-latest
-    concurrency: web-simulation-${{ needs.identify.outputs.target }}
-    env:
-      TESTED_COMMIT: ${{ needs.identify.outputs.commit }}
+    outputs:
+      image: ${{ steps.build.outputs.image }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: refs/heads/main
-          fetch-depth: 0
+          ref: ${{ needs.identify.outputs.commit }}
           persist-credentials: false
-      - name: Execute Plan
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+        working-directory: .
+      - id: build
+        working-directory: .
+        env:
+          COMMIT: ${{ needs.identify.outputs.commit }}
+          TARGET: ${{ needs.identify.outputs.target }}
+          VITE_REGISTRATION_TERMS_VERSION: cgu-test-v1
+        run: |
+          test "$(git rev-parse HEAD)" = "$COMMIT"
+          if [[ "$TARGET" == prod ]]; then
+            export EPOLIA_WEB_TARGET=prod-simulation VITE_API_URL=https://api.epolia.invalid
+          else
+            export EPOLIA_WEB_TARGET="$TARGET" VITE_API_URL=https://epolia-api-dev.onrender.com
+          fi
+          GITHUB_SHA="$COMMIT" npm exec -- vite build
+          test -s dist/index.html
+          # Only the compiled site enters the runner-local image.
+          docker build --iidfile "$RUNNER_TEMP/image" --label "org.opencontainers.image.revision=$COMMIT" -f - dist <<'DOCKER'
+          FROM nginx:alpine
+          COPY . /usr/share/nginx/html/
+          DOCKER
+          echo "image=$(cat "$RUNNER_TEMP/image")" >> "$GITHUB_OUTPUT"
+
+  plan:
+    permissions:
+      contents: read
+      actions: read
+    name: Execute Plan
+    needs: [identify, image]
+    runs-on: ubuntu-latest
+    outputs:
+      plan: ${{ steps.plan.outputs.plan }}
+      approvals: ${{ steps.previous.outputs.approvals }}
+    steps:
+      - *checkout
+      - id: previous
+        if: needs.identify.outputs.target == 'prod'
+        name: Record earlier approvals for this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          before=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" \
+            | jq -c '[.[] | select(.state == "approved" and any(.environments[]; .name == "prod-simulation")) | .user.login]')
+          echo "approvals=$before" >> "$GITHUB_OUTPUT"
+      - id: plan
+        env:
+          BUILD_IMAGE: ${{ needs.image.outputs.image }}
+          TESTED_COMMIT: ${{ needs.identify.outputs.commit }}
         run: node scripts/web-release.mjs plan
-      - name: Execute Apply (simulation only)
-        if: github.event_name == 'push' || inputs.confirm
+
+  apply:
+    name: Execute Apply (${{ needs.identify.outputs.target }})
+    needs: [identify, image, plan]
+    if: needs.identify.outputs.target != 'prod' && (github.event_name == 'push' || inputs.confirm)
+    runs-on: ubuntu-latest
+    concurrency:
+      group: dry-run-${{ needs.identify.outputs.target }}
+      queue: max
+    steps:
+      - *checkout
+      - &apply
+        env:
+          BUILD_IMAGE: ${{ needs.image.outputs.image }}
+          TESTED_COMMIT: ${{ needs.identify.outputs.commit }}
+          APPROVED_PLAN: ${{ needs.plan.outputs.plan }}
         run: node scripts/web-release.mjs apply
+
+  prod-apply:
+    name: Execute Apply (PROD)
+    needs: [identify, image, plan]
+    if: needs.identify.outputs.target == 'prod' && (github.event_name == 'push' || inputs.confirm)
+    runs-on: ubuntu-latest
+    environment:
+      name: prod-simulation
+      deployment: false
+    permissions:
+      contents: read
+      actions: read
+    concurrency:
+      group: dry-run-prod
+      queue: max
+    steps:
+      - *checkout
+      - name: Require a new approval from a current contributor
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRIOR: ${{ needs.plan.outputs.approvals }}
+        run: |
+          # Approval history spans all attempts of the same run, in unspecified order.
+          reviewer=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" \
+            | jq -er --argjson prior "$PRIOR" '
+              [.[] | select(.state == "approved" and any(.environments[]; .name == "prod-simulation")) | .user.login]
+              | select(length == ($prior | length) + 1)
+              | group_by(.)
+              | map(.[0] as $user | select(length > ($prior | map(select(. == $user)) | length)) | $user)
+              | select(length == 1) | .[0]')
+          access=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$reviewer/permission" --jq .permission)
+          [[ "$access" == admin || "$access" == write ]] || exit 1
+          echo 'PROD_APPROVED=true' >> "$GITHUB_ENV"
+      - *apply

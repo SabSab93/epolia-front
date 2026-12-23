@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { argv, env } from 'node:process'
@@ -35,7 +36,14 @@ function resolveRequest() {
     assert(event.created && !event.deleted && !event.forced, 'Expected a new tag')
     assert(event.ref.startsWith('refs/tags/') && event.ref === env.GITHUB_REF, 'Invalid tag ref')
     const next = release(event.ref.slice('refs/tags/'.length))
-    assert(next.target !== 'prod', 'Production is manual only')
+    if (next.target === 'prod') {
+      assert(env.GITHUB_REF_PROTECTED === 'true', 'Expected a protected stable tag')
+      assert.equal(
+        next.commit,
+        exactRef('refs/remotes/origin/release/' + next.tag),
+        'Stable tag must match the release branch tip',
+      )
+    }
     const ids = [next.object, next.commit]
     assert(ids.includes(event.after) && ids.includes(env.GITHUB_SHA), 'Tag changed since push')
     assert(
@@ -51,25 +59,20 @@ function resolveRequest() {
   )
   const { operation, tag, current_tag: currentTag } = event.inputs
   const next = release(tag)
-  if (operation === 'rollback') {
-    const current = release(currentTag)
-    assert(current.target === next.target, 'Cannot switch sites during a rollback')
-    assert(current.commit !== next.commit, 'Choose a different version to restore')
-    return { operation, ...next, current }
-  }
-  assert(operation === 'prod' && next.target === 'prod' && !currentTag, 'Expected a stable tag')
-  assert.equal(
-    next.commit,
-    exactRef(`refs/remotes/origin/release/${tag}`),
-    'Stable tag must match the release branch tip',
-  )
-  return { operation, ...next }
+  assert(operation === 'rollback', 'Only rollback is manual')
+  const current = release(currentTag)
+  assert(current.target === next.target, 'Cannot switch sites during a rollback')
+  assert(current.commit !== next.commit, 'Choose a different version to restore')
+  return { operation, ...next, current }
 }
 
 async function checkApi(target) {
   // Production has no live endpoint. Never substitute a successful test API check.
   if (target === 'prod') {
-    assert(event.inputs.prod_api === 'compatible', 'Simulated production API lacks the directory')
+    assert(
+      env.GITHUB_EVENT_NAME === 'push' || event.inputs.prod_api === 'compatible',
+      'Simulated production API lacks the directory',
+    )
     return 'simulated production API'
   }
 
@@ -123,21 +126,33 @@ if (step === 'identify') {
 } else {
   assert(step === 'plan' || step === 'apply', 'Unknown simulation step')
   assert.equal(commit, env.TESTED_COMMIT, 'Tag changed after validation')
-  const plan = { ...request, ...app, api: await checkApi(target) }
-  const planFile = join(env.RUNNER_TEMP, 'web-plan.json')
+  const image = env.BUILD_IMAGE
+  assert(/^sha256:[a-f0-9]{64}$/.test(image), 'Missing Docker build')
+  const plan = {
+    ...request,
+    ...app,
+    api: await checkApi(target),
+    image,
+    planner: git('rev-parse', 'HEAD'),
+    run: env.GITHUB_RUN_ID,
+    attempt: env.GITHUB_RUN_ATTEMPT,
+  }
+  const fingerprint = createHash('sha256').update(JSON.stringify(plan)).digest('hex')
   if (step === 'plan') {
-    writeFileSync(planFile, JSON.stringify(plan))
+    appendFileSync(env.GITHUB_OUTPUT, 'plan=' + fingerprint + '\n')
   } else {
-    assert(
-      env.GITHUB_EVENT_NAME === 'push' || event.inputs.confirm === 'true',
-      'Manual confirmation required',
-    )
-    assert.deepEqual(plan, JSON.parse(readFileSync(planFile, 'utf8')), 'Plan changed')
+    assert.equal(env.APPROVED_PLAN, fingerprint, 'Plan changed. Re-run all jobs')
+    if (request.operation === 'rollback') {
+      assert(event.inputs.confirm === 'true', 'Manual confirmation required')
+    }
+    if (target === 'prod') {
+      assert(env.PROD_APPROVED === 'true', 'Manual confirmation required')
+    }
     // Only the simulated site in this runner changes. No credentials or hosting API.
     writeFileSync(join(env.RUNNER_TEMP, `web-${target}.json`), JSON.stringify({ tag, commit }))
   }
   const from = request.current ? ` from ${request.current.tag}` : ''
-  const summary = `**Simulation / ${step}** — Front ${target}, ${request.operation}${from} to ${tag} (${commit}), version ${app.version}, Android build ${app.versionCode}, ${plan.api}`
+  const summary = `**Simulation / ${step}** — Front ${target}, ${request.operation}${from} to ${tag} (${commit}), version ${app.version}, Android build ${app.versionCode}, ${plan.api}, image ${image}`
   globalThis.console.log(summary)
   appendFileSync(env.GITHUB_STEP_SUMMARY, summary + '\n')
 }
