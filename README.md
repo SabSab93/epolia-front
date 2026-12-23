@@ -169,15 +169,15 @@ existante, sans tag du Back ou de l’Admin.
 
 | Action                           | Exemple                              | Déclenchement                                      |
 | -------------------------------- | ------------------------------------ | -------------------------------------------------- |
-| Tester une fonctionnalité en DEV | `dev-221-rc0`                        | Automatique à la création du tag                   |
-| Tester une version en PP         | `pp-v1.0.2-rc0`                      | Automatique à la création du tag                   |
-| Simuler la PROD                  | `v1.0.2`                             | Manuel, depuis `main`, avec l’opération `prod`     |
-| Simuler un rollback              | De `pp-v1.0.2-rc1` à `pp-v1.0.2-rc0` | Manuel, depuis `main`, avec l’opération `rollback` |
+| Tester une fonctionnalité en DEV | `dev-222-rc0`                        | Automatique à la création du tag                   |
+| Tester une version en PP         | `pp-v0.1.0-rc0`                      | Automatique à la création du tag                   |
+| Simuler la PROD                  | `v0.1.0`                             | Manuel, depuis `main`, avec l’opération `prod`     |
+| Simuler un rollback              | De `pp-v0.1.0-rc1` à `pp-v0.1.0-rc0` | Manuel, depuis `main`, avec l’opération `rollback` |
 
 DEV et PP acceptent un commit de toute branche déjà poussée. Pour tester une
 même modification sur les deux sites, pointer les deux tags vers le même commit.
 Un nouvel essai peut utiliser `rc1`, puis `rc2`. La PP peut commencer directement.
-La PROD exige le tag stable au sommet de `release/v1.0.2` pour cet exemple,
+La PROD exige le tag stable au sommet de `release/v0.1.0` pour cet exemple,
 sans dépendre de la PP. Le tag stable seul ne lance rien.
 
 Dans **Actions → Web release (simulation) → Run workflow**, choisir `main` et
@@ -196,6 +196,33 @@ GitHub garde la trace de l’essai. Aucun état de déploiement réel n’est mo
 
 Pour rejouer les scénarios hors ligne, utiliser `npm run test -- src/tests/webRelease.spec.ts`.
 Les tests créent leurs propres tags dans un dépôt temporaire et simulent les réponses HTTP.
+
+### Version de l’application
+
+La version du Front vient de `package.json`, indépendamment du Back et de
+l’Admin. Pour `0.1.0`, `dev-222-rc0` identifie une issue et un essai.
+`pp-v0.1.0-rc0` et `v0.1.0` exigent la version `0.1.0` dans le commit ciblé.
+Le numéro de candidat ne fait pas partie de la version affichée.
+
+Avant une livraison, vérifier les deux entrées de version dans `package-lock.json`
+(`version` et `packages[""].version`) et `versionName` dans
+`android/app/build.gradle`. La CI compare les fichiers sans les réécrire.
+Pour contrôler une branche localement, exécuter
+`BASE_COMMIT=origin/main node scripts/app-version.mjs`.
+
+Le [numéro technique Android](https://developer.android.com/studio/publish/versioning)
+`versionCode` ne diminue jamais. L’augmenter quand la version change et avant
+chaque nouvelle distribution Android, même à version identique. Un build web seul
+peut conserver ce numéro. Pour vérifier une distribution, fournir le dernier
+numéro distribué, par exemple `LAST_ANDROID_VERSION_CODE=1 node scripts/app-version.mjs`.
+Ce contrôle ne consulte aucun store.
+
+Vite intègre la version dans `import.meta.env.APP_VERSION` et dans la balise
+`meta[name="application-version"]` du HTML embarqué. La version reste lisible
+hors ligne, y compris après un retour à un ancien build. À la création de la
+[cible iOS](https://developer.apple.com/library/archive/qa/qa1827/_index.html),
+utiliser la version lisible pour `CFBundleShortVersionString` et le numéro
+technique de la compilation iOS pour `CFBundleVersion`.
 
 ## Structure
 

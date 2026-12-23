@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { argv, env } from 'node:process'
+import { checkAppVersion } from './app-version.mjs'
 
 const event = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8'))
 const number = '(?:0|[1-9][0-9]*)'
@@ -113,12 +114,16 @@ async function checkApi(target) {
 const step = argv[2]
 const request = resolveRequest()
 const { target, commit, tag } = request
+const expected = target === 'dev' ? undefined : tag.replace(/^(pp-)?v/, '').split('-')[0]
+const base = git('rev-list', '--parents', '-1', commit).split(' ')[1]
+const app = checkAppVersion({ commit, base, expected })
 if (step === 'identify') {
+  globalThis.console.log(`[app] tag=${tag} version=${app.version} androidBuild=${app.versionCode}`)
   appendFileSync(env.GITHUB_OUTPUT, `commit=${commit}\ntarget=${target}\n`)
 } else {
   assert(step === 'plan' || step === 'apply', 'Unknown simulation step')
   assert.equal(commit, env.TESTED_COMMIT, 'Tag changed after validation')
-  const plan = { ...request, api: await checkApi(target) }
+  const plan = { ...request, ...app, api: await checkApi(target) }
   const planFile = join(env.RUNNER_TEMP, 'web-plan.json')
   if (step === 'plan') {
     writeFileSync(planFile, JSON.stringify(plan))
@@ -132,7 +137,7 @@ if (step === 'identify') {
     writeFileSync(join(env.RUNNER_TEMP, `web-${target}.json`), JSON.stringify({ tag, commit }))
   }
   const from = request.current ? ` from ${request.current.tag}` : ''
-  const summary = `**Simulation / ${step}** — Front ${target}, ${request.operation}${from} to ${tag} (${commit}), ${plan.api}`
+  const summary = `**Simulation / ${step}** — Front ${target}, ${request.operation}${from} to ${tag} (${commit}), version ${app.version}, Android build ${app.versionCode}, ${plan.api}`
   globalThis.console.log(summary)
   appendFileSync(env.GITHUB_STEP_SUMMARY, summary + '\n')
 }

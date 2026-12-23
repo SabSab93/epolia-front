@@ -23,6 +23,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ inputs.commit || github.sha }}
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Setup Node
@@ -30,6 +31,11 @@ jobs:
         with:
           node-version: 22
           cache: npm
+
+      - name: Check application and Android versions
+        env:
+          BASE_COMMIT: ${{ !inputs.commit && (github.event.pull_request.base.sha || github.event.before) || '' }}
+        run: node scripts/app-version.mjs
 
       - name: Install dependencies
         run: npm ci
@@ -52,8 +58,11 @@ jobs:
           # A manual simulation runs on main but checks the selected tag.
           test "$(git rev-parse HEAD)" = "$EXPECTED_COMMIT"
           export GITHUB_SHA="$EXPECTED_COMMIT"
-          EPOLIA_WEB_TARGET=dev npm exec -- vite build --outDir dist/dev
-          EPOLIA_WEB_TARGET=pp npm exec -- vite build --outDir dist/pp
+          version=$(node -p "require('./package.json').version")
+          for target in dev pp; do
+            EPOLIA_WEB_TARGET="$target" npm exec -- vite build --outDir "dist/$target"
+            grep -Fq "name=\"application-version\" content=\"$version\"" "dist/$target/index.html"
+          done
 
       - name: Build Storybook
         run: npm run build-storybook

@@ -41,6 +41,8 @@ function readVersion(path: string): string {
   return JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8')).version
 }
 
+const appVersion = readVersion('./package.json')
+
 const checkApiUrlPlugin: Plugin = {
   name: 'epolia:check-api-url',
   apply: 'build',
@@ -66,12 +68,13 @@ const checkApiUrlPlugin: Plugin = {
     const sha = process.env.VERCEL_GIT_COMMIT_SHA || process.env.GITHUB_SHA || ''
     const commit = /^[a-f0-9]{40}$/i.test(sha) ? sha : 'unavailable'
     config.logger.info(
-      `[web] version=${readVersion('./package.json')} commit=${commit} target=${target} api=${testApi}`,
+      `[web] version=${appVersion} commit=${commit} target=${target} api=${testApi}`,
     )
   },
 }
 
 export default defineConfig({
+  define: { 'import.meta.env.APP_VERSION': JSON.stringify(appVersion) },
   plugins: [vue(), tailwindcss(), Icons({ compiler: 'vue3' }), checkApiUrlPlugin],
   resolve: {
     alias: {

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'
@@ -16,21 +16,45 @@ const git = (...args: string[]) =>
   }).trim()
 
 let commit: string
+let stable: string
 let previous: string
+
+function writeVersion(version: string, code: number, overrides: Record<string, string> = {}) {
+  const { root = version, entry = version, android = version } = overrides
+  writeFileSync(join(cwd, 'package.json'), JSON.stringify({ version }))
+  writeFileSync(
+    join(cwd, 'package-lock.json'),
+    JSON.stringify({ version: root, packages: { '': { version: entry } } }),
+  )
+  writeFileSync(
+    join(cwd, 'android/app/build.gradle'),
+    `versionName "${android}"\nversionCode ${code}\n`,
+  )
+}
 
 beforeAll(() => {
   git('init', '-q')
-  git('commit', '--allow-empty', '-m', 'Previous')
+  mkdirSync(join(cwd, 'android/app'), { recursive: true })
+  writeVersion('1.0.1', 1)
+  git('add', '.')
+  git('commit', '-m', 'Previous')
   previous = git('rev-parse', 'HEAD')
   git('tag', 'pp-v1.0.1-rc0')
   git('tag', 'v1.0.1')
-  git('commit', '--allow-empty', '-m', 'Candidate')
+  writeVersion('1.0.2', 2)
+  git('commit', '-am', 'Stable')
+  stable = git('rev-parse', 'HEAD')
+  git('update-ref', 'refs/remotes/origin/release/v1.0.2', stable)
+  git('tag', 'v1.0.2')
+  writeVersion('1.1.0', 3)
+  git('commit', '-am', 'Candidate')
   commit = git('rev-parse', 'HEAD')
   git('update-ref', 'refs/remotes/origin/feature/example', commit)
-  git('update-ref', 'refs/remotes/origin/release/v1.0.2', commit)
   git('tag', '-a', 'dev-221-rc0', '-m', 'Feature')
   git('tag', 'pp-v1.1.0-rc1')
-  git('tag', 'v1.0.2')
+  git('tag', 'pp-v1.2.0-rc0')
+  git('tag', 'v1.2.0')
+  git('update-ref', 'refs/remotes/origin/release/v1.2.0', commit)
   git('tag', 'v1.0.3', previous)
   git('update-ref', 'refs/remotes/origin/release/v1.0.3', commit)
   git('branch', 'refs/tags/dev-222-rc0')
@@ -57,6 +81,44 @@ beforeAll(() => {
 })
 
 afterAll(() => rmSync(cwd, { recursive: true, force: true }))
+
+function checkVersion(lastCode?: string) {
+  return spawnSync(process.execPath, [resolve('scripts/app-version.mjs')], {
+    cwd,
+    encoding: 'utf8',
+    env: { ...env, BASE_COMMIT: stable, LAST_ANDROID_VERSION_CODE: lastCode },
+  })
+}
+
+it.each([
+  ['root', 'package-lock.json version mismatch'],
+  ['entry', 'root package version mismatch'],
+  ['android', 'Android versionName mismatch'],
+])('rejects a mismatched %s without rewriting it', (field, error) => {
+  writeVersion('1.0.2', 2, { [field]: '1.0.1' })
+  const before = git('diff')
+  expect(checkVersion().stderr).toContain(error)
+  expect(git('diff')).toBe(before)
+})
+
+it('allows a web-only rebuild but requires a higher code for a new Android distribution', () => {
+  writeVersion('1.0.2', 2)
+  expect(checkVersion().status).toBe(0)
+  expect(checkVersion('2').stderr).toContain('last distributed build')
+  writeVersion('1.0.2', 3)
+  expect(checkVersion('2').status).toBe(0)
+})
+
+it.each([
+  ['1.0.2', 1, 'cannot decrease'],
+  ['1.0.3', 2, 'Increase versionCode'],
+  ['1.0.3', 0, 'positive Android versionCode'],
+  ['1.0.3', 2100000001, 'Google Play limit'],
+  ['1.0.3-rc0', 3, 'Expected package.json version'],
+] as const)('rejects %s with build %i', (version, code, error) => {
+  writeVersion(version, code)
+  expect(checkVersion().stderr).toContain(error)
+})
 
 function run(step: string, tag: string, options: Record<string, string> = {}) {
   const manual = Boolean(options.operation)
@@ -86,11 +148,19 @@ function run(step: string, tag: string, options: Record<string, string> = {}) {
   })
 }
 
+it('rejects a different release version in both PP and production', () => {
+  expect(run('identify', 'pp-v1.2.0-rc0').stderr).toContain('Release tag version mismatch')
+  expect(run('identify', 'v1.2.0', { operation: 'prod' }).stderr).toContain(
+    'Release tag version mismatch',
+  )
+})
+
 it.each(['dev-221-rc0', 'pp-v1.1.0-rc1'])('simulates %s independently on its own site', (tag) => {
   const sha = git('rev-parse', 'refs/tags/' + tag)
   for (const step of ['identify', 'plan', 'apply']) {
     const result = run(step, tag, { sha })
     expect(result.status, result.stderr).toBe(0)
+    if (step === 'identify') expect(result.stdout).toContain('version=1.1.0 androidBuild=3')
   }
   expect(readFileSync(join(cwd, 'out'), 'utf8')).toContain('commit=' + commit)
 })
@@ -119,7 +189,7 @@ it('blocks missing CORS and directory failures even with a healthy API', () => {
 })
 
 it('simulates a stable release without any matching PP tag and requires confirmation', () => {
-  const options = { operation: 'prod' }
+  const options = { operation: 'prod', tested: stable }
   expect(run('identify', 'v1.0.3', options).stderr).toContain('release branch tip')
   expect(run('identify', 'v1.0.2', { ...options, ref: 'refs/heads/feature' }).stderr).toContain(
     'from main',
