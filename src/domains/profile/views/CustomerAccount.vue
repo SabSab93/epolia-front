@@ -104,6 +104,7 @@
           <template #icon-left><BaseIcon :icon="LogoutIcon" :size="20" /></template>
         </BaseButton>
       </div>
+      <AccountVersion class="mt-epolia-xs" />
     </main>
     <CustomerNavigation />
     <BaseModal
@@ -136,6 +137,7 @@ import SwitchIcon from '~icons/material-symbols/swap-horiz-rounded'
 import { studentEntry } from '@/domains/auth/accountRole'
 import { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
+import AccountVersion from '@/domains/profile/components/AccountVersion.vue'
 import CustomerNavigation from '@/domains/profile/components/CustomerNavigation.vue'
 import { useCustomerAccount } from '@/domains/profile/composables/useCustomerAccount'
 import BaseAlert from '@/shared/components/BaseAlert.vue'
