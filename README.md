@@ -163,7 +163,7 @@ que la liste ou son état vide s’affiche et qu’aucune requête GA4 ne part.
 
 ### Déployer la PP depuis un tag Front
 
-Le workflow **Web release** publie uniquement les tags de préproduction sur [epolia-pp](https://epolia-pp.vercel.app). La DEV et la PROD restent simulées. Les retours arrière passent par le workflow séparé **Rollback**. Les déploiements existants liés à `main` restent indépendants. Aucun tag du Back ou de l’Admin n’est nécessaire.
+Le workflow **Deployment** publie uniquement les tags de préproduction sur [epolia-pp](https://epolia-pp.vercel.app). La DEV et la PROD restent simulées. Les retours arrière passent par le workflow séparé **Rollback**. Les déploiements existants liés à `main` restent indépendants. Aucun tag du Back ou de l’Admin n’est nécessaire.
 
 | Action                       | Exemple                              | Déclenchement                                       |
 | ---------------------------- | ------------------------------------ | --------------------------------------------------- |
@@ -180,7 +180,7 @@ sans dépendre de la PP. La même exécution vérifie le tag puis enchaîne **Te
 
 Le job **Build Docker** compile le site une seule fois. L’image reste sur le runner. Pour un tag PP, GitHub conserve également le dossier compilé pendant un jour. **Execute Plan** inclut l’identifiant de cet artefact. **Execute Apply** vérifie de nouveau le plan et l’API avant de publier ces fichiers sur Vercel. L’option `--prod` de la CLI désigne ici l’adresse stable du seul projet `epolia-pp`, protégé par connexion Vercel.
 
-L’environnement GitHub `pp` est réservé aux tags `pp-v*`. Il contient les variables `VERCEL_ORG_ID` et `VERCEL_PROJECT_ID`. La règle OIDC Vercel `epolia-front-pp` autorise la commande de déploiement sur ce seul projet pour le workflow **Web release** du dépôt Front, lors de la création d’un tag dans l’environnement `pp`. Aucun jeton permanent à stocker.
+L’environnement GitHub `pp` est réservé aux tags `pp-v*`. Il contient les variables `VERCEL_ORG_ID` et `VERCEL_PROJECT_ID`. La règle OIDC Vercel `epolia-front-pp` autorise la commande de déploiement sur ce seul projet pour le workflow **Deployment** du dépôt Front, lors de la création d’un tag dans l’environnement `pp`. L’ancien nom `Web release` reste autorisé pour les relances des tags existants. Aucun jeton permanent à stocker.
 
 En cas de refus CORS pour la PP, conserver toutes les origines existantes et autoriser `https://epolia-pp.vercel.app` dans `CORS_ORIGIN` sur l’API DEV avant de relancer tous les jobs du même tag. Vérifier ensuite la disponibilité du site après connexion à Vercel, la navigation directe sur une fiche et le tag associé au déploiement.
 
@@ -194,7 +194,7 @@ Dans **Actions → Rollback**, sélectionner le site puis lire **Execute Plan**.
 
 Pour la PROD simulée, ouvrir **Actions → Rollback** avec ou sans PR. Si vous utilisez le raccourci de la PR de release active, copier d’abord l’identifiant de livraison du commentaire **Rollback**. Dans **Run workflow**, choisir `main` et `prod`, laisser **Confirmation** vide et remplir **Delivery ID** uniquement avec l’identifiant copié depuis la PR. En accès direct, laisser les deux champs vides. Vérifier les versions du plan puis confirmer dans **Review deployments**. Un ancien identifiant est refusé, même si le lien reste visible. Le retour exige deux livraisons vérifiables de la même cible et ne publie rien sur Vercel. La création du tag stable Front exige toujours le sommet de la branche de release.
 
-Pour tester avec deux versions fictives sans publier sur Vercel, ouvrir [Rollback rehearsal](https://github.com/SabSab93/epolia-front/actions/workflows/rollback-rehearsal.yml), choisir `main`, lire le plan `v0.2.0` → `v0.1.0` et confirmer dans **Review deployments → prod-simulation**.
+Pour tester avec deux versions fictives sans publier sur Vercel, ouvrir [Rollback Test](https://github.com/SabSab93/epolia-front/actions/workflows/rollback-rehearsal.yml), choisir `main`, lire le plan `v0.2.0` → `v0.1.0` et confirmer dans **Review deployments → prod-simulation**.
 
 Pour rejouer les scénarios hors ligne, utiliser `npm run test -- src/tests/webRelease.spec.ts`.
 Les tests créent leurs propres tags dans un dépôt temporaire et simulent les réponses HTTP.
