@@ -188,6 +188,16 @@ it.each<IStudentPublicationDto>([
   expect(wrapper.find('.activity-card').exists()).toBe(false)
 })
 
+it('shows the build version below logout on the dashboard even when offline', async () => {
+  vi.mocked(loadStudentPublication).mockRejectedValueOnce(new Error('offline'))
+  const { wrapper } = mountDashboard(null)
+  await flushPromises()
+  const [, footer] = wrapper.get('main').text().split('Se déconnecter')
+  expect(footer?.trim()).toBe(`Version ${import.meta.env.APP_VERSION}`)
+  await wrapper.setProps({ summary: true })
+  expect(wrapper.text()).not.toContain('Version ')
+})
+
 it('keeps activity hidden after a failed read until a successful retry', async () => {
   vi.mocked(loadStudentPublication).mockRejectedValueOnce(new Error('offline'))
   const { wrapper } = mountDashboard({ status: 'APPROVED' })

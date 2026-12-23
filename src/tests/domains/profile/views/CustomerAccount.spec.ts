@@ -78,6 +78,15 @@ it('shows only the current account identity and initials', async () => {
   expect(profileCall?.[1]?.cache).toBe('no-store')
 })
 
+it('keeps the web version below logout when the account cannot load', async () => {
+  const { wrapper } = await openAccount([Customer], true, async () => {
+    throw new Error('offline')
+  })
+  expect(wrapper.text()).toContain('Impossible de charger votre profil.')
+  const [, footer] = wrapper.get('main').text().split('Se déconnecter')
+  expect(footer?.trim()).toBe(`Version ${import.meta.env.APP_VERSION}`)
+})
+
 it('rejects a mismatched account and retries with the current identity', async () => {
   const { wrapper, readProfile } = await openAccount([Customer], true, async () =>
     Response.json({ ...identity, userId: 'someone-else' }),

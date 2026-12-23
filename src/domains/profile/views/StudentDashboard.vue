@@ -170,6 +170,7 @@
             </button>
           </div>
         </BaseCard>
+        <AccountVersion v-if="!summary" />
       </div>
     </main>
     <StudentNavigation :summary="summary" />
@@ -195,6 +196,7 @@ import AppHeader from '@/AppHeader.vue'
 import { customerEntry } from '@/domains/auth/accountRole'
 import { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
+import AccountVersion from '@/domains/profile/components/AccountVersion.vue'
 import StudentNavigation from '@/domains/profile/components/StudentNavigation.vue'
 import StudentPublicationCard from '@/domains/profile/components/StudentPublicationCard.vue'
 import { useStudentDashboard } from '@/domains/profile/composables/useStudentDashboard'
