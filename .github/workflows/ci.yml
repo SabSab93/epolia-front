@@ -5,6 +5,14 @@ on:
   push:
     branches:
       - main
+  workflow_call:
+    inputs:
+      commit:
+        type: string
+        required: true
+
+permissions:
+  contents: read
 
 jobs:
   quality:
@@ -13,6 +21,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.commit || github.sha }}
+          persist-credentials: false
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -34,9 +45,13 @@ jobs:
 
       - name: Build DEV and PP sites
         env:
+          EXPECTED_COMMIT: ${{ inputs.commit || github.sha }}
           VITE_API_URL: https://epolia-api-dev.onrender.com
           VITE_REGISTRATION_TERMS_VERSION: cgu-test-v1
         run: |
+          # A manual simulation runs on main but checks the selected tag.
+          test "$(git rev-parse HEAD)" = "$EXPECTED_COMMIT"
+          export GITHUB_SHA="$EXPECTED_COMMIT"
           EPOLIA_WEB_TARGET=dev npm exec -- vite build --outDir dist/dev
           EPOLIA_WEB_TARGET=pp npm exec -- vite build --outDir dist/pp
 

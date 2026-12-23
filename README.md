@@ -161,6 +161,42 @@ PP, passer d’abord la protection Vercel. Dans l’onglet Réseau, vérifier qu
 `Access-Control-Allow-Origin` correspond à l’origine du site consulté. Vérifier
 que la liste ou son état vide s’affiche et qu’aucune requête GA4 ne part.
 
+### Simuler une livraison du site
+
+Le workflow **Web release (simulation)** contrôle le Front seul. Il ne publie
+rien sur Vercel ou dans les stores. Les deux sites de test utilisent l’API
+existante, sans tag du Back ou de l’Admin.
+
+| Action                           | Exemple                              | Déclenchement                                      |
+| -------------------------------- | ------------------------------------ | -------------------------------------------------- |
+| Tester une fonctionnalité en DEV | `dev-221-rc0`                        | Automatique à la création du tag                   |
+| Tester une version en PP         | `pp-v1.0.2-rc0`                      | Automatique à la création du tag                   |
+| Simuler la PROD                  | `v1.0.2`                             | Manuel, depuis `main`, avec l’opération `prod`     |
+| Simuler un rollback              | De `pp-v1.0.2-rc1` à `pp-v1.0.2-rc0` | Manuel, depuis `main`, avec l’opération `rollback` |
+
+DEV et PP acceptent un commit de toute branche déjà poussée. Pour tester une
+même modification sur les deux sites, pointer les deux tags vers le même commit.
+Un nouvel essai peut utiliser `rc1`, puis `rc2`. La PP peut commencer directement.
+La PROD exige le tag stable au sommet de `release/v1.0.2` pour cet exemple,
+sans dépendre de la PP. Le tag stable seul ne lance rien.
+
+Dans **Actions → Web release (simulation) → Run workflow**, choisir `main` et
+saisir le tag cible dans `tag`. Pour un rollback, renseigner aussi `current_tag`
+avec la version de départ du même site. Les tags doivent exister et désigner
+des commits différents. La version de départ est déclarée pour l’essai.
+Laisser `confirm` décoché pour lire le plan seul. Le cocher pour simuler aussi
+l’application du plan après les contrôles.
+
+La CI teste le commit demandé et compile les deux sites de test. **Execute Plan**
+vérifie l’état de l’API, la liste des étudiants et le CORS de la cible. La PROD
+utilise uniquement le scénario fictif `prod_api`. Le choix `missing-directory`
+bloque le plan même si la DEV fonctionne. **Execute Apply** revérifie le plan
+et écrit la référence du site dans le dossier temporaire du runner. Le résumé
+GitHub garde la trace de l’essai. Aucun état de déploiement réel n’est modifié.
+
+Pour rejouer les scénarios hors ligne, utiliser `npm run test -- src/tests/webRelease.spec.ts`.
+Les tests créent leurs propres tags dans un dépôt temporaire et simulent les réponses HTTP.
+
 ## Structure
 
 ```txt
