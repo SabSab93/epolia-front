@@ -1,32 +1,9 @@
 name: Web release
-run-name: Front / ${{ github.event_name == 'push' && github.ref_name || format('rollback {0}', inputs.tag) }}
+run-name: Front / ${{ github.ref_name }}
 
 on:
   push:
     tags: ['**']
-  workflow_dispatch:
-    inputs:
-      operation:
-        type: choice
-        options: [rollback]
-        required: true
-        description: Simulate web rollback only
-      tag:
-        type: string
-        required: true
-        description: Target tag to restore
-      current_tag:
-        type: string
-        description: Current tag to replace
-        required: true
-      prod_api:
-        type: choice
-        options: [compatible, missing-directory]
-        description: Simulated production API
-      confirm:
-        type: boolean
-        default: false
-        description: Also simulate Execute Apply after a successful plan
 
 permissions:
   contents: read
@@ -137,7 +114,6 @@ jobs:
   apply:
     name: Execute Apply
     needs: [identify, image, plan]
-    if: github.event_name == 'push' || inputs.confirm
     runs-on: ubuntu-latest
     environment:
       name: ${{ github.event_name == 'push' && needs.identify.outputs.target == 'pp' && 'pp' || format('{0}-simulation', needs.identify.outputs.target) }}
@@ -222,3 +198,6 @@ jobs:
           "$RUNNER_TEMP/cli/node_modules/.bin/vercel" deploy --prebuilt --prod --yes \
             --meta "releaseTag=$GITHUB_REF_NAME" --meta "commit=$COMMIT"
           echo "Published $GITHUB_REF_NAME to https://epolia-pp.vercel.app" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Delivered ${{ github.ref_name }} / ${{ needs.image.outputs.image }}
+        run: echo "Record the verified build for a manual rollback rehearsal."

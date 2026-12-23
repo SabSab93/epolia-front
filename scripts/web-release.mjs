@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto'
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { argv, env } from 'node:process'
+import { checkApi } from './check-web-api.mjs'
 import { checkAppVersion } from './app-version.mjs'
 
 const event = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8'))
@@ -32,87 +33,25 @@ function release(tag) {
 }
 
 function resolveRequest() {
-  if (env.GITHUB_EVENT_NAME === 'push') {
-    assert(event.created && !event.deleted && !event.forced, 'Expected a new tag')
-    assert(event.ref.startsWith('refs/tags/') && event.ref === env.GITHUB_REF, 'Invalid tag ref')
-    const next = release(event.ref.slice('refs/tags/'.length))
-    if (next.target === 'prod') {
-      assert(env.GITHUB_REF_PROTECTED === 'true', 'Expected a protected stable tag')
-      assert.equal(
-        next.commit,
-        exactRef('refs/remotes/origin/release/' + next.tag),
-        'Stable tag must match the release branch tip',
-      )
-    }
-    const ids = [next.object, next.commit]
-    assert(ids.includes(event.after) && ids.includes(env.GITHUB_SHA), 'Tag changed since push')
-    assert(
-      git('for-each-ref', '--count=1', `--contains=${next.commit}`, 'refs/remotes/origin/'),
-      'Commit must belong to a pushed branch',
+  assert(env.GITHUB_EVENT_NAME === 'push', 'Expected a tag push')
+  assert(event.created && !event.deleted && !event.forced, 'Expected a new tag')
+  assert(event.ref.startsWith('refs/tags/') && event.ref === env.GITHUB_REF, 'Invalid tag ref')
+  const next = release(event.ref.slice('refs/tags/'.length))
+  if (next.target === 'prod') {
+    assert(env.GITHUB_REF_PROTECTED === 'true', 'Expected a protected stable tag')
+    assert.equal(
+      next.commit,
+      exactRef('refs/remotes/origin/release/' + next.tag),
+      'Stable tag must match the release branch tip',
     )
-    return { operation: 'deploy', ...next }
   }
-
+  const ids = [next.object, next.commit]
+  assert(ids.includes(event.after) && ids.includes(env.GITHUB_SHA), 'Tag changed since push')
   assert(
-    env.GITHUB_EVENT_NAME === 'workflow_dispatch' && env.GITHUB_REF === 'refs/heads/main',
-    'Manual simulations must run from main',
+    git('for-each-ref', '--count=1', `--contains=${next.commit}`, 'refs/remotes/origin/'),
+    'Commit must belong to a pushed branch',
   )
-  const { operation, tag, current_tag: currentTag } = event.inputs
-  const next = release(tag)
-  assert(operation === 'rollback', 'Only rollback is manual')
-  const current = release(currentTag)
-  assert(current.target === next.target, 'Cannot switch sites during a rollback')
-  assert(current.commit !== next.commit, 'Choose a different version to restore')
-  return { operation, ...next, current }
-}
-
-async function checkApi(target) {
-  // Production has no live endpoint. Never substitute a successful test API check.
-  if (target === 'prod') {
-    assert(
-      env.GITHUB_EVENT_NAME === 'push' || event.inputs.prod_api === 'compatible',
-      'Simulated production API lacks the directory',
-    )
-    return 'simulated production API'
-  }
-
-  const origin = `https://epolia-${target}.vercel.app`
-  const api = 'https://epolia-api-dev.onrender.com'
-  for (const path of ['/api/health', '/api/student-profiles']) {
-    const response = await globalThis.fetch(api + path, {
-      headers: { Origin: origin, Accept: 'application/json' },
-      cache: 'no-store',
-      credentials: 'omit',
-      redirect: 'error',
-      signal: globalThis.AbortSignal.timeout(90000),
-    })
-    assert(response.status === 200, `${path}: HTTP ${response.status}`)
-    if (response.headers.get('access-control-allow-origin') !== origin) {
-      const message = `${path}: CORS denied for ${origin}. No deployment. Check CORS_ORIGIN on the DEV API, then re-run all jobs.`
-      appendFileSync(env.GITHUB_STEP_SUMMARY, message + '\n')
-      throw new Error(message)
-    }
-    const body = await response.json().catch(() => null)
-    if (path === '/api/health') {
-      assert(body?.status === 'ok', 'API is not healthy')
-    } else {
-      const { items, nextCursor } = body ?? {}
-      assert(
-        Array.isArray(items) &&
-          items.length <= 20 &&
-          items.every(
-            (student) =>
-              typeof student?.userId === 'string' &&
-              student.userId.trim() &&
-              Array.isArray(student.services) &&
-              student.services.length > 0,
-          ) &&
-          (nextCursor === null || (typeof nextCursor === 'string' && nextCursor.trim())),
-        'Incompatible directory response',
-      )
-    }
-  }
-  return api
+  return next
 }
 
 const step = argv[2]
@@ -126,7 +65,7 @@ if (step === 'identify') {
   appendFileSync(env.GITHUB_OUTPUT, `commit=${commit}\ntarget=${target}\n`)
 } else {
   assert(step === 'plan' || step === 'apply', 'Unknown release step')
-  const publishPP = request.operation === 'deploy' && target === 'pp'
+  const publishPP = target === 'pp'
   if (publishPP) {
     assert(env.GITHUB_REF_PROTECTED === 'true', 'Expected a protected PP tag')
     assert(/^[1-9]\d*$/.test(env.SITE_ARTIFACT ?? ''), 'Missing PP site artifact')
@@ -149,9 +88,6 @@ if (step === 'identify') {
     appendFileSync(env.GITHUB_OUTPUT, 'plan=' + fingerprint + '\n')
   } else {
     assert.equal(env.APPROVED_PLAN, fingerprint, 'Plan changed. Re-run all jobs')
-    if (request.operation === 'rollback') {
-      assert(event.inputs.confirm === 'true', 'Manual confirmation required')
-    }
     if (target === 'prod') {
       assert(env.PROD_APPROVED === 'true', 'Manual confirmation required')
     }
@@ -161,9 +97,8 @@ if (step === 'identify') {
       writeFileSync(join(env.RUNNER_TEMP, `web-${target}.json`), JSON.stringify({ tag, commit }))
     }
   }
-  const from = request.current ? ` from ${request.current.tag}` : ''
   const mode = publishPP ? 'PP deployment checks' : 'Simulation'
-  const summary = `**${mode} / ${step}** — Front ${target}, ${request.operation}${from} to ${tag} (${commit}), version ${app.version}, Android build ${app.versionCode}, ${plan.api}, image ${image}`
+  const summary = `**${mode} / ${step}** — Front ${target}, deploy ${tag} (${commit}), version ${app.version}, Android build ${app.versionCode}, ${plan.api}, image ${image}`
   globalThis.console.log(summary)
   appendFileSync(env.GITHUB_STEP_SUMMARY, summary + '\n')
 }
