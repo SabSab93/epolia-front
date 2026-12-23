@@ -194,6 +194,8 @@ Dans **Actions → Rollback**, sélectionner le site puis lire **Execute Plan**.
 
 Pour la PROD simulée, ouvrir **Actions → Rollback** avec ou sans PR. Si vous utilisez le raccourci de la PR de release active, copier d’abord l’identifiant de livraison du commentaire **Rollback**. Dans **Run workflow**, choisir `main` et `prod`, laisser **Confirmation** vide et remplir **Delivery ID** uniquement avec l’identifiant copié depuis la PR. En accès direct, laisser les deux champs vides. Vérifier les versions du plan puis confirmer dans **Review deployments**. Un ancien identifiant est refusé, même si le lien reste visible. Le retour exige deux livraisons vérifiables de la même cible et ne publie rien sur Vercel. La création du tag stable Front exige toujours le sommet de la branche de release.
 
+Pour tester avec deux versions fictives sans publier sur Vercel, ouvrir [Rollback rehearsal](https://github.com/SabSab93/epolia-front/actions/workflows/rollback-rehearsal.yml), choisir `main`, lire le plan `v0.2.0` → `v0.1.0` et confirmer dans **Review deployments → prod-simulation**.
+
 Pour rejouer les scénarios hors ligne, utiliser `npm run test -- src/tests/webRelease.spec.ts`.
 Les tests créent leurs propres tags dans un dépôt temporaire et simulent les réponses HTTP.
 
