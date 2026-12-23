@@ -215,7 +215,7 @@ it('blocks missing CORS and directory failures even with a healthy API', () => {
 it('simulates a stable release without any matching PP tag and requires confirmation', () => {
   const options = { tested: stable }
   expect(run('identify', 'v1.0.3').stderr).toContain('release branch tip')
-  expect(run('identify', 'v1.0.2', { operation: 'prod' }).stderr).toContain('Only rollback')
+  expect(run('identify', 'v1.0.2', { operation: 'prod' }).stderr).toContain('Expected a tag push')
   expect(run('identify', 'v1.0.2', { protected: 'false' }).status).not.toBe(0)
   expect(run('plan', 'v1.0.2', options).status).toBe(0)
   expect(run('apply', 'v1.0.2', options).stderr).toContain('confirmation required')
@@ -225,33 +225,25 @@ it('simulates a stable release without any matching PP tag and requires confirma
     run('apply', 'v1.0.2', { ...approved, image: 'sha256:' + '2'.repeat(64) }).stderr,
   ).toContain('Plan changed')
   expect(run('apply', 'v1.0.2', approved).status).toBe(0)
+})
+
+it('requires a new production plan for each attempt', () => {
+  const options = { tested: stable }
+  expect(run('plan', 'v1.0.2', options).status).toBe(0)
   const retry = { ...options, attempt: '2' }
   expect(run('apply', 'v1.0.2', { ...retry, approved: 'true' }).stderr).toContain('Plan changed')
   expect(run('plan', 'v1.0.2', retry).status).toBe(0)
   expect(run('apply', 'v1.0.2', { ...retry, approved: 'true' }).status).toBe(0)
 })
 
-it('also requires production approval when restoring an earlier stable release', () => {
-  const options = { operation: 'rollback', current_tag: 'v1.0.2', tested: previous }
-  expect(run('plan', 'v1.0.1', { ...options, prod_api: 'missing-directory' }).stderr).toContain(
-    'lacks the directory',
-  )
-  expect(run('plan', 'v1.0.1', options).status).toBe(0)
-  expect(run('apply', 'v1.0.1', options).stderr).toContain('confirmation required')
-  expect(run('apply', 'v1.0.1', { ...options, approved: 'true' }).status).toBe(0)
-})
-
-it('restores only the selected site and rejects a different plan', () => {
-  const options = { operation: 'rollback', current_tag: 'pp-v1.1.0-rc1', tested: previous }
-  writeFileSync(join(cwd, 'web-dev.json'), JSON.stringify({ commit }))
-  writeFileSync(join(cwd, 'web-pp.json'), JSON.stringify({ tag: options.current_tag, commit }))
-  expect(run('plan', 'v1.0.1', options).stderr).toContain('Cannot switch sites')
-  expect(run('plan', 'pp-v1.0.1-rc0', options).status).toBe(0)
-  expect(run('apply', 'v1.0.1', { ...options, current_tag: 'v1.0.2' }).stderr).toContain(
-    'Plan changed',
-  )
-  expect(run('apply', 'pp-v1.0.1-rc0', options).status).toBe(0)
-  expect(readFileSync(join(cwd, 'out'), 'utf8').trim().split('\n').at(-1)).toMatch(/^plan=/)
-  expect(JSON.parse(readFileSync(join(cwd, 'web-pp.json'), 'utf8')).commit).toBe(previous)
-  expect(JSON.parse(readFileSync(join(cwd, 'web-dev.json'), 'utf8')).commit).toBe(commit)
+it('does not allow rollback through the workflow with Vercel access', () => {
+  for (const step of ['identify', 'plan', 'apply']) {
+    expect(
+      run(step, 'pp-v1.0.1-rc0', {
+        operation: 'rollback',
+        current_tag: 'pp-v1.1.0-rc1',
+        tested: previous,
+      }).stderr,
+    ).toContain('Expected a tag push')
+  }
 })

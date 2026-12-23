@@ -163,14 +163,14 @@ que la liste ou son état vide s’affiche et qu’aucune requête GA4 ne part.
 
 ### Déployer la PP depuis un tag Front
 
-Le workflow **Web release** publie uniquement les tags de préproduction sur [epolia-pp](https://epolia-pp.vercel.app). La DEV, la PROD et les retours arrière restent simulés dans ce workflow. Les déploiements existants liés à `main` restent indépendants. Aucun tag du Back ou de l’Admin n’est nécessaire.
+Le workflow **Web release** publie uniquement les tags de préproduction sur [epolia-pp](https://epolia-pp.vercel.app). La DEV et la PROD restent simulées. Les retours arrière passent par le workflow séparé **Rollback**. Les déploiements existants liés à `main` restent indépendants. Aucun tag du Back ou de l’Admin n’est nécessaire.
 
 | Action                       | Exemple                              | Déclenchement                                       |
 | ---------------------------- | ------------------------------------ | --------------------------------------------------- |
 | Simuler une livraison en DEV | `dev-222-rc0`                        | Automatique à la création du tag                    |
 | Déployer la PP protégée      | `pp-v0.1.0-rc0`                      | Automatique à la création du tag                    |
 | Simuler la PROD              | `v0.1.0`                             | Automatique jusqu’au plan, confirmation avant Apply |
-| Simuler un rollback          | De `pp-v0.1.0-rc1` à `pp-v0.1.0-rc0` | Manuel, depuis `main`, avec l’opération `rollback`  |
+| Simuler un rollback          | De `pp-v0.1.0-rc1` à `pp-v0.1.0-rc0` | Manuel dans **Rollback**, depuis `main`             |
 
 DEV et PP acceptent un commit de toute branche déjà poussée. Pour tester une
 même modification sur les deux sites, pointer les deux tags vers le même commit.
@@ -190,7 +190,7 @@ Dans **Actions**, ouvrir l’exécution au nom du tag pour voir les étapes et l
 
 Pour le tag stable, ouvrir **Review deployments** → **prod-simulation** → **Approve and deploy**. La personne qui a poussé le tag peut confirmer. Garder la liste des approbateurs de cet environnement GitHub à jour lors de chaque arrivée ou départ de collaborateurs en écriture. La confirmation ne déclenche aucun déploiement réel.
 
-**Run workflow** reste réservé au retour arrière depuis `main`. Indiquer dans `current_tag` la version de départ et dans `tag` celle à restaurer sur le même site. Les deux tags doivent pointer sur des commits différents. Cocher `confirm` pour simuler aussi Apply. Un retour arrière PROD requiert aussi la confirmation dans GitHub. Le scénario PROD `missing-directory` permet de vérifier un refus.
+Dans **Rollback**, sélectionner le site puis lire **Execute Plan**. Pour DEV ou PP, lancer **Run workflow** deux fois sur `main` avec le même compte et le même site. Laisser la confirmation vide la première fois puis copier le code du plan au second lancement. **Re-run jobs** est refusé pour un rollback. Pour la PROD simulée, utiliser l’identifiant de livraison de la PR de release active et confirmer dans **Review deployments**. Le retour ne publie rien sur Vercel. Il exige deux livraisons vérifiables de la même cible.
 
 Pour rejouer les scénarios hors ligne, utiliser `npm run test -- src/tests/webRelease.spec.ts`.
 Les tests créent leurs propres tags dans un dépôt temporaire et simulent les réponses HTTP.
