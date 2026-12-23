@@ -1,4 +1,4 @@
-name: Web release
+name: Deployment
 run-name: Front / ${{ github.ref_name }}
 
 on:
