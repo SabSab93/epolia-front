@@ -1,4 +1,4 @@
-name: Web release (simulation)
+name: Web release
 run-name: Front / ${{ github.event_name == 'push' && github.ref_name || format('rollback {0}', inputs.tag) }}
 
 on:
@@ -10,7 +10,7 @@ on:
         type: choice
         options: [rollback]
         required: true
-        description: Manual web rollback only
+        description: Simulate web rollback only
       tag:
         type: string
         required: true
@@ -61,6 +61,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       image: ${{ steps.build.outputs.image }}
+      artifact: ${{ steps.site.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -95,6 +96,16 @@ jobs:
           DOCKER
           echo "image=$(cat "$RUNNER_TEMP/image")" >> "$GITHUB_OUTPUT"
 
+      - name: Save the compiled PP site
+        id: site
+        if: github.event_name == 'push' && needs.identify.outputs.target == 'pp'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pp-site-${{ github.run_attempt }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 1
+
   plan:
     permissions:
       contents: read
@@ -118,6 +129,7 @@ jobs:
           echo "approvals=$before" >> "$GITHUB_OUTPUT"
       - id: plan
         env:
+          SITE_ARTIFACT: ${{ needs.image.outputs.artifact }}
           BUILD_IMAGE: ${{ needs.image.outputs.image }}
           TESTED_COMMIT: ${{ needs.identify.outputs.commit }}
         run: node scripts/web-release.mjs plan
@@ -128,13 +140,14 @@ jobs:
     if: github.event_name == 'push' || inputs.confirm
     runs-on: ubuntu-latest
     environment:
-      name: ${{ needs.identify.outputs.target }}-simulation
+      name: ${{ github.event_name == 'push' && needs.identify.outputs.target == 'pp' && 'pp' || format('{0}-simulation', needs.identify.outputs.target) }}
       deployment: false
     permissions:
       contents: read
       actions: read
+      id-token: write
     concurrency:
-      group: dry-run-${{ needs.identify.outputs.target }}
+      group: web-release-${{ needs.identify.outputs.target }}
       queue: max
     steps:
       - *checkout
@@ -155,9 +168,57 @@ jobs:
           access=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$reviewer/permission" --jq .permission)
           [[ "$access" == admin || "$access" == write ]] || exit 1
           echo 'PROD_APPROVED=true' >> "$GITHUB_ENV"
-      - name: Recheck the plan and simulate Apply
+      - name: Recheck the plan and API before Apply
+        id: recheck
         env:
+          SITE_ARTIFACT: ${{ needs.image.outputs.artifact }}
           BUILD_IMAGE: ${{ needs.image.outputs.image }}
           TESTED_COMMIT: ${{ needs.identify.outputs.commit }}
           APPROVED_PLAN: ${{ needs.plan.outputs.plan }}
         run: node scripts/web-release.mjs apply
+      - name: Prevent an older run from replacing a newer PP release
+        if: steps.recheck.outputs.publish_pp == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest=$(gh api --paginate --slurp \
+            "repos/$GITHUB_REPOSITORY/actions/workflows/web-release.yml/runs?event=push&status=success&per_page=100" \
+            | jq -er '[.[].workflow_runs[] | select(.display_title | startswith("Front / pp-v")) | .run_number] | max // 0')
+          if (( latest > GITHUB_RUN_NUMBER )); then
+            echo "A newer PP release already succeeded. Deployment blocked." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+      - name: Download the verified PP build
+        if: steps.recheck.outputs.publish_pp == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.image.outputs.artifact }}
+          path: ${{ runner.temp }}/pp/.vercel/output/static
+          merge-multiple: true
+          digest-mismatch: error
+      - name: Prepare the static site for Vercel
+        if: steps.recheck.outputs.publish_pp == 'true'
+        run: |
+          cd "$RUNNER_TEMP/pp"
+          test -s .vercel/output/static/index.html
+          echo '{"version":3,"routes":[{"handle":"filesystem"},{"src":"/.*","dest":"/index.html"}]}' > .vercel/output/config.json
+          npm install --prefix "$RUNNER_TEMP/cli" --ignore-scripts --no-fund --no-audit vercel@69.7.0
+      - name: Authenticate for this PP deployment
+        if: steps.recheck.outputs.publish_pp == 'true'
+        uses: vercel/authenticate-cli-action@1d60c0e74a487523ecfe0345df7d8045e187d70a # v1.0.0
+        with:
+          team: ${{ vars.VERCEL_ORG_ID }}
+          audience: https://github.com/SabSab93
+      - name: Publish to epolia-pp
+        if: steps.recheck.outputs.publish_pp == 'true'
+        env:
+          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+          COMMIT: ${{ needs.identify.outputs.commit }}
+        run: |
+          cd "$RUNNER_TEMP/pp"
+          : "${VERCEL_ORG_ID:?Missing PP team}" "${VERCEL_PROJECT_ID:?Missing PP project}" "${VERCEL_TOKEN:?Authentication failed}"
+          # --prod assigns the stable URL of the isolated PP project.
+          "$RUNNER_TEMP/cli/node_modules/.bin/vercel" deploy --prebuilt --prod --yes \
+            --meta "releaseTag=$GITHUB_REF_NAME" --meta "commit=$COMMIT"
+          echo "Published $GITHUB_REF_NAME to https://epolia-pp.vercel.app" >> "$GITHUB_STEP_SUMMARY"

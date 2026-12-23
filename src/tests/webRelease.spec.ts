@@ -122,6 +122,7 @@ it.each([
 
 function run(step: string, tag: string, options: Record<string, string> = {}) {
   const manual = Boolean(options.operation)
+  if (step === 'identify') writeFileSync(join(cwd, 'out'), '')
   const ref = manual ? 'refs/heads/main' : 'refs/tags/' + tag
   const sha = options.sha || (tag === 'v1.0.2' ? stable : tag === 'v1.0.3' ? previous : commit)
   const event = manual
@@ -142,6 +143,7 @@ function run(step: string, tag: string, options: Record<string, string> = {}) {
       GITHUB_REF_PROTECTED: options.protected || 'true',
       GITHUB_RUN_ID: '27',
       GITHUB_RUN_ATTEMPT: options.attempt || '1',
+      SITE_ARTIFACT: options.artifact ?? '1234',
       BUILD_IMAGE: options.image || 'sha256:' + '1'.repeat(64),
       PROD_APPROVED: options.approved,
       APPROVED_PLAN: existsSync(join(cwd, 'out'))
@@ -161,14 +163,30 @@ it('rejects a different release version in both PP and production', () => {
   expect(run('identify', 'v1.2.0').stderr).toContain('Release tag version mismatch')
 })
 
-it.each(['dev-221-rc0', 'pp-v1.1.0-rc1'])('simulates %s independently on its own site', (tag) => {
+it.each(['dev-221-rc0', 'pp-v1.1.0-rc1'])('validates %s independently on its own site', (tag) => {
   const sha = git('rev-parse', 'refs/tags/' + tag)
   for (const step of ['identify', 'plan', 'apply']) {
     const result = run(step, tag, { sha })
     expect(result.status, result.stderr).toBe(0)
     if (step === 'identify') expect(result.stdout).toContain('version=1.1.0 androidBuild=3')
   }
-  expect(readFileSync(join(cwd, 'out'), 'utf8')).toContain('commit=' + commit)
+  const output = readFileSync(join(cwd, 'out'), 'utf8')
+  expect(output).toContain('commit=' + commit)
+  expect(output.includes('publish_pp=true')).toBe(tag.startsWith('pp-'))
+})
+
+it('only authorizes the checked artifact of a protected PP push', () => {
+  const tag = 'pp-v1.1.0-rc1'
+  expect(run('plan', tag, { protected: 'false' }).stderr).toContain('protected PP tag')
+  expect(run('plan', tag, { artifact: '' }).stderr).toContain('Missing PP site artifact')
+  expect(run('plan', tag).status).toBe(0)
+  const output = () => readFileSync(join(cwd, 'out'), 'utf8').trim().split('\n').at(-1)
+  expect(run('apply', tag, { artifact: '333' }).stderr).toContain('Plan changed')
+  expect(run('apply', tag, { failure: 'cors' }).stderr).toContain('CORS denied')
+  expect(output()).toMatch(/^plan=/)
+  expect(run('apply', tag).status).toBe(0)
+  expect(output()).toBe('publish_pp=true')
+  expect(existsSync(join(cwd, 'web-pp.json'))).toBe(false)
 })
 
 it.each(['dev-v1.0.2-rc0', 'dev-0221-rc0', 'pp-v1.0.2', 'DEV-221-rc0'])(
@@ -233,6 +251,7 @@ it('restores only the selected site and rejects a different plan', () => {
     'Plan changed',
   )
   expect(run('apply', 'pp-v1.0.1-rc0', options).status).toBe(0)
+  expect(readFileSync(join(cwd, 'out'), 'utf8').trim().split('\n').at(-1)).toMatch(/^plan=/)
   expect(JSON.parse(readFileSync(join(cwd, 'web-pp.json'), 'utf8')).commit).toBe(previous)
   expect(JSON.parse(readFileSync(join(cwd, 'web-dev.json'), 'utf8')).commit).toBe(commit)
 })
