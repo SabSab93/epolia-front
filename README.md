@@ -167,32 +167,26 @@ Le workflow **Web release (simulation)** contrôle le Front seul. Il ne publie
 rien sur Vercel ou dans les stores. Les deux sites de test utilisent l’API
 existante, sans tag du Back ou de l’Admin.
 
-| Action                           | Exemple                              | Déclenchement                                      |
-| -------------------------------- | ------------------------------------ | -------------------------------------------------- |
-| Tester une fonctionnalité en DEV | `dev-222-rc0`                        | Automatique à la création du tag                   |
-| Tester une version en PP         | `pp-v0.1.0-rc0`                      | Automatique à la création du tag                   |
-| Simuler la PROD                  | `v0.1.0`                             | Manuel, depuis `main`, avec l’opération `prod`     |
-| Simuler un rollback              | De `pp-v0.1.0-rc1` à `pp-v0.1.0-rc0` | Manuel, depuis `main`, avec l’opération `rollback` |
+| Action                           | Exemple                              | Déclenchement                                       |
+| -------------------------------- | ------------------------------------ | --------------------------------------------------- |
+| Tester une fonctionnalité en DEV | `dev-222-rc0`                        | Automatique à la création du tag                    |
+| Tester une version en PP         | `pp-v0.1.0-rc0`                      | Automatique à la création du tag                    |
+| Simuler la PROD                  | `v0.1.0`                             | Automatique jusqu’au plan, confirmation avant Apply |
+| Simuler un rollback              | De `pp-v0.1.0-rc1` à `pp-v0.1.0-rc0` | Manuel, depuis `main`, avec l’opération `rollback`  |
 
 DEV et PP acceptent un commit de toute branche déjà poussée. Pour tester une
 même modification sur les deux sites, pointer les deux tags vers le même commit.
 Un nouvel essai peut utiliser `rc1`, puis `rc2`. La PP peut commencer directement.
 La PROD exige le tag stable au sommet de `release/v0.1.0` pour cet exemple,
-sans dépendre de la PP. Le tag stable seul ne lance rien.
+sans dépendre de la PP. La même exécution vérifie le tag puis enchaîne **Tests**, **Build Docker**, **Execute Plan** et **Execute Apply**. Seule la PROD attend un accord après le plan.
 
-Dans **Actions → Web release (simulation) → Run workflow**, choisir `main` et
-saisir le tag cible dans `tag`. Pour un rollback, renseigner aussi `current_tag`
-avec la version de départ du même site. Les tags doivent exister et désigner
-des commits différents. La version de départ est déclarée pour l’essai.
-Laisser `confirm` décoché pour lire le plan seul. Le cocher pour simuler aussi
-l’application du plan après les contrôles.
+L’image du site reste sur la machine de test. DEV et PP vérifient la santé de l’API, la liste des étudiants et le CORS de leur site. La simulation PROD compile avec une adresse réservée non routable et ne contacte aucune API réelle.
 
-La CI teste le commit demandé et compile les deux sites de test. **Execute Plan**
-vérifie l’état de l’API, la liste des étudiants et le CORS de la cible. La PROD
-utilise uniquement le scénario fictif `prod_api`. Le choix `missing-directory`
-bloque le plan même si la DEV fonctionne. **Execute Apply** revérifie le plan
-et écrit la référence du site dans le dossier temporaire du runner. Le résumé
-GitHub garde la trace de l’essai. Aucun état de déploiement réel n’est modifié.
+Dans **Actions**, ouvrir l’exécution au nom du tag pour voir les étapes et leur résultat. Seul **Execute Apply** de la cible choisie s’exécute. GitHub indique l’autre comme ignoré. Après un incident temporaire, utiliser **Re-run jobs** → **Re-run all jobs** sur cette exécution pour recalculer le plan et refaire la confirmation PROD. Le tag et le commit restent identiques. Pour corriger le code, pousser un nouveau tag.
+
+Pour le tag stable, ouvrir **Review deployments** → **prod-simulation** → **Approve and deploy**. La personne qui a poussé le tag peut confirmer. Garder la liste des approbateurs de cet environnement GitHub à jour lors de chaque arrivée ou départ de collaborateurs en écriture. La confirmation ne déclenche aucun déploiement réel.
+
+**Run workflow** reste réservé au retour arrière depuis `main`. Indiquer dans `current_tag` la version de départ et dans `tag` celle à restaurer sur le même site. Les deux tags doivent pointer sur des commits différents. Cocher `confirm` pour simuler aussi Apply. Un retour arrière PROD requiert aussi la confirmation dans GitHub. Le scénario PROD `missing-directory` permet de vérifier un refus.
 
 Pour rejouer les scénarios hors ligne, utiliser `npm run test -- src/tests/webRelease.spec.ts`.
 Les tests créent leurs propres tags dans un dépôt temporaire et simulent les réponses HTTP.

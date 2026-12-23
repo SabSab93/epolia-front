@@ -30,6 +30,7 @@ function webTarget() {
     }
     return detected
   }
+  if (target === 'prod-simulation' && process.env.GITHUB_ACTIONS === 'true') return target
   if (target === 'dev' || target === 'pp') return target
   if (target !== undefined || process.env.CI) {
     throw new Error('EPOLIA_WEB_TARGET must be dev or pp.')
@@ -57,7 +58,10 @@ const checkApiUrlPlugin: Plugin = {
       }
       return
     }
-    if (api !== testApi && api !== `${testApi}/`) {
+    if (target === 'prod-simulation') {
+      if (api !== 'https://api.epolia.invalid')
+        throw new Error('Production rehearsal requires an offline API.')
+    } else if (api !== testApi && api !== `${testApi}/`) {
       throw new Error('VITE_API_URL must point to the Epolia test API.')
     }
     const terms = readVersion('./src/domains/auth/content/cgu-test-v1.json')
@@ -67,9 +71,7 @@ const checkApiUrlPlugin: Plugin = {
 
     const sha = process.env.VERCEL_GIT_COMMIT_SHA || process.env.GITHUB_SHA || ''
     const commit = /^[a-f0-9]{40}$/i.test(sha) ? sha : 'unavailable'
-    config.logger.info(
-      `[web] version=${appVersion} commit=${commit} target=${target} api=${testApi}`,
-    )
+    config.logger.info(`[web] version=${appVersion} commit=${commit} target=${target} api=${api}`)
   },
 }
 
