@@ -161,18 +161,16 @@ PP, passer d’abord la protection Vercel. Dans l’onglet Réseau, vérifier qu
 `Access-Control-Allow-Origin` correspond à l’origine du site consulté. Vérifier
 que la liste ou son état vide s’affiche et qu’aucune requête GA4 ne part.
 
-### Simuler une livraison du site
+### Déployer la PP depuis un tag Front
 
-Le workflow **Web release (simulation)** contrôle le Front seul. Il ne publie
-rien sur Vercel ou dans les stores. Les deux sites de test utilisent l’API
-existante, sans tag du Back ou de l’Admin.
+Le workflow **Web release** publie uniquement les tags de préproduction sur [epolia-pp](https://epolia-pp.vercel.app). La DEV, la PROD et les retours arrière restent simulés dans ce workflow. Les déploiements existants liés à `main` restent indépendants. Aucun tag du Back ou de l’Admin n’est nécessaire.
 
-| Action                           | Exemple                              | Déclenchement                                       |
-| -------------------------------- | ------------------------------------ | --------------------------------------------------- |
-| Tester une fonctionnalité en DEV | `dev-222-rc0`                        | Automatique à la création du tag                    |
-| Tester une version en PP         | `pp-v0.1.0-rc0`                      | Automatique à la création du tag                    |
-| Simuler la PROD                  | `v0.1.0`                             | Automatique jusqu’au plan, confirmation avant Apply |
-| Simuler un rollback              | De `pp-v0.1.0-rc1` à `pp-v0.1.0-rc0` | Manuel, depuis `main`, avec l’opération `rollback`  |
+| Action                       | Exemple                              | Déclenchement                                       |
+| ---------------------------- | ------------------------------------ | --------------------------------------------------- |
+| Simuler une livraison en DEV | `dev-222-rc0`                        | Automatique à la création du tag                    |
+| Déployer la PP protégée      | `pp-v0.1.0-rc0`                      | Automatique à la création du tag                    |
+| Simuler la PROD              | `v0.1.0`                             | Automatique jusqu’au plan, confirmation avant Apply |
+| Simuler un rollback          | De `pp-v0.1.0-rc1` à `pp-v0.1.0-rc0` | Manuel, depuis `main`, avec l’opération `rollback`  |
 
 DEV et PP acceptent un commit de toute branche déjà poussée. Pour tester une
 même modification sur les deux sites, pointer les deux tags vers le même commit.
@@ -180,9 +178,15 @@ Un nouvel essai peut utiliser `rc1`, puis `rc2`. La PP peut commencer directemen
 La PROD exige le tag stable au sommet de `release/v0.1.0` pour cet exemple,
 sans dépendre de la PP. La même exécution vérifie le tag puis enchaîne **Tests / quality**, **Build Docker**, **Execute Plan** et **Execute Apply**. Seule la PROD attend un accord après le plan.
 
-L’image du site reste sur la machine de test. DEV et PP vérifient la santé de l’API, la liste des étudiants et le CORS de leur site. La simulation PROD compile avec une adresse réservée non routable et ne contacte aucune API réelle.
+Le job **Build Docker** compile le site une seule fois. L’image reste sur le runner. Pour un tag PP, GitHub conserve également le dossier compilé pendant un jour. **Execute Plan** inclut l’identifiant de cet artefact. **Execute Apply** vérifie de nouveau le plan et l’API avant de publier ces fichiers sur Vercel. L’option `--prod` de la CLI désigne ici l’adresse stable du seul projet `epolia-pp`, protégé par connexion Vercel.
 
-Dans **Actions**, ouvrir l’exécution au nom du tag pour voir les étapes et leur résultat. GitHub affiche un seul **Execute Apply** pour la cible du tag. Si le plan échoue, cette étape est ignorée. Après un incident temporaire, utiliser **Re-run jobs** → **Re-run all jobs** sur cette exécution pour recalculer le plan et refaire la confirmation PROD. Le tag et le commit restent identiques. Pour corriger le code, pousser un nouveau tag.
+L’environnement GitHub `pp` est réservé aux tags `pp-v*`. Il contient les variables `VERCEL_ORG_ID` et `VERCEL_PROJECT_ID`. La règle OIDC Vercel `epolia-front-pp` autorise la commande de déploiement sur ce seul projet pour le workflow **Web release** du dépôt Front, lors de la création d’un tag dans l’environnement `pp`. Aucun jeton permanent à stocker.
+
+En cas de refus CORS pour la PP, conserver toutes les origines existantes et autoriser `https://epolia-pp.vercel.app` dans `CORS_ORIGIN` sur l’API DEV avant de relancer tous les jobs du même tag. Vérifier ensuite la disponibilité du site après connexion à Vercel, la navigation directe sur une fiche et le tag associé au déploiement.
+
+DEV et PP vérifient la santé de l’API, la liste des étudiants et le CORS de leur site. La simulation PROD compile avec une adresse réservée non routable et ne contacte aucune API réelle.
+
+Dans **Actions**, ouvrir l’exécution au nom du tag pour voir les étapes et leur résultat. GitHub affiche un seul **Execute Apply** pour la cible du tag. Si le plan échoue, cette étape est ignorée. Après un incident temporaire, utiliser **Re-run jobs** → **Re-run all jobs** sur cette exécution pour recalculer le plan et refaire la confirmation PROD. Le tag et le commit restent identiques. Une relance plus ancienne est bloquée si une exécution PP plus récente a déjà réussi. Pour corriger le code, pousser un nouveau tag.
 
 Pour le tag stable, ouvrir **Review deployments** → **prod-simulation** → **Approve and deploy**. La personne qui a poussé le tag peut confirmer. Garder la liste des approbateurs de cet environnement GitHub à jour lors de chaque arrivée ou départ de collaborateurs en écriture. La confirmation ne déclenche aucun déploiement réel.
 

@@ -87,10 +87,11 @@ async function checkApi(target) {
       signal: globalThis.AbortSignal.timeout(90000),
     })
     assert(response.status === 200, `${path}: HTTP ${response.status}`)
-    assert(
-      response.headers.get('access-control-allow-origin') === origin,
-      `${path}: CORS denied for ${origin}`,
-    )
+    if (response.headers.get('access-control-allow-origin') !== origin) {
+      const message = `${path}: CORS denied for ${origin}. No deployment. Check CORS_ORIGIN on the DEV API, then re-run all jobs.`
+      appendFileSync(env.GITHUB_STEP_SUMMARY, message + '\n')
+      throw new Error(message)
+    }
     const body = await response.json().catch(() => null)
     if (path === '/api/health') {
       assert(body?.status === 'ok', 'API is not healthy')
@@ -124,7 +125,12 @@ if (step === 'identify') {
   globalThis.console.log(`[app] tag=${tag} version=${app.version} androidBuild=${app.versionCode}`)
   appendFileSync(env.GITHUB_OUTPUT, `commit=${commit}\ntarget=${target}\n`)
 } else {
-  assert(step === 'plan' || step === 'apply', 'Unknown simulation step')
+  assert(step === 'plan' || step === 'apply', 'Unknown release step')
+  const publishPP = request.operation === 'deploy' && target === 'pp'
+  if (publishPP) {
+    assert(env.GITHUB_REF_PROTECTED === 'true', 'Expected a protected PP tag')
+    assert(/^[1-9]\d*$/.test(env.SITE_ARTIFACT ?? ''), 'Missing PP site artifact')
+  }
   assert.equal(commit, env.TESTED_COMMIT, 'Tag changed after validation')
   const image = env.BUILD_IMAGE
   assert(/^sha256:[a-f0-9]{64}$/.test(image), 'Missing Docker build')
@@ -132,6 +138,7 @@ if (step === 'identify') {
     ...request,
     ...app,
     api: await checkApi(target),
+    artifact: publishPP ? env.SITE_ARTIFACT : undefined,
     image,
     planner: git('rev-parse', 'HEAD'),
     run: env.GITHUB_RUN_ID,
@@ -148,11 +155,15 @@ if (step === 'identify') {
     if (target === 'prod') {
       assert(env.PROD_APPROVED === 'true', 'Manual confirmation required')
     }
-    // Only the simulated site in this runner changes. No credentials or hosting API.
-    writeFileSync(join(env.RUNNER_TEMP, `web-${target}.json`), JSON.stringify({ tag, commit }))
+    if (publishPP) {
+      appendFileSync(env.GITHUB_OUTPUT, 'publish_pp=true\n')
+    } else {
+      writeFileSync(join(env.RUNNER_TEMP, `web-${target}.json`), JSON.stringify({ tag, commit }))
+    }
   }
   const from = request.current ? ` from ${request.current.tag}` : ''
-  const summary = `**Simulation / ${step}** — Front ${target}, ${request.operation}${from} to ${tag} (${commit}), version ${app.version}, Android build ${app.versionCode}, ${plan.api}, image ${image}`
+  const mode = publishPP ? 'PP deployment checks' : 'Simulation'
+  const summary = `**${mode} / ${step}** — Front ${target}, ${request.operation}${from} to ${tag} (${commit}), version ${app.version}, Android build ${app.versionCode}, ${plan.api}, image ${image}`
   globalThis.console.log(summary)
   appendFileSync(env.GITHUB_STEP_SUMMARY, summary + '\n')
 }
