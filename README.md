@@ -190,7 +190,9 @@ Dans **Actions**, ouvrir l’exécution au nom du tag pour voir les étapes et l
 
 Pour le tag stable, ouvrir **Review deployments** → **prod-simulation** → **Approve and deploy**. La personne qui a poussé le tag peut confirmer. Garder la liste des approbateurs de cet environnement GitHub à jour lors de chaque arrivée ou départ de collaborateurs en écriture. La confirmation ne déclenche aucun déploiement réel.
 
-Dans **Rollback**, sélectionner le site puis lire **Execute Plan**. Pour DEV ou PP, lancer **Run workflow** deux fois sur `main` avec le même compte et le même site. Laisser la confirmation vide la première fois puis copier le code du plan au second lancement. **Re-run jobs** est refusé pour un rollback. Pour la PROD simulée, utiliser l’identifiant de livraison de la PR de release active et confirmer dans **Review deployments**. Le retour ne publie rien sur Vercel. Il exige deux livraisons vérifiables de la même cible.
+Dans **Actions → Rollback**, sélectionner le site puis lire **Execute Plan**. Pour DEV ou PP, lancer **Run workflow** deux fois sur `main` avec le même compte et le même site. Laisser la confirmation vide la première fois puis copier le code du plan au second lancement. **Re-run jobs** est refusé pour un rollback.
+
+Pour la PROD simulée, ouvrir **Actions → Rollback** avec ou sans PR. Si vous utilisez le raccourci de la PR de release active, copier d’abord l’identifiant de livraison du commentaire **Rollback**. Dans **Run workflow**, choisir `main` et `prod`, laisser **Confirmation** vide et remplir **Delivery ID** uniquement avec l’identifiant copié depuis la PR. En accès direct, laisser les deux champs vides. Vérifier les versions du plan puis confirmer dans **Review deployments**. Un ancien identifiant est refusé, même si le lien reste visible. Le retour exige deux livraisons vérifiables de la même cible et ne publie rien sur Vercel. La création du tag stable Front exige toujours le sommet de la branche de release.
 
 Pour rejouer les scénarios hors ligne, utiliser `npm run test -- src/tests/webRelease.spec.ts`.
 Les tests créent leurs propres tags dans un dépôt temporaire et simulent les réponses HTTP.
