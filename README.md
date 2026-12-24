@@ -201,7 +201,7 @@ L’environnement GitHub `pp` est réservé aux tags `pp-v*`. Il contient les va
 
 En cas de refus CORS pour la PP, conserver toutes les origines existantes et autoriser `https://epolia-pp.vercel.app` dans `CORS_ORIGIN` sur l’API DEV avant de relancer tous les jobs du même tag. Vérifier ensuite la disponibilité du site après connexion à Vercel, la navigation directe sur une fiche et le tag associé au déploiement.
 
-DEV et PP vérifient la santé de l’API, la liste des étudiants et le CORS de leur site. La simulation PROD compile avec une adresse réservée non routable et ne contacte aucune API réelle.
+DEV et PP vérifient la santé de l’API, la liste des étudiants et le CORS de leur site. La simulation PROD compile avec une adresse réservée non routable et ne contacte aucune API réelle. Pour vérifier le site compilé, y compris le dépôt des justificatifs, lancer `npm run test -- src/tests/webBuild.spec.ts`. Cette vérification ne publie rien.
 
 Dans **Actions**, ouvrir l’exécution au nom du tag pour voir les étapes et leur résultat. GitHub affiche un seul **Execute Apply** pour la cible du tag. Si le plan échoue, cette étape est ignorée. Après un incident temporaire, utiliser **Re-run jobs** → **Re-run all jobs** sur cette exécution pour recalculer le plan et refaire la confirmation PROD. Le tag et le commit restent identiques. Une relance plus ancienne est bloquée si une exécution PP plus récente a déjà réussi. Pour corriger le code, pousser un nouveau tag.
 
