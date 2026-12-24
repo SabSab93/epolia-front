@@ -99,6 +99,7 @@ async function openDashboard(
   } = {},
 ) {
   vi.mocked(readAccessToken).mockResolvedValue(entry === 'login' ? null : 'session-fictive')
+  const prepare = vi.fn()
   const submit = vi.fn()
   const user = { id: 'test', email: 'test@example.test', emailVerified: true, roles: [role] }
   const request = vi.fn<typeof fetch>(async (input, options) => {
@@ -143,6 +144,7 @@ async function openDashboard(
           services: actions?.services,
         })
       case '/api/student-verifications/prepare':
+        prepare(options?.method, options?.body)
         return Response.json({ status: 'ready' })
       case '/api/student-verifications/me':
         if (history[0]?.status === 'PENDING' && pendingStatusResponse) {
@@ -207,19 +209,25 @@ async function openDashboard(
     await vi.waitFor(() => expect(wrapper.text()).toContain('Le contrôle est prêt'))
     return file
   }
-  return { wrapper, router, submit, request, openStatus, button, fillDeposit }
+  return { wrapper, router, prepare, submit, request, openStatus, button, fillDeposit }
 }
 
 it('dépose un premier justificatif après Études et poursuit vers le choix des prestations', async () => {
   const history: IStudentVerificationDto[] = []
-  const { wrapper, router, submit, fillDeposit, openStatus } = await openDashboard(history, {
-    entry: 'student-studies',
-    educations: [{ ...education, id: 'autre-formation' }, education],
-  })
+  const { wrapper, router, prepare, submit, fillDeposit, openStatus } = await openDashboard(
+    history,
+    {
+      entry: 'student-studies',
+      educations: [{ ...education, id: 'autre-formation' }, education],
+    },
+  )
   await vi.waitFor(() => expect(wrapper.findComponent(StudentEducationForm).exists()).toBe(true))
+  expect(prepare).not.toHaveBeenCalled()
   wrapper.getComponent(StudentEducationForm).vm.$emit('saved', education)
   await vi.waitFor(() => expect(wrapper.findComponent(BaseUpload).exists()).toBe(true))
   expect(router.currentRoute.value.name).toBe('student-verification')
+  await vi.waitFor(() => expect(prepare).toHaveBeenCalledExactlyOnceWith('POST', undefined))
+  expect(submit).not.toHaveBeenCalled()
   expect(wrapper.findAll('h1').map((heading) => heading.text())).toEqual([
     "Votre justificatif d'étudiant",
   ])
@@ -238,13 +246,17 @@ it('dépose un premier justificatif après Études et poursuit vers le choix des
 })
 
 it('laisse reprendre les étapes sans renvoyer un justificatif déjà déposé', async () => {
-  const { wrapper, router, submit, button } = await openDashboard([documentFor('PENDING')], {
-    entry: 'student-verification',
-  })
+  const { wrapper, router, prepare, submit, button } = await openDashboard(
+    [documentFor('PENDING')],
+    {
+      entry: 'student-verification',
+    },
+  )
   await vi.waitFor(() => expect(wrapper.text()).toContain('Vous avez déjà déposé un justificatif.'))
   expect(wrapper.findComponent(BaseUpload).exists()).toBe(false)
   await button('Continuer').trigger('click')
   await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-services'))
+  expect(prepare).not.toHaveBeenCalled()
   expect(submit).not.toHaveBeenCalled()
 })
 
@@ -445,10 +457,13 @@ it('shows a loading error instead of breaking on an unreadable deposit date', as
   expect(wrapper.text()).not.toContain('Demandes précédentes')
 })
 
-it('donne accès au suivi depuis une connexion étudiante normale', async () => {
-  const { wrapper, router, openStatus, button } = await openDashboard([documentFor('APPROVED')], {
-    entry: 'login',
-  })
+it('does not wake the scanner on login, the identity step, the dashboard or a status check', async () => {
+  const { wrapper, router, openStatus, button, prepare } = await openDashboard(
+    [documentFor('APPROVED')],
+    {
+      entry: 'login',
+    },
+  )
   await wrapper.get<HTMLInputElement>('input[name="email"]').setValue('test@example.test')
   await wrapper.get<HTMLInputElement>('input[name="password"]').setValue('mot-de-passe-fictif')
   await wrapper.get('form').trigger('submit')
@@ -458,6 +473,7 @@ it('donne accès au suivi depuis une connexion étudiante normale', async () => 
   await wrapper.get('a[href="/compte/tableau-de-bord"]').trigger('click')
   await openStatus()
   await vi.waitFor(() => expect(wrapper.get('h1').text()).toBe('Justificatif accepté'))
+  expect(prepare).not.toHaveBeenCalled()
 })
 
 it('permet de quitter un refus après lecture du motif ou abandon du redépôt', async () => {
@@ -560,13 +576,15 @@ it.each([false, true])(
 )
 
 it('sends a first certificate explicitly and returns to the profile without entering onboarding', async () => {
-  const { wrapper, router, submit, fillDeposit } = await openDashboard([], {
+  const { wrapper, router, prepare, submit, fillDeposit } = await openDashboard([], {
     entry: 'student-profile',
     educations: [education],
   })
   await vi.waitFor(() => expect(wrapper.text()).toContain('Déposer mon justificatif'))
+  expect(prepare).not.toHaveBeenCalled()
   await wrapper.get('a[href="/compte/justificatif/depot?from=profile"]').trigger('click')
   await vi.waitFor(() => expect(wrapper.findComponent(BaseUpload).exists()).toBe(true))
+  await vi.waitFor(() => expect(prepare).toHaveBeenCalledExactlyOnceWith('POST', undefined))
   expect(wrapper.find('[aria-current="step"]').exists()).toBe(false)
   expect(wrapper.text()).not.toContain('Continuer')
   const file = await fillDeposit()
@@ -584,7 +602,7 @@ it('sends a first certificate explicitly and returns to the profile without ente
 
 it('links a missing education to the standalone study form and back to the deposit', async () => {
   const educations: IEducationDto[] = []
-  const { wrapper, router, button, submit } = await openDashboard([], { educations })
+  const { wrapper, router, button, prepare, submit } = await openDashboard([], { educations })
   await vi.waitFor(() => expect(wrapper.text()).toContain('Déposer mon justificatif'))
   await wrapper.get('a[href="/compte/justificatif/depot"]').trigger('click')
   await vi.waitFor(() => expect(button('Ajouter une formation')).toBeDefined())
@@ -593,10 +611,12 @@ it('links a missing education to the standalone study form and back to the depos
   expect(wrapper.get('h1').text()).toBe('Études')
   expect(wrapper.find('[aria-current="step"]').exists()).toBe(false)
   expect(button('Enregistrer')).toBeDefined()
+  expect(prepare).not.toHaveBeenCalled()
   educations.push(education)
   wrapper.getComponent(StudentEducationForm).vm.$emit('saved', education)
   await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-deposit'))
   await vi.waitFor(() => expect(wrapper.findComponent(BaseUpload).exists()).toBe(true))
+  await vi.waitFor(() => expect(prepare).toHaveBeenCalledExactlyOnceWith('POST', undefined))
   expect(submit).not.toHaveBeenCalled()
 })
 

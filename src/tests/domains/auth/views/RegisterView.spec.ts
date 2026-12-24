@@ -164,6 +164,9 @@ it.each([AccountRoleEnum.Student, AccountRoleEnum.Customer])(
     await flushPromises()
     expect(wrapper.text()).toContain('Nous avons envoyé un code à 6 chiffres à camille@example.fr.')
     expect(wrapper.text()).not.toContain('Compléter mon profil étudiant en attendant')
+    expect(fetchMock.mock.calls.map(([url]) => new URL(String(url)).pathname)).not.toContain(
+      '/api/student-verifications/prepare',
+    )
   },
 )
 
