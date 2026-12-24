@@ -4,7 +4,7 @@
       :label="label"
       variant="secondary"
       :disabled="disabled"
-      :aria-describedby="error ? errorId : undefined"
+      :aria-describedby="error ? errorId : describedBy"
       @click="openPicker"
     >
       <template v-if="$slots.icon" #icon-left><slot name="icon" /></template>
@@ -37,10 +37,13 @@ const props = defineProps<{
   formats: readonly { mimeType: string; label: string }[]
   maxSizeBytes: number
   capture?: 'user' | 'environment'
+  describedBy?: string
   disabled?: boolean
 }>()
-const emit = defineEmits<{ select: [file: globalThis.File] }>()
-const { accept, error, errorId, openPicker, selectFile } = useBaseUpload(props, (file) =>
-  emit('select', file),
+const emit = defineEmits<{ select: [file: globalThis.File]; invalid: [] }>()
+const { accept, error, errorId, openPicker, selectFile } = useBaseUpload(
+  props,
+  (file) => emit('select', file),
+  () => emit('invalid'),
 )
 </script>

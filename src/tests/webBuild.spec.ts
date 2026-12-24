@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { EventEmitter } from 'node:events'
-import { createLogger, resolveConfig, type ProxyOptions } from 'vite'
+import { build as compile, createLogger, resolveConfig, type ProxyOptions } from 'vite'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const logger = createLogger('silent')
@@ -56,6 +56,30 @@ describe('Web build configuration', () => {
     vi.stubEnv('VERCEL', '1')
     await expect(build()).rejects.toThrow('Vercel')
   })
+
+  it('ships only the offline API for document submission in the PROD rehearsal', async () => {
+    vi.stubEnv('GITHUB_ACTIONS', 'true')
+    vi.stubEnv('EPOLIA_WEB_TARGET', 'prod-simulation')
+    vi.stubEnv('VITE_API_URL', 'https://api.epolia.invalid')
+    vi.stubEnv('NODE_ENV', 'production')
+    const result = await compile({
+      configFile: 'vite.config.ts',
+      envFile: false,
+      customLogger: logger,
+      build: { write: false },
+    })
+    const code = [result]
+      .flat()
+      .flatMap((bundle) => {
+        if (!('output' in bundle)) throw new Error('Expected compiled website assets')
+        return bundle.output.flatMap((asset) => (asset.type === 'chunk' ? [asset.code] : []))
+      })
+      .join('\n')
+    expect(code.includes('https://api.epolia.invalid')).toBe(true)
+    expect(code.includes('/api/student-verifications')).toBe(true)
+    expect(code.includes('epolia-api-dev.onrender.com')).toBe(false)
+    expect(/https?:\/\/(localhost|127\.0\.0\.1):3000/.test(code)).toBe(false)
+  }, 60_000)
 
   it.each([undefined, 'prod', 'local'])('rejects a CI target of %s', async (target) => {
     vi.stubEnv('EPOLIA_WEB_TARGET', target)

@@ -86,6 +86,9 @@ it.each([
       ),
     )
     expect(auth.user?.roles).toEqual([role])
+    expect(request.mock.calls.map(([url]) => new URL(String(url)).pathname)).not.toContain(
+      '/api/student-verifications/prepare',
+    )
   },
 )
 

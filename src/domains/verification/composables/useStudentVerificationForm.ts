@@ -6,11 +6,14 @@ import {
   onMounted,
   onScopeDispose,
   ref,
+  useId,
   useTemplateRef,
   watch,
   type Ref,
 } from 'vue'
 import { submitStudentVerification } from '@/domains/verification/api/studentVerificationApi'
+import { useDocumentPhoto } from '@/domains/verification/composables/useDocumentPhoto'
+import { closedMessage, useDocumentScanner } from '@/domains/verification/composables/useDocumentScanner'
 import type { IStudentVerificationDto } from '@/domains/verification/models/dtos/studentVerification.dto'
 import { ApiError } from '@/shared/api/apiClient'
 import type { StepperStep } from '@/shared/components/BaseStepper.vue'
@@ -29,6 +32,7 @@ const criteria = [
   'ou carte étudiante 2026-2027',
   'Votre nom, l’établissement et l’année doivent être lisibles',
   `PDF, JPG ou PNG, ${formatFileSize(maxSizeBytes)} maximum`,
+  'Images fixes uniquement, jusqu’à 50 mégapixels',
 ]
 
 const parisDate = new Intl.DateTimeFormat('sv-SE', {
@@ -45,6 +49,11 @@ function validDate(value: string) {
 }
 
 const serverMessages = new Map([
+  ['STUDENT_DOCUMENT_CLOSED', closedMessage],
+  [
+    'STUDENT_DOCUMENT_SCAN_STARTING',
+    'Le contrôle de sécurité démarre. Réessayez dans quelques instants.',
+  ],
   [
     'STUDENT_DOCUMENT_DETECTED',
     'Ce fichier a été refusé par l’antivirus. Choisissez un autre document.',
@@ -57,7 +66,11 @@ const serverMessages = new Map([
     'STUDENT_DOCUMENT_STORAGE_UNAVAILABLE',
     'Le dépôt est temporairement indisponible. Réessayez dans quelques instants.',
   ],
-  ['STUDENT_DOCUMENT_TYPE_UNSUPPORTED', 'Choisissez un fichier PDF, JPG ou PNG valide.'],
+  ['STUDENT_DOCUMENT_BUSY', 'Plusieurs dépôts sont en cours. Réessayez dans quelques instants.'],
+  [
+    'STUDENT_DOCUMENT_TYPE_UNSUPPORTED',
+    'Choisissez un PDF valide ou une image JPG ou PNG fixe de 50 mégapixels maximum.',
+  ],
   ['PAYLOAD_TOO_LARGE', `Choisissez un fichier de ${formatFileSize(maxSizeBytes)} maximum.`],
   ['STUDENT_VERIFICATION_ALREADY_PENDING', 'Un justificatif est déjà en cours de vérification.'],
   [
@@ -81,6 +94,8 @@ export function useStudentVerificationForm(
   const heading = useTemplateRef<InstanceType<typeof BaseTitle>>('heading')
   const uploadOptions = useTemplateRef<HTMLDivElement>('uploadOptions')
   const selectedDocument = useTemplateRef<HTMLDivElement>('selectedDocument')
+  const fileErrorId = useId()
+  const selectionId = ref(0)
   const validFrom = ref('')
   const validUntil = ref('')
   const confirming = ref(false)
@@ -92,6 +107,8 @@ export function useStudentVerificationForm(
   }
   const attempted = ref(false)
   const submitting = ref(false)
+  const photo = useDocumentPhoto(file, maxSizeBytes)
+  const scanner = useDocumentScanner()
   // The document stays local until the student explicitly submits it.
   useStepDraft({
     changes: () => (file.value || validFrom.value || validUntil.value ? 'unsent' : null),
@@ -117,6 +134,7 @@ export function useStudentVerificationForm(
   const fileError = computed(() => {
     const selected = file.value
     if (!selected) return attempted.value ? 'Choisissez un justificatif.' : undefined
+    if (photo.photoError.value) return photo.photoError.value
     if (
       selected.size === 0 ||
       selected.size > maxSizeBytes ||
@@ -145,21 +163,28 @@ export function useStudentVerificationForm(
   const canSubmit = computed(
     () =>
       !!props.educationId &&
-      !!file.value &&
+      !!photo.selectedFile.value &&
+      !photo.preparing.value &&
       !fileError.value &&
       startDateValid.value &&
       endDateValid.value &&
       !endError.value,
   )
 
-  watch([file, validFrom, validUntil, () => props.educationId], () => {
+  watch([photo.selectedFile, validFrom, validUntil, () => props.educationId], () => {
     error.value = ''
   })
   watch(validUntil, () => {
     expiredError.value = false
   })
+  watch(photo.photoError, async (message) => {
+    await nextTick()
+    if (message) uploadOptions.value?.querySelector('button')?.focus()
+    else selectedDocument.value?.focus()
+  })
 
   async function selectFile(selection: File) {
+    selectionId.value++
     file.value = selection
     await nextTick()
     selectedDocument.value?.focus()
@@ -172,9 +197,9 @@ export function useStudentVerificationForm(
   }
 
   async function submit() {
-    if (submitting.value) return
+    if (submitting.value || scanner.waiting.value || scanner.retry.value) return
     attempted.value = true
-    const document = file.value
+    const document = photo.selectedFile.value
     if (!document || !canSubmit.value) {
       if (!props.educationId) {
         error.value = 'Choisissez la formation concernée.'
@@ -195,15 +220,21 @@ export function useStudentVerificationForm(
     error.value = ''
     submitting.value = true
     try {
-      const verification = await submitStudentVerification(
-        document,
-        {
-          educationId: props.educationId,
-          validFrom: validFrom.value,
-          validUntil: validUntil.value,
-        },
-        signal,
+      const submission = {
+        educationId: props.educationId,
+        validFrom: validFrom.value,
+        validUntil: validUntil.value,
+      }
+      if (!(await scanner.prepare()) || signal.aborted) return
+      if (
+        document !== photo.selectedFile.value ||
+        !canSubmit.value ||
+        submission.educationId !== props.educationId ||
+        submission.validFrom !== validFrom.value ||
+        submission.validUntil !== validUntil.value
       )
+        return
+      const verification = await submitStudentVerification(document, submission, signal)
       if (!signal.aborted) onSubmitted(verification)
     } catch (cause) {
       if (signal.aborted) return
@@ -241,6 +272,11 @@ export function useStudentVerificationForm(
   }
 
   return {
+    ...photo,
+    scannerNotice: scanner.notice,
+    scannerWaiting: scanner.waiting,
+    scannerRetry: scanner.retry,
+    prepareScanner: scanner.prepare,
     confirming,
     editDocument,
     currentStepId,
@@ -253,6 +289,8 @@ export function useStudentVerificationForm(
     validUntil,
     fileLabel,
     fileError,
+    fileErrorId,
+    selectionId,
     startError,
     endError,
     canSubmit,

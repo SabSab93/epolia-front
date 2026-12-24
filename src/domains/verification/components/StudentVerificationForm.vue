@@ -2,13 +2,16 @@
   <EducationChangeConfirmation
     v-if="confirming && replacement && file"
     :proposal="replacement"
-    :filename="file.name"
+    :filename="useReduced ? file.name + ' (version allégée)' : file.name"
     :valid-from="validFrom"
     :valid-until="validUntil"
     :submitting="submitting"
+    :scanner-blocked="scannerWaiting || scannerRetry"
     @edit="editDocument"
     @submit="submit"
-  />
+  >
+    <ScannerNotice :message="scannerNotice" :retry="scannerRetry" @retry="prepareScanner" />
+  </EducationChangeConfirmation>
   <component
     :is="embedded ? 'div' : 'main'"
     v-else
@@ -57,7 +60,7 @@
 
         <section aria-label="Votre document" class="flex flex-col gap-epolia-sm">
           <BaseTitle level="h2">Votre document</BaseTitle>
-          <BaseCard v-if="file" class="border-epolia-primary p-epolia-sm">
+          <BaseCard v-if="file && !fileError" class="border-epolia-primary p-epolia-sm">
             <div ref="selectedDocument" tabindex="-1" class="flex items-center gap-epolia-sm">
               <span
                 class="grid size-12 shrink-0 place-items-center rounded-epolia bg-epolia-secondary-hover text-epolia-primary"
@@ -83,30 +86,89 @@
                 <template #icon-left><BaseIcon :icon="IconDelete" :size="20" /></template>
               </BaseButton>
             </div>
+            <template v-if="previewUrl">
+              <BaseCheckbox
+                v-if="reduced"
+                v-model="useReduced"
+                :label="`Envoyer la version allégée (${formatFileSize(reduced.size)})`"
+                help="Vérifiez que le texte et les codes restent lisibles. Décochez pour garder l’original."
+                :disabled="submitting"
+              />
+              <BaseButton
+                :label="useReduced ? 'Voir la version allégée' : 'Voir l’original'"
+                variant="secondary"
+                :disabled="submitting"
+                @click="previewOpen = true"
+              />
+              <BaseModal
+                v-model:open="previewOpen"
+                :title="useReduced ? 'Version allégée' : 'Image originale'"
+                description="Vérifiez votre nom, l’établissement, l’année universitaire et les codes."
+              >
+                <BaseButton
+                  :label="zoomed ? 'Ajuster à l’écran' : 'Agrandir'"
+                  variant="secondary"
+                  @click="zoomed = !zoomed"
+                />
+                <div
+                  role="region"
+                  aria-label="Aperçu du justificatif"
+                  :tabindex="zoomed ? 0 : undefined"
+                  class="mt-epolia-sm max-h-[55dvh] overflow-auto focus-visible:outline-2 focus-visible:outline-epolia-focus"
+                >
+                  <img
+                    :src="previewUrl"
+                    :class="zoomed ? 'w-[250%] max-w-none' : 'w-full'"
+                    alt="Justificatif sélectionné pour l’envoi"
+                    @error="invalidPhoto"
+                  />
+                </div>
+              </BaseModal>
+            </template>
           </BaseCard>
+          <p role="status" class="text-epolia-body-small" :class="{ 'sr-only': !photoStatus }">
+            {{ photoStatus }}
+          </p>
           <div ref="uploadOptions" class="flex flex-wrap gap-epolia-xs">
+            <BaseButton
+              v-if="fileError && useReduced"
+              label="Choisir l’original"
+              variant="secondary"
+              :aria-describedby="fileErrorId"
+              :disabled="submitting"
+              @click="useOriginal"
+            />
             <BaseUpload
-              v-if="!file"
+              v-if="!file || fileError"
+              :described-by="fileError ? fileErrorId : undefined"
               label="Choisir un fichier"
               :formats="formats"
               :max-size-bytes="maxSizeBytes"
               :disabled="submitting"
               @select="selectFile"
+              @invalid="removeFile"
             >
               <template #icon><BaseIcon :icon="IconAttachment" :size="20" /></template>
             </BaseUpload>
             <BaseUpload
-              label="Prendre une photo"
+              :key="selectionId"
+              :label="file && !fileError ? 'Remplacer par une photo' : 'Prendre une photo'"
               :formats="photoFormats"
               :max-size-bytes="maxSizeBytes"
               capture="environment"
               :disabled="submitting"
               @select="selectFile"
+              @invalid="removeFile"
             >
               <template #icon><BaseIcon :icon="IconCamera" :size="20" /></template>
             </BaseUpload>
           </div>
-          <p v-if="fileError" role="alert" class="text-epolia-body-small text-epolia-error">
+          <p
+            v-if="fileError"
+            :id="fileErrorId"
+            role="alert"
+            class="text-epolia-body-small text-epolia-error"
+          >
             {{ fileError }}
           </p>
           <p class="text-epolia-body-small text-epolia-text-secondary">
@@ -154,6 +216,7 @@
           </div>
         </BaseCard>
 
+        <ScannerNotice :message="scannerNotice" :retry="scannerRetry" @retry="prepareScanner" />
         <BaseAlert
           :message="error"
           variant="error"
@@ -164,7 +227,7 @@
           :label="submitLabel ?? 'Continuer'"
           type="submit"
           class="w-full"
-          :disabled="!canSubmit"
+          :disabled="!canSubmit || scannerWaiting || scannerRetry"
           :loading="submitting"
         />
       </form>
@@ -175,6 +238,7 @@
 <script setup lang="ts">
 import type { IEducationChangeDto } from '@/domains/studies/models/dtos/education.dto'
 import EducationChangeConfirmation from '@/domains/verification/components/EducationChangeConfirmation.vue'
+import ScannerNotice from '@/domains/verification/components/ScannerNotice.vue'
 import StudentProfileHeader from '@/domains/profile/components/StudentProfileHeader.vue'
 import IconAttachment from '~icons/material-symbols/attach-file'
 import IconCamera from '~icons/material-symbols/photo-camera-outline'
@@ -188,6 +252,9 @@ import type { IStudentVerificationDto } from '@/domains/verification/models/dtos
 import BaseAlert from '@/shared/components/BaseAlert.vue'
 import BaseButton from '@/shared/components/BaseButton.vue'
 import BaseCard from '@/shared/components/BaseCard.vue'
+import BaseCheckbox from '@/shared/components/BaseCheckbox.vue'
+import BaseModal from '@/shared/components/BaseModal.vue'
+import { formatFileSize } from '@/shared/lib/formatFileSize'
 import BaseIcon from '@/shared/components/BaseIcon.vue'
 import BaseInput from '@/shared/components/BaseInput.vue'
 import BaseStepper, { type StepperStep } from '@/shared/components/BaseStepper.vue'
@@ -218,7 +285,21 @@ const {
   validFrom,
   validUntil,
   fileLabel,
+  reduced,
+  useReduced,
+  photoStatus,
+  scannerNotice,
+  scannerWaiting,
+  scannerRetry,
+  prepareScanner,
+  zoomed,
+  invalidPhoto,
+  useOriginal,
+  previewUrl,
+  previewOpen,
   fileError,
+  fileErrorId,
+  selectionId,
   startError,
   endError,
   confirming,
