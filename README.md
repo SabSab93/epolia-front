@@ -38,7 +38,7 @@ Voir [les conventions UI](docs/design-system.md).
 npm install
 ```
 
-Copier les variables d'environnement d'exemple si necessaire :
+Si le fichier `.env` n’existe pas encore, copier l’exemple puis [choisir l’API](#choisir-lapi-pour-npm-run-dev).
 
 ```sh
 cp .env.example .env
@@ -73,7 +73,7 @@ npm run test
 ## Build
 
 ```sh
-npm run build
+VITE_API_URL=http://localhost:3000 npm run build
 ```
 
 ## Storybook
@@ -89,7 +89,7 @@ Le build Vite produit les fichiers web dans `dist`, utilise ensuite par
 Capacitor.
 
 ```sh
-npm run cap:sync
+VITE_API_URL=http://localhost:3000 npm run cap:sync
 npm run cap:open:android
 npm run cap:open:ios
 ```
@@ -105,6 +105,23 @@ Les plugins natifs seront ajoutes uniquement au moment des features qui en ont
 besoin.
 
 ## Variables d'environnement
+
+### Choisir l’API pour `npm run dev`
+
+Dans `.env`, garder une seule ligne active. Par défaut, le site sur le Mac
+utilise les mêmes données que le site DEV. Toute modification est partagée.
+
+```dotenv
+VITE_API_URL=https://epolia-api-dev.onrender.com
+# VITE_API_URL=http://localhost:3000
+```
+
+Pour isoler un test, déplacer le `#` sur la ligne Render, lancer le Back local
+avec sa base locale, puis relancer `npm run dev`. Se reconnecter après le
+changement d’API. Les sessions restent séparées.
+
+En mode DEV, Vite relaie uniquement les appels `/api/` vers l’API de test.
+Les sites hébergés continuent à joindre leur API directement.
 
 ### Compilation locale
 

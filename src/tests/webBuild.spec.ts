@@ -1,5 +1,6 @@
 // @vitest-environment node
-import { createLogger, resolveConfig } from 'vite'
+import { EventEmitter } from 'node:events'
+import { createLogger, resolveConfig, type ProxyOptions } from 'vite'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const logger = createLogger('silent')
@@ -27,7 +28,9 @@ describe('Web build configuration', () => {
 
   it.each(['dev', 'pp'])('identifies the %s build in CI and on Vercel', async (target) => {
     vi.stubEnv('EPOLIA_WEB_TARGET', target)
-    await build()
+    const config = await build()
+    expect(config.server.proxy).toBeUndefined()
+    expect(config.define?.['import.meta.env.EPOLIA_SHARED_DEV']).toBeUndefined()
     expect(log).toHaveBeenCalledWith(
       expect.stringContaining(`commit=${'a'.repeat(40)} target=${target}`),
     )
@@ -111,4 +114,59 @@ describe('Web build configuration', () => {
     vi.stubEnv('VITE_API_URL', 'https://production.example')
     await expect(build()).rejects.toThrow('VITE_API_URL')
   })
+})
+
+describe('Development API routing', () => {
+  afterEach(() => vi.unstubAllEnvs())
+
+  const serve = (mode = 'development', preview = false) =>
+    resolveConfig(
+      { configFile: 'vite.config.ts', mode, envDir: 'src/tests', customLogger: logger },
+      'serve',
+      mode,
+      'development',
+      preview,
+    )
+
+  it('only proxies the shared API from the development server', async () => {
+    const target = 'https://epolia-api-dev.onrender.com'
+    vi.stubEnv('VITE_API_URL', target)
+    const config = await serve()
+    expect(config.define?.['import.meta.env.EPOLIA_SHARED_DEV']).toBe('true')
+    expect(config.server.proxy).toEqual({
+      '/api/': expect.objectContaining({ target, changeOrigin: true }),
+    })
+    expect((await serve('development', true)).server.proxy).toBeUndefined()
+    expect((await serve('test')).server.proxy).toBeUndefined()
+  })
+
+  it('uses shared DEV by default without forwarding browser cookies', async () => {
+    vi.stubEnv('VITE_API_URL', undefined)
+    const config = await serve()
+    const proxy = config.server.proxy?.['/api/'] as ProxyOptions
+    expect(proxy.target).toBe('https://epolia-api-dev.onrender.com')
+    const events = new EventEmitter()
+    proxy.configure?.(events as Parameters<NonNullable<ProxyOptions['configure']>>[0], proxy)
+    const removeHeader = vi.fn()
+    events.emit('proxyReq', { removeHeader })
+    expect(removeHeader).toHaveBeenCalledWith('cookie')
+    const headers = { 'set-cookie': ['example=value'], 'content-type': 'application/json' }
+    events.emit('proxyRes', { headers })
+    expect(headers).toEqual({ 'content-type': 'application/json' })
+  })
+
+  it('connects directly to the local backend when selected', async () => {
+    vi.stubEnv('VITE_API_URL', 'http://localhost:3000')
+    const config = await serve()
+    expect(config.server.proxy).toBeUndefined()
+    expect(config.define?.['import.meta.env.EPOLIA_SHARED_DEV']).toBeUndefined()
+  })
+
+  it.each(['', 'https://epolia-api-dev.onrender.com.example', 'http://localhost:3000@example.org'])(
+    'rejects unexpected API targets (%s)',
+    async (api) => {
+      vi.stubEnv('VITE_API_URL', api)
+      await expect(serve()).rejects.toThrow('VITE_API_URL')
+    },
+  )
 })

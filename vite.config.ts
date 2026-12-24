@@ -3,7 +3,7 @@ import vue from '@vitejs/plugin-vue'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath, URL } from 'node:url'
 import Icons from 'unplugin-icons/vite'
-import { defineConfig, type Plugin } from 'vite'
+import { defineConfig, loadEnv, type Plugin } from 'vite'
 
 const testApi = 'https://epolia-api-dev.onrender.com'
 const webProjects = new Map([
@@ -44,6 +44,41 @@ function readVersion(path: string): string {
 
 const appVersion = readVersion('./package.json')
 
+// Keep the shared API behind the local Vite origin only during development.
+const devApiPlugin: Plugin = {
+  name: 'epolia:dev-api',
+  apply: (_, { command, mode, isPreview }) =>
+    command === 'serve' && mode === 'development' && !isPreview,
+  config({ envDir }) {
+    const { VITE_API_URL: api = testApi } = loadEnv(
+      'development',
+      envDir || process.cwd(),
+      'VITE_API_URL',
+    )
+    if (api === 'http://localhost:3000' || api === 'http://localhost:3000/') return
+    if (api !== testApi && api !== testApi + '/') {
+      throw new Error('VITE_API_URL must point to the Epolia DEV API or http://localhost:3000.')
+    }
+    return {
+      define: { 'import.meta.env.EPOLIA_SHARED_DEV': 'true' },
+      server: {
+        proxy: {
+          '/api/': {
+            target: testApi,
+            changeOrigin: true,
+            configure(proxy) {
+              proxy.on('proxyReq', (request) => request.removeHeader('cookie'))
+              proxy.on('proxyRes', (response) => {
+                delete response.headers['set-cookie']
+              })
+            },
+          },
+        },
+      },
+    }
+  },
+}
+
 const checkApiUrlPlugin: Plugin = {
   name: 'epolia:check-api-url',
   apply: 'build',
@@ -77,7 +112,7 @@ const checkApiUrlPlugin: Plugin = {
 
 export default defineConfig({
   define: { 'import.meta.env.APP_VERSION': JSON.stringify(appVersion) },
-  plugins: [vue(), tailwindcss(), Icons({ compiler: 'vue3' }), checkApiUrlPlugin],
+  plugins: [vue(), tailwindcss(), Icons({ compiler: 'vue3' }), devApiPlugin, checkApiUrlPlugin],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
