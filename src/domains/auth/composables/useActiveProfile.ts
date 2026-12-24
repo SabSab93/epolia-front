@@ -3,7 +3,9 @@ import { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
 import type { AuthUserType } from '@/domains/auth/models/types/authUser.type'
 
 // Only the non-default choice needs to survive a reload of this tab.
-const customerKey = 'epolia.customer-profile'
+const customerKey = import.meta.env.EPOLIA_SHARED_DEV
+  ? 'epolia.dev.customer-profile'
+  : 'epolia.customer-profile'
 
 function readCustomerId() {
   try {

@@ -35,6 +35,19 @@ describe('session token storage', () => {
     expect(sessionStorage.length).toBe(0)
   })
 
+  it('does not reuse or erase a local token when switching to shared DEV', async () => {
+    await writeAccessToken('local-token')
+    vi.stubEnv('EPOLIA_SHARED_DEV', 'true')
+    vi.resetModules()
+    const dev = await import('@/domains/auth/stores/sessionStorage')
+    expect(await dev.readAccessToken()).toBeNull()
+    await dev.writeAccessToken('dev-token')
+    expect(await readAccessToken()).toBe('local-token')
+    expect(await dev.readAccessToken()).toBe('dev-token')
+    await dev.writeAccessToken(null)
+    expect(await readAccessToken()).toBe('local-token')
+  })
+
   it.each([true, false])(
     'keeps the web session in the browser session storage only (DEV=%s)',
     async (dev) => {

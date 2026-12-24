@@ -12,9 +12,14 @@ const config: StorybookConfig = {
     },
   },
   viteFinal(config) {
-    // Storybook never calls the API: drop the VITE_API_URL check of the app build.
+    // Storybook does not need the application API or its build checks.
     const plugins = (config.plugins ?? []).filter(
-      (plugin) => !(plugin && 'name' in plugin && plugin.name === 'epolia:check-api-url'),
+      (plugin) =>
+        !(
+          plugin &&
+          'name' in plugin &&
+          ['epolia:check-api-url', 'epolia:dev-api'].includes(plugin.name)
+        ),
     )
 
     return mergeConfig(

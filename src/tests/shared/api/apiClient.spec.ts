@@ -3,9 +3,23 @@ import { ApiError, apiBaseUrl, apiFetch } from '@/shared/api/apiClient'
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
 })
 
 describe('apiFetch', () => {
+  it('routes shared DEV requests through the local server only when the proxy is active', async () => {
+    vi.stubEnv('VITE_API_URL', 'https://epolia-api-dev.onrender.com')
+    vi.stubEnv('EPOLIA_SHARED_DEV', 'true')
+    vi.resetModules()
+    const proxied = await import('@/shared/api/apiClient')
+    expect(proxied.createApiUrl('/api/auth/me').origin).toBe(window.location.origin)
+    vi.stubEnv('EPOLIA_SHARED_DEV', undefined)
+    vi.stubEnv('VITE_API_URL', 'http://localhost:3000')
+    vi.resetModules()
+    const local = await import('@/shared/api/apiClient')
+    expect(local.createApiUrl('/api/auth/me').origin).toBe('http://localhost:3000')
+  })
+
   it('uses the API base URL and preserves request options and headers', async () => {
     const response = new Response('{"ok":true}', { status: 200 })
     const fetchMock = vi.fn().mockResolvedValue(response)

@@ -1,7 +1,9 @@
 import { KeychainAccess, SecureStorage } from '@aparajita/capacitor-secure-storage'
 import { Capacitor } from '@capacitor/core'
 
-const tokenKey = 'epolia.access-token'
+const tokenKey = import.meta.env.EPOLIA_SHARED_DEV
+  ? 'epolia.dev.access-token'
+  : 'epolia.access-token'
 
 export async function readAccessToken(): Promise<string | null> {
   if (Capacitor.isNativePlatform()) {
