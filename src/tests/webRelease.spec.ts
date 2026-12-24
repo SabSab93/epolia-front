@@ -173,6 +173,64 @@ it.each(['dev-221-rc0', 'pp-v1.1.0-rc1'])('validates %s independently on its own
   const output = readFileSync(join(cwd, 'out'), 'utf8')
   expect(output).toContain('commit=' + commit)
   expect(output.includes('publish_pp=true')).toBe(tag.startsWith('pp-'))
+  const version = output.match(/^version=(.*)$/m)?.[1]
+  expect(version).toBe('1.1.0')
+  const target = tag.split('-')[0]
+  const site = join(cwd, target, '.vercel/output')
+  mkdirSync(join(site, 'static'), { recursive: true })
+  writeFileSync(
+    join(site, 'static/index.html'),
+    '<meta name="application-version" content="1.1.0">',
+  )
+  const result = prepareSite(target, version)
+  expect(result.status, result.stderr).toBe(0)
+  expect(JSON.parse(readFileSync(join(site, 'config.json'), 'utf8'))).toEqual({
+    version: 3,
+    routes: [{ handle: 'filesystem' }, { src: '/.*', dest: '/index.html' }],
+  })
+  const report = readFileSync(join(cwd, 'summary'), 'utf8')
+  expect(report).toContain(`project epolia-${target}, site artifact 1234`)
+  if (target === 'dev') expect(report).toContain('No Vercel login or deployment')
+})
+
+function prepareSite(target: string, version?: string) {
+  return spawnSync(process.execPath, [resolve('scripts/prepare-web-site.mjs')], {
+    cwd,
+    encoding: 'utf8',
+    env: {
+      ...env,
+      TARGET: target,
+      APP_VERSION: version,
+      RUNNER_TEMP: cwd,
+      GITHUB_STEP_SUMMARY: 'summary',
+    },
+  })
+}
+
+it('blocks missing or mismatched DEV files and never prepares PROD for Vercel', () => {
+  const site = join(cwd, 'dev/.vercel/output')
+  rmSync(site, { recursive: true, force: true })
+  expect(prepareSite('dev', '1.1.0').status).not.toBe(0)
+  mkdirSync(join(site, 'static'), { recursive: true })
+  writeFileSync(
+    join(site, 'static/index.html'),
+    '<meta name="application-version" content="1.0.2">',
+  )
+  expect(prepareSite('dev', '1.1.0').stderr).toContain('Unexpected site version')
+  expect(existsSync(join(site, 'config.json'))).toBe(false)
+  expect(prepareSite('prod', '1.1.0').stderr).toContain('Unexpected Vercel target')
+})
+
+it('only rehearses DEV with the same artifact, run attempt and working API', () => {
+  const tag = 'dev-221-rc0'
+  expect(run('identify', tag).status).toBe(0)
+  expect(run('plan', tag, { artifact: '' }).stderr).toContain('Missing DEV site artifact')
+  expect(run('plan', tag).status).toBe(0)
+  expect(run('apply', tag, { artifact: '333' }).stderr).toContain('Plan changed')
+  expect(run('apply', tag, { attempt: '2' }).stderr).toContain('Plan changed')
+  expect(run('apply', tag, { failure: 'cors' }).stderr).toContain('CORS denied')
+  expect(run('apply', tag).status).toBe(0)
+  expect(readFileSync(join(cwd, 'out'), 'utf8')).not.toContain('publish_')
 })
 
 it('only authorizes the checked artifact of a protected PP push', () => {
