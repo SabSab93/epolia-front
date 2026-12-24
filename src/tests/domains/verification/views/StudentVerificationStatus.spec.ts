@@ -203,6 +203,8 @@ async function openDashboard(
     await wrapper.get<HTMLInputElement>('input[name="validFrom"]').setValue('2099-09-01')
     expect(wrapper.get<HTMLButtonElement>('button[type="submit"]').element.disabled).toBe(true)
     await wrapper.get<HTMLInputElement>('input[name="validUntil"]').setValue('2099-09-30')
+    // The form can be filled while the authenticated availability check is pending.
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Le contrôle est prêt'))
     return file
   }
   return { wrapper, router, submit, request, openStatus, button, fillDeposit }
