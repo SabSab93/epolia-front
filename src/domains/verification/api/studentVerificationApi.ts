@@ -91,6 +91,19 @@ export async function loadStudentVerificationHistory(
   }
 }
 
+export async function prepareStudentVerification(activity: boolean, signal: AbortSignal) {
+  const response = await useAuthStore().authenticatedFetch(`${path}/prepare`, {
+    method: activity ? 'POST' : 'GET',
+    signal,
+  })
+  const data: unknown = await response.json()
+  if (isRecord(data)) {
+    if (response.status === 200 && data.status === 'ready') return true
+    if (response.status === 202 && data.status === 'starting') return false
+  }
+  throw new Error(unexpectedResponse)
+}
+
 export async function submitStudentVerification(
   file: File,
   { educationId, validFrom, validUntil }: IStudentVerificationSubmissionDto,

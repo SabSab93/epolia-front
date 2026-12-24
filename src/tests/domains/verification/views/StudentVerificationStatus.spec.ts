@@ -142,6 +142,8 @@ async function openDashboard(
           school: actions?.school,
           services: actions?.services,
         })
+      case '/api/student-verifications/prepare':
+        return Response.json({ status: 'ready' })
       case '/api/student-verifications/me':
         if (history[0]?.status === 'PENDING' && pendingStatusResponse) {
           await pendingStatusResponse

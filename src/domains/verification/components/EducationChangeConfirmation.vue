@@ -31,9 +31,11 @@
         variant="warning"
         message="Après l’envoi, votre profil sera masqué. Les nouvelles demandes seront suspendues. Vos missions en cours continuent."
       />
+      <slot />
       <div class="grid gap-epolia-xs">
         <BaseButton
           label="Envoyer le justificatif"
+          :disabled="scannerBlocked"
           :loading="submitting"
           @click="$emit('submit')"
         />
@@ -64,6 +66,7 @@ defineProps<{
   validFrom: string
   validUntil: string
   submitting: boolean
+  scannerBlocked: boolean
 }>()
 defineEmits<{ edit: []; submit: [] }>()
 const heading = useTemplateRef<InstanceType<typeof BaseTitle>>('heading')

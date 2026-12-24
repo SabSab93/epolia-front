@@ -13,6 +13,7 @@ import {
 } from 'vue'
 import { submitStudentVerification } from '@/domains/verification/api/studentVerificationApi'
 import { useDocumentPhoto } from '@/domains/verification/composables/useDocumentPhoto'
+import { closedMessage, useDocumentScanner } from '@/domains/verification/composables/useDocumentScanner'
 import type { IStudentVerificationDto } from '@/domains/verification/models/dtos/studentVerification.dto'
 import { ApiError } from '@/shared/api/apiClient'
 import type { StepperStep } from '@/shared/components/BaseStepper.vue'
@@ -48,6 +49,11 @@ function validDate(value: string) {
 }
 
 const serverMessages = new Map([
+  ['STUDENT_DOCUMENT_CLOSED', closedMessage],
+  [
+    'STUDENT_DOCUMENT_SCAN_STARTING',
+    'Le contrôle de sécurité démarre. Réessayez dans quelques instants.',
+  ],
   [
     'STUDENT_DOCUMENT_DETECTED',
     'Ce fichier a été refusé par l’antivirus. Choisissez un autre document.',
@@ -102,6 +108,7 @@ export function useStudentVerificationForm(
   const attempted = ref(false)
   const submitting = ref(false)
   const photo = useDocumentPhoto(file, maxSizeBytes)
+  const scanner = useDocumentScanner()
   // The document stays local until the student explicitly submits it.
   useStepDraft({
     changes: () => (file.value || validFrom.value || validUntil.value ? 'unsent' : null),
@@ -190,7 +197,7 @@ export function useStudentVerificationForm(
   }
 
   async function submit() {
-    if (submitting.value) return
+    if (submitting.value || scanner.waiting.value || scanner.retry.value) return
     attempted.value = true
     const document = photo.selectedFile.value
     if (!document || !canSubmit.value) {
@@ -213,15 +220,21 @@ export function useStudentVerificationForm(
     error.value = ''
     submitting.value = true
     try {
-      const verification = await submitStudentVerification(
-        document,
-        {
-          educationId: props.educationId,
-          validFrom: validFrom.value,
-          validUntil: validUntil.value,
-        },
-        signal,
+      const submission = {
+        educationId: props.educationId,
+        validFrom: validFrom.value,
+        validUntil: validUntil.value,
+      }
+      if (!(await scanner.prepare()) || signal.aborted) return
+      if (
+        document !== photo.selectedFile.value ||
+        !canSubmit.value ||
+        submission.educationId !== props.educationId ||
+        submission.validFrom !== validFrom.value ||
+        submission.validUntil !== validUntil.value
       )
+        return
+      const verification = await submitStudentVerification(document, submission, signal)
       if (!signal.aborted) onSubmitted(verification)
     } catch (cause) {
       if (signal.aborted) return
@@ -260,6 +273,10 @@ export function useStudentVerificationForm(
 
   return {
     ...photo,
+    scannerNotice: scanner.notice,
+    scannerWaiting: scanner.waiting,
+    scannerRetry: scanner.retry,
+    prepareScanner: scanner.prepare,
     confirming,
     editDocument,
     currentStepId,

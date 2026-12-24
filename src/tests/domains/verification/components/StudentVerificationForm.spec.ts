@@ -1,16 +1,21 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import StudentVerificationForm from '@/domains/verification/components/StudentVerificationForm.vue'
-import { submitStudentVerification } from '@/domains/verification/api/studentVerificationApi'
+import {
+  prepareStudentVerification,
+  submitStudentVerification,
+} from '@/domains/verification/api/studentVerificationApi'
 import { ApiError } from '@/shared/api/apiClient'
 
 vi.mock('@/domains/verification/api/studentVerificationApi', () => ({
   submitStudentVerification: vi.fn(),
+  prepareStudentVerification: vi.fn(),
 }))
 
 enableAutoUnmount(afterEach)
 
 beforeEach(() => {
+  vi.mocked(prepareStudentVerification).mockReset().mockResolvedValue(true)
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date('2026-12-03T23:15:00Z'))
 })
@@ -353,4 +358,105 @@ it('rend le focus à la date de fin après un refus du serveur pour une date éc
   expect(end.element.disabled).toBe(false)
   expect(document.activeElement).toBe(end.element)
   expect(submit.element.disabled).toBe(true)
+})
+
+function useScannerClock() {
+  vi.useRealTimers()
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  vi.setSystemTime(new Date('2026-12-03T11:00:00Z'))
+}
+
+it('prepares on entry and only polls until ready, without submitting the local file', async () => {
+  useScannerClock()
+  const check = vi.mocked(prepareStudentVerification)
+  check.mockResolvedValueOnce(false)
+  const { wrapper, submit } = await filledForm(pdf())
+  expect(submit.element.disabled).toBe(true)
+  expect(wrapper.text()).toContain('Votre fichier reste sur cet appareil')
+  await wrapper.get('form').trigger('submit')
+  expect(check).toHaveBeenCalledOnce()
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(check.mock.calls.map(([activity]) => activity)).toEqual([true, false])
+  expect(wrapper.text()).toContain('Le contrôle est prêt')
+  expect(submit.element.disabled).toBe(false)
+  expect(submitStudentVerification).not.toHaveBeenCalled()
+})
+
+it('preserves the form and focus when retrying after the Paris opening time', async () => {
+  const check = vi.mocked(prepareStudentVerification)
+  check.mockRejectedValueOnce(new ApiError(503, 'Closed', 'STUDENT_DOCUMENT_CLOSED'))
+  const { wrapper, submit, end } = await filledForm(pdf())
+  expect(wrapper.text()).toContain('de 8 h à 21 h, heure de Paris')
+  expect(submit.element.disabled).toBe(true)
+  const retry = wrapper
+    .findAll('button')
+    .find((button) => button.text() === 'Réessayer le contrôle')!
+  retry.element.focus()
+  await retry.trigger('click')
+  await flushPromises()
+  expect(document.activeElement?.textContent).toContain('Le contrôle est prêt')
+  expect(wrapper.text()).toContain('certificat-fictif.pdf')
+  expect(end.element.value).toBe('2027-06-30')
+  expect(submit.element.disabled).toBe(false)
+  expect(submitStudentVerification).not.toHaveBeenCalled()
+})
+
+it('stops polling after three minutes and cancels outstanding requests on unmount', async () => {
+  useScannerClock()
+  const check = vi.mocked(prepareStudentVerification).mockResolvedValue(false)
+  const { wrapper } = await filledForm(pdf())
+  await vi.advanceTimersByTimeAsync(180_000)
+  expect(check.mock.calls[0][1].aborted).toBe(true)
+  expect(wrapper.text()).toContain('Votre fichier n’a pas été envoyé')
+  const count = check.mock.calls.length
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(check).toHaveBeenCalledTimes(count)
+  await wrapper
+    .findAll('button')
+    .find((button) => button.text() === 'Réessayer le contrôle')!
+    .trigger('click')
+  wrapper.unmount()
+  expect(check.mock.calls.at(-1)![1].aborted).toBe(true)
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(check).toHaveBeenCalledTimes(count + 1)
+  expect(submitStudentVerification).not.toHaveBeenCalled()
+})
+
+it('requires a new confirmation after the scanner sleeps during a school change', async () => {
+  useScannerClock()
+  const check = vi.mocked(prepareStudentVerification)
+  const { wrapper } = await filledForm(pdf())
+  await wrapper.setProps({
+    replacement: { id: 'education-test', title: 'School', school: null, services: [] },
+  })
+  await wrapper.get('form').trigger('submit')
+  const send = () =>
+    wrapper.findAll('button').find((button) => button.text() === 'Envoyer le justificatif')!
+  check.mockResolvedValueOnce(false)
+  await send().trigger('click')
+  await flushPromises()
+  expect(send().element.disabled).toBe(true)
+  expect(wrapper.text()).toContain('Votre fichier reste sur cet appareil')
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(send().element.disabled).toBe(false)
+  expect(wrapper.text()).toContain('Vous pouvez confirmer l’envoi')
+  expect(submitStudentVerification).not.toHaveBeenCalled()
+  await send().trigger('click')
+  await flushPromises()
+  expect(submitStudentVerification).toHaveBeenCalledOnce()
+})
+
+it('discards a late readiness reply after the chosen document changes', async () => {
+  const { wrapper } = await filledForm(pdf())
+  let ready!: (value: boolean) => void
+  vi.mocked(prepareStudentVerification).mockReturnValueOnce(
+    new Promise((resolve) => {
+      ready = resolve
+    }),
+  )
+  await wrapper.get('form').trigger('submit')
+  await wrapper.setProps({ modelValue: pdf() })
+  ready(true)
+  await flushPromises()
+  expect(submitStudentVerification).not.toHaveBeenCalled()
 })

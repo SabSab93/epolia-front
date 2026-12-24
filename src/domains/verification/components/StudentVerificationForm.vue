@@ -6,9 +6,12 @@
     :valid-from="validFrom"
     :valid-until="validUntil"
     :submitting="submitting"
+    :scanner-blocked="scannerWaiting || scannerRetry"
     @edit="editDocument"
     @submit="submit"
-  />
+  >
+    <ScannerNotice :message="scannerNotice" :retry="scannerRetry" @retry="prepareScanner" />
+  </EducationChangeConfirmation>
   <component
     :is="embedded ? 'div' : 'main'"
     v-else
@@ -213,6 +216,7 @@
           </div>
         </BaseCard>
 
+        <ScannerNotice :message="scannerNotice" :retry="scannerRetry" @retry="prepareScanner" />
         <BaseAlert
           :message="error"
           variant="error"
@@ -223,7 +227,7 @@
           :label="submitLabel ?? 'Continuer'"
           type="submit"
           class="w-full"
-          :disabled="!canSubmit"
+          :disabled="!canSubmit || scannerWaiting || scannerRetry"
           :loading="submitting"
         />
       </form>
@@ -234,6 +238,7 @@
 <script setup lang="ts">
 import type { IEducationChangeDto } from '@/domains/studies/models/dtos/education.dto'
 import EducationChangeConfirmation from '@/domains/verification/components/EducationChangeConfirmation.vue'
+import ScannerNotice from '@/domains/verification/components/ScannerNotice.vue'
 import StudentProfileHeader from '@/domains/profile/components/StudentProfileHeader.vue'
 import IconAttachment from '~icons/material-symbols/attach-file'
 import IconCamera from '~icons/material-symbols/photo-camera-outline'
@@ -283,6 +288,10 @@ const {
   reduced,
   useReduced,
   photoStatus,
+  scannerNotice,
+  scannerWaiting,
+  scannerRetry,
+  prepareScanner,
   zoomed,
   invalidPhoto,
   useOriginal,
