@@ -37,7 +37,7 @@ export function useDocumentScanner() {
         return true
       }
       notice.value =
-        'Le contrôle de sécurité démarre. Votre fichier reste sur cet appareil. Vous pourrez confirmer l’envoi dès que le contrôle sera prêt.'
+        'Le démarrage de l’antivirus peut prendre un moment. Votre fichier reste sur cet appareil. Vous devrez confirmer l’envoi une fois l’antivirus prêt.'
       // Polling never wakes the scanner or submits a file.
       poll = setTimeout(() => void check(false, signal), 5000)
     } catch (cause) {
