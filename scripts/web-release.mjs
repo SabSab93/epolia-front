@@ -66,9 +66,15 @@ if (step === 'identify') {
 } else {
   assert(step === 'plan' || step === 'apply', 'Unknown release step')
   const publishPP = target === 'pp'
+  const project = target === 'prod' ? undefined : `epolia-${target}`
   if (publishPP) {
     assert(env.GITHUB_REF_PROTECTED === 'true', 'Expected a protected PP tag')
-    assert(/^[1-9]\d*$/.test(env.SITE_ARTIFACT ?? ''), 'Missing PP site artifact')
+  }
+  if (project) {
+    assert(
+      /^[1-9]\d*$/.test(env.SITE_ARTIFACT ?? ''),
+      `Missing ${target.toUpperCase()} site artifact`,
+    )
   }
   assert.equal(commit, env.TESTED_COMMIT, 'Tag changed after validation')
   const image = env.BUILD_IMAGE
@@ -77,7 +83,8 @@ if (step === 'identify') {
     ...request,
     ...app,
     api: await checkApi(target),
-    artifact: publishPP ? env.SITE_ARTIFACT : undefined,
+    project,
+    artifact: project ? env.SITE_ARTIFACT : undefined,
     image,
     planner: git('rev-parse', 'HEAD'),
     run: env.GITHUB_RUN_ID,
@@ -90,15 +97,17 @@ if (step === 'identify') {
     assert.equal(env.APPROVED_PLAN, fingerprint, 'Plan changed. Re-run all jobs')
     if (target === 'prod') {
       assert(env.PROD_APPROVED === 'true', 'Manual confirmation required')
+      writeFileSync(join(env.RUNNER_TEMP, 'web-prod.json'), JSON.stringify({ tag, commit }))
+    } else {
+      appendFileSync(env.GITHUB_OUTPUT, `version=${app.version}\n`)
     }
     if (publishPP) {
       appendFileSync(env.GITHUB_OUTPUT, 'publish_pp=true\n')
-    } else {
-      writeFileSync(join(env.RUNNER_TEMP, `web-${target}.json`), JSON.stringify({ tag, commit }))
     }
   }
   const mode = publishPP ? 'PP deployment checks' : 'Simulation'
-  const summary = `**${mode} / ${step}** — Front ${target}, deploy ${tag} (${commit}), version ${app.version}, Android build ${app.versionCode}, ${plan.api}, image ${image}`
+  const site = project ? `, project ${project}, site artifact ${plan.artifact}` : ''
+  const summary = `**${mode} / ${step}** — Front ${target}, ${tag} (${commit}), version ${app.version}, Android build ${app.versionCode}, ${plan.api}, image ${image}${site}`
   globalThis.console.log(summary)
   appendFileSync(env.GITHUB_STEP_SUMMARY, summary + '\n')
 }

@@ -178,7 +178,9 @@ PP, passer d’abord la protection Vercel. Dans l’onglet Réseau, vérifier qu
 `Access-Control-Allow-Origin` correspond à l’origine du site consulté. Vérifier
 que la liste ou son état vide s’affiche et qu’aucune requête GA4 ne part.
 
-### Déployer la PP depuis un tag Front
+### Livrer le Front par tag
+
+Sur une PR qui modifie la livraison, ouvrir **Quality Check → Simulate a DEV tag through Plan and Apply**. GitHub utilise le site DEV compilé, un tag temporaire et des réponses d’API fictives. L’image et les fichiers Vercel restent sur le runner.
 
 Le workflow **Deployment** publie uniquement les tags de préproduction sur [epolia-pp](https://epolia-pp.vercel.app). La DEV et la PROD restent simulées. Les retours arrière passent par le workflow séparé **Rollback**. Les déploiements existants liés à `main` restent indépendants. Aucun tag du Back ou de l’Admin n’est nécessaire.
 
@@ -195,7 +197,9 @@ Un nouvel essai peut utiliser `rc1`, puis `rc2`. La PP peut commencer directemen
 La PROD exige le tag stable au sommet de `release/v0.1.0` pour cet exemple,
 sans dépendre de la PP. La même exécution vérifie le tag puis enchaîne **Tests / quality**, **Build Docker**, **Execute Plan** et **Execute Apply**. Seule la PROD attend un accord après le plan.
 
-Le job **Build Docker** compile le site une seule fois. L’image reste sur le runner. Pour un tag PP, GitHub conserve également le dossier compilé pendant un jour. **Execute Plan** inclut l’identifiant de cet artefact. **Execute Apply** vérifie de nouveau le plan et l’API avant de publier ces fichiers sur Vercel. L’option `--prod` de la CLI désigne ici l’adresse stable du seul projet `epolia-pp`, protégé par connexion Vercel.
+En DEV et en PP, **Build Docker** conserve le site compilé pendant un jour dans GitHub Actions. L’image Docker reste sur le runner. **Execute Plan** indique le projet et l’identifiant du site compilé. **Execute Apply** contrôle à nouveau le plan et l’API, puis vérifie la version dans `index.html` et prépare les fichiers Vercel.
+
+En DEV, la simulation s’arrête aux fichiers prêts pour `epolia-dev`, sans connexion à Vercel. Seule la PP publie le site. L’option `--prod` désigne l’adresse stable du projet isolé `epolia-pp`, protégé par connexion Vercel.
 
 L’environnement GitHub `pp` est réservé aux tags `pp-v*`. Il contient les variables `VERCEL_ORG_ID` et `VERCEL_PROJECT_ID`. La règle OIDC Vercel `epolia-front-pp` autorise la commande de déploiement sur ce seul projet pour le workflow **Deployment** du dépôt Front, lors de la création d’un tag dans l’environnement `pp`. L’ancien nom `Web release` reste autorisé pour les relances des tags existants. Aucun jeton permanent à stocker.
 
@@ -203,7 +207,7 @@ En cas de refus CORS pour la PP, conserver toutes les origines existantes et aut
 
 DEV et PP vérifient la santé de l’API, la liste des étudiants et le CORS de leur site. La simulation PROD compile avec une adresse réservée non routable et ne contacte aucune API réelle. Pour vérifier le site compilé, y compris le dépôt des justificatifs, lancer `npm run test -- src/tests/webBuild.spec.ts`. Cette vérification ne publie rien.
 
-Dans **Actions**, ouvrir l’exécution au nom du tag pour voir les étapes et leur résultat. GitHub affiche un seul **Execute Apply** pour la cible du tag. Si le plan échoue, cette étape est ignorée. Après un incident temporaire, utiliser **Re-run jobs** → **Re-run all jobs** sur cette exécution pour recalculer le plan et refaire la confirmation PROD. Le tag et le commit restent identiques. Une relance plus ancienne est bloquée si une exécution PP plus récente a déjà réussi. Pour corriger le code, pousser un nouveau tag.
+Dans **Actions**, ouvrir l’exécution au nom du tag pour voir les étapes et leur résultat. GitHub affiche un seul **Execute Apply** pour la cible du tag. Si le plan échoue, cette étape est ignorée. Après un incident temporaire, utiliser **Re-run jobs** → **Re-run all jobs** sur cette exécution pour recalculer le plan et refaire la confirmation PROD. Le tag et le commit restent identiques. En DEV et en PP, une relance est bloquée si une exécution plus récente a déjà réussi sur le même site. Pour corriger le code, pousser un nouveau tag.
 
 Pour le tag stable, ouvrir **Review deployments** → **prod-simulation** → **Approve and deploy**. La personne qui a poussé le tag peut confirmer. Garder la liste des approbateurs de cet environnement GitHub à jour lors de chaque arrivée ou départ de collaborateurs en écriture. La confirmation ne déclenche aucun déploiement réel.
 

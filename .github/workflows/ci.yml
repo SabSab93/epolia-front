@@ -64,5 +64,17 @@ jobs:
             grep -Fq "name=\"application-version\" content=\"$version\"" "dist/$target/index.html"
           done
 
+      - name: Simulate a DEV tag through Plan and Apply
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          if git diff --quiet "$BASE" HEAD -- .github/workflows/ci.yml .github/workflows/web-release.yml scripts src/tests/webRelease.spec.ts src/tests/webBuild.spec.ts vite.config.ts; then
+            echo 'No delivery changes to rehearse.'
+            exit 0
+          fi
+          bash scripts/rehearse-dev-tag.sh
+
       - name: Build Storybook
         run: npm run build-storybook
