@@ -8,6 +8,7 @@ export function useBaseUpload(
     disabled?: boolean
   },
   onSelect: (file: File) => void,
+  onInvalid?: () => void,
 ) {
   const input = useTemplateRef<HTMLInputElement>('fileInput')
   const error = ref('')
@@ -33,7 +34,9 @@ export function useBaseUpload(
     } else {
       error.value = ''
       onSelect(file)
+      return
     }
+    onInvalid?.()
   }
 
   return { accept, error, errorId, openPicker, selectFile }

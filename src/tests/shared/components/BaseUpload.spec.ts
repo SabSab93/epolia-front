@@ -43,6 +43,7 @@ describe('BaseUpload', () => {
     expect(error.text()).toContain('PDF')
     expect(wrapper.get('button').attributes('aria-describedby')).toBe(error.attributes('id'))
     expect(wrapper.emitted('select')).toBeUndefined()
+    expect(wrapper.emitted('invalid')).toEqual([[]])
   })
 
   it('refuse les fichiers vides ou trop lourds puis accepte une nouvelle sélection', async () => {
