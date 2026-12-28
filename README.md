@@ -203,6 +203,8 @@ En DEV, la simulation s’arrête aux fichiers prêts pour `epolia-dev`, sans co
 
 L’environnement GitHub `pp` est réservé aux tags `pp-v*`. Il contient les variables `VERCEL_ORG_ID` et `VERCEL_PROJECT_ID`. La règle OIDC Vercel `epolia-front-pp` autorise la commande de déploiement sur ce seul projet pour le workflow **Deployment** du dépôt Front, lors de la création d’un tag dans l’environnement `pp`. L’ancien nom `Web release` reste autorisé pour les relances des tags existants. Aucun jeton permanent à stocker.
 
+Le contrôle de l’API inclut un prévol `OPTIONS` sur la route des propositions. Il exige l’origine exacte, la méthode `POST` et les en-têtes `Authorization` et `Content-Type`. Il ne transmet ni identifiant ni formulaire.
+
 En cas de refus CORS pour la PP, conserver toutes les origines existantes et autoriser `https://epolia-pp.vercel.app` dans `CORS_ORIGIN` sur l’API DEV avant de relancer tous les jobs du même tag. Vérifier ensuite la disponibilité du site après connexion à Vercel, la navigation directe sur une fiche et le tag associé au déploiement.
 
 DEV et PP vérifient la santé de l’API, la liste des étudiants et le CORS de leur site. La simulation PROD compile avec une adresse réservée non routable et ne contacte aucune API réelle. Pour vérifier le site compilé, y compris le dépôt des justificatifs, lancer `npm run test -- src/tests/webBuild.spec.ts`. Cette vérification ne publie rien.

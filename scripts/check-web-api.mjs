@@ -42,5 +42,38 @@ export async function checkApi(target) {
       )
     }
   }
+  // Check authenticated JSON submissions without sending a token or a POST.
+  const preflight = await globalThis.fetch(api + '/api/student-specialty-suggestions', {
+    method: 'OPTIONS',
+    headers: {
+      Origin: origin,
+      'Access-Control-Request-Method': 'POST',
+      'Access-Control-Request-Headers': 'authorization,content-type',
+    },
+    credentials: 'omit',
+    redirect: 'error',
+    cache: 'no-store',
+    signal: globalThis.AbortSignal.timeout(90000),
+  })
+  const methods = preflight.headers
+    .get('access-control-allow-methods')
+    ?.split(',')
+    .map((value) => value.trim())
+  const headers = preflight.headers
+    .get('access-control-allow-headers')
+    ?.toLowerCase()
+    .split(',')
+    .map((value) => value.trim())
+  if (
+    !preflight.ok ||
+    preflight.headers.get('access-control-allow-origin') !== origin ||
+    !methods?.includes('POST') ||
+    !headers?.includes('authorization') ||
+    !headers.includes('content-type')
+  ) {
+    const message = `CORS preflight denied for ${origin}. Check POST, Authorization and Content-Type on the DEV API before retrying.`
+    appendFileSync(env.GITHUB_STEP_SUMMARY, message + '\n')
+    throw new Error(message)
+  }
   return api
 }

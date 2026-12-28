@@ -64,6 +64,18 @@ beforeAll(() => {
       if (options.headers.Origin !== expected || options.credentials !== 'omit' ||
           options.cache !== 'no-store' || !url.startsWith('https://epolia-api-dev.onrender.com/'))
         throw Error('Wrong site or API')
+      if (url.endsWith('/student-specialty-suggestions')) {
+        if (options.method !== 'OPTIONS' || options.body || options.redirect !== 'error' ||
+          options.headers['Access-Control-Request-Method'] !== 'POST' ||
+          options.headers['Access-Control-Request-Headers'] !== 'authorization,content-type' ||
+          Object.keys(options.headers).length !== 3) throw Error('Invalid preflight')
+        const failure = process.env.FAIL
+        return new Response(null, {status: failure === 'blocked' ? 403 : 204, headers: {
+          'Access-Control-Allow-Origin': failure === 'wildcard' ? '*' : expected,
+          'Access-Control-Allow-Methods': failure === 'method' ? 'GET' : 'GET, POST',
+          'Access-Control-Allow-Headers': failure === 'header' ? 'Content-Type' : 'Authorization, Content-Type'
+        }})
+      }
       const health = url.endsWith('/health')
       const body = health ? {status:'ok'} : {items:[], nextCursor:null}
       if (!health && process.env.FAIL === 'student') body.items = [null]
@@ -239,6 +251,7 @@ it('only authorizes the checked artifact of a protected PP push', () => {
   const output = () => readFileSync(join(cwd, 'out'), 'utf8').trim().split('\n').at(-1)
   expect(run('apply', tag, { artifact: '333' }).stderr).toContain('Plan changed')
   expect(run('apply', tag, { failure: 'cors' }).stderr).toContain('CORS denied')
+  expect(run('apply', tag, { failure: 'header' }).stderr).toContain('CORS preflight denied')
   expect(output()).toMatch(/^plan=/)
   expect(run('apply', tag).status).toBe(0)
   expect(output()).toBe('publish_pp=true')
@@ -262,6 +275,13 @@ it('rejects a branch named like a tag, a moved tag or a different tested commit'
 it.each(['student', 'size', 'cursor'])('blocks malformed directory data (%s)', (failure) => {
   expect(run('plan', 'dev-221-rc0', { failure }).stderr).toContain('Incompatible directory')
 })
+
+it.each(['method', 'header', 'wildcard', 'blocked'])(
+  'blocks an invalid PP preflight after healthy reads (%s)',
+  (failure) => {
+    expect(run('plan', 'pp-v1.1.0-rc1', { failure }).stderr).toContain('CORS preflight denied')
+  },
+)
 
 it('blocks missing CORS and directory failures even with a healthy API', () => {
   expect(run('plan', 'pp-v1.1.0-rc1', { failure: 'cors' }).stderr).toContain('CORS denied')
