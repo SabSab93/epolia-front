@@ -1,7 +1,7 @@
 name: Rollback
 run-name: >-
   ${{ github.event_name != 'workflow_dispatch' && 'Update rollback link' ||
-      format('Rollback / {0} / {1}', inputs.target, (inputs.target == 'prod' || inputs.confirmation) && 'apply' || 'plan') }}
+      format('Rollback / {0} / {1}', inputs.target, (inputs.target == 'prod' || inputs.confirmation) && (inputs.target == 'pp' && 'restore' || 'apply') || 'plan') }}
 
 on:
   workflow_run:
@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       target:
-        description: Site to simulate
+        description: PP restores Vercel. DEV and PROD simulate only.
         required: true
         type: choice
         options: [dev, pp, prod]
@@ -25,13 +25,15 @@ permissions:
   contents: read
   actions: read
   pull-requests: write
+  id-token: write
 
 jobs:
   rollback:
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
-    uses: SabSab93/epolia-back/.github/workflows/rollback.yml@bb152d739db985c3b8ddb9226c9aca06c2577a45
+    uses: SabSab93/epolia-back/.github/workflows/rollback.yml@6c9330eafbb5e80cb546d03ae5a6ed94c4ace32f
     with:
-      revision: bb152d739db985c3b8ddb9226c9aca06c2577a45
+      live: ${{ inputs.target == 'pp' }}
+      revision: 6c9330eafbb5e80cb546d03ae5a6ed94c4ace32f
       target: ${{ inputs.target || 'prod' }}
       delivery: ${{ inputs.delivery || '' }}
       confirmation: ${{ inputs.confirmation || '' }}
