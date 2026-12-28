@@ -44,7 +44,7 @@ beforeAll(() => {
   writeVersion('1.0.2', 2)
   git('commit', '-am', 'Stable')
   stable = git('rev-parse', 'HEAD')
-  git('update-ref', 'refs/remotes/origin/release/v1.0.2', stable)
+  git('update-ref', 'refs/remotes/origin/main', previous)
   git('tag', 'v1.0.2')
   writeVersion('1.1.0', 3)
   git('commit', '-am', 'Candidate')
@@ -54,9 +54,7 @@ beforeAll(() => {
   git('tag', 'pp-v1.1.0-rc1')
   git('tag', 'pp-v1.2.0-rc0')
   git('tag', 'v1.2.0')
-  git('update-ref', 'refs/remotes/origin/release/v1.2.0', commit)
   git('tag', 'v1.0.3', previous)
-  git('update-ref', 'refs/remotes/origin/release/v1.0.3', commit)
   git('branch', 'refs/tags/dev-222-rc0')
   writeFileSync(
     join(cwd, 'api.mjs'),
@@ -270,9 +268,32 @@ it('blocks missing CORS and directory failures even with a healthy API', () => {
   expect(run('plan', 'dev-221-rc0', { failure: 'directory' }).stderr).toContain('HTTP 500')
 })
 
+it.each(['main', 'release/v1.0.2', 'fix/homepage'])(
+  'accepts a stable tag on %s and keeps the tagged commit when the branch moves',
+  (branch) => {
+    const ref = 'refs/remotes/origin/' + branch
+    const tag = 'v1.0.2'
+    const options = { tested: stable }
+    git('update-ref', ref, stable)
+    try {
+      expect(run('identify', tag).status).toBe(0)
+      expect(run('plan', tag, options).status).toBe(0)
+      git('update-ref', ref, commit)
+      expect(run('apply', tag, { ...options, approved: 'true' }).status).toBe(0)
+      expect(JSON.parse(readFileSync(join(cwd, 'web-prod.json'), 'utf8'))).toEqual({
+        tag,
+        commit: stable,
+      })
+    } finally {
+      git('update-ref', ref, previous)
+      rmSync(join(cwd, 'web-prod.json'), { force: true })
+    }
+  },
+)
+
 it('simulates a stable release without any matching PP tag and requires confirmation', () => {
   const options = { tested: stable }
-  expect(run('identify', 'v1.0.3').stderr).toContain('release branch tip')
+  expect(run('identify', 'v1.0.3').stderr).toContain('Release tag version mismatch')
   expect(run('identify', 'v1.0.2', { operation: 'prod' }).stderr).toContain('Expected a tag push')
   expect(run('identify', 'v1.0.2', { protected: 'false' }).status).not.toBe(0)
   expect(run('plan', 'v1.0.2', options).status).toBe(0)
