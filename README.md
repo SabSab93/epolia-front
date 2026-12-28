@@ -189,7 +189,7 @@ Le workflow **Deployment** publie uniquement les tags de préproduction sur [epo
 | Simuler une livraison en DEV | `dev-222-rc0`                        | Automatique à la création du tag                    |
 | Déployer la PP protégée      | `pp-v0.1.0-rc0`                      | Automatique à la création du tag                    |
 | Simuler la PROD              | `v0.1.0`                             | Automatique jusqu’au plan, confirmation avant Apply |
-| Simuler un rollback          | De `pp-v0.1.0-rc1` à `pp-v0.1.0-rc0` | Manuel dans **Rollback**, depuis `main`             |
+| Restaurer la PP              | De `pp-v0.1.0-rc1` à `pp-v0.1.0-rc0` | Manuel dans **Rollback**, depuis `main`             |
 
 Pour la DEV, la PP et la PROD, le tag peut viser un commit de `main`, de `release/...` ou de toute autre branche. Pousser uniquement le tag suffit. Le workflow teste ce commit même si la branche avance. Les scripts de contrôle proviennent de `main`.
 
@@ -211,9 +211,11 @@ Dans **Actions**, ouvrir l’exécution au nom du tag pour voir les étapes et l
 
 Pour le tag stable, ouvrir **Review deployments** → **prod-simulation** → **Approve and deploy**. La personne qui a poussé le tag peut confirmer. Garder la liste des approbateurs de cet environnement GitHub à jour lors de chaque arrivée ou départ de collaborateurs en écriture. La confirmation ne déclenche aucun déploiement réel.
 
+**En PP, la confirmation bascule réellement le domaine Vercel** si deux livraisons sont vérifiables et que l’API DEV accepte la PP. La base reste intacte.
+
 Dans **Actions → Rollback**, sélectionner le site puis lire **Execute Plan**. Pour DEV ou PP, lancer **Run workflow** deux fois sur `main` avec le même compte et le même site. Laisser la confirmation vide la première fois puis copier le code du plan au second lancement. **Re-run jobs** est refusé pour un rollback.
 
-Pour la PROD simulée, ouvrir **Actions → Rollback** avec ou sans PR. Si vous utilisez le raccourci de la PR de release active, copier d’abord l’identifiant de livraison du commentaire **Rollback**. Dans **Run workflow**, choisir `main` et `prod`, laisser **Confirmation** vide et remplir **Delivery ID** uniquement avec l’identifiant copié depuis la PR. En accès direct, laisser les deux champs vides. Vérifier les versions du plan puis confirmer dans **Review deployments**. Un ancien identifiant est refusé, même si le lien reste visible. Le retour exige deux livraisons vérifiables de la même cible et ne publie rien sur Vercel. La création du tag stable Front exige toujours le sommet de la branche de release.
+Pour la PROD simulée, ouvrir **Actions → Rollback** avec ou sans PR. Si vous utilisez le raccourci de la PR de release active, copier d’abord l’identifiant de livraison du commentaire **Rollback**. Dans **Run workflow**, choisir `main` et `prod`, laisser **Confirmation** vide et remplir **Delivery ID** uniquement avec l’identifiant copié depuis la PR. En accès direct, laisser les deux champs vides. Vérifier les versions du plan puis confirmer dans **Review deployments**. Un ancien identifiant est refusé, même si le lien reste visible. Le retour exige deux livraisons vérifiables de la même cible et ne publie rien sur Vercel. Le tag peut viser un commit de toute branche.
 
 Pour tester avec deux versions fictives sans publier sur Vercel, ouvrir [Rollback Test](https://github.com/SabSab93/epolia-front/actions/workflows/rollback-rehearsal.yml), choisir `main`, lire le plan `v0.2.0` → `v0.1.0` et confirmer dans **Review deployments → prod-simulation**.
 
