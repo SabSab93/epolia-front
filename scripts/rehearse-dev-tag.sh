@@ -33,6 +33,16 @@ import assert from 'node:assert/strict'
 globalThis.fetch = async (url, options) => {
   const origin = 'https://epolia-dev.vercel.app'
   assert.equal(options.headers.Origin, origin)
+  if (url === 'https://epolia-api-dev.onrender.com/api/student-specialty-suggestions') {
+    assert.equal(options.method, 'OPTIONS')
+    assert.equal(options.headers['Access-Control-Request-Method'], 'POST')
+    assert.equal(options.headers['Access-Control-Request-Headers'], 'authorization,content-type')
+    return new Response(null, {status: 204, headers: {
+      'access-control-allow-origin': origin,
+      'access-control-allow-methods': 'GET,POST',
+      'access-control-allow-headers': 'authorization,content-type',
+    }})
+  }
   const responses = {
     'https://epolia-api-dev.onrender.com/api/health': { status: 'ok' },
     'https://epolia-api-dev.onrender.com/api/student-profiles': { items: [], nextCursor: null },
