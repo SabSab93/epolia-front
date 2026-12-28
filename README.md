@@ -191,11 +191,11 @@ Le workflow **Deployment** publie uniquement les tags de préproduction sur [epo
 | Simuler la PROD              | `v0.1.0`                             | Automatique jusqu’au plan, confirmation avant Apply |
 | Simuler un rollback          | De `pp-v0.1.0-rc1` à `pp-v0.1.0-rc0` | Manuel dans **Rollback**, depuis `main`             |
 
-DEV et PP acceptent un commit de toute branche déjà poussée. Pour tester une
-même modification sur les deux sites, pointer les deux tags vers le même commit.
-Un nouvel essai peut utiliser `rc1`, puis `rc2`. La PP peut commencer directement.
-La PROD exige le tag stable au sommet de `release/v0.1.0` pour cet exemple,
-sans dépendre de la PP. La même exécution vérifie le tag puis enchaîne **Tests / quality**, **Build Docker**, **Execute Plan** et **Execute Apply**. Seule la PROD attend un accord après le plan.
+Pour la DEV, la PP et la PROD, le tag peut viser un commit de `main`, de `release/...` ou de toute autre branche. Pousser uniquement le tag suffit. Le workflow teste ce commit même si la branche avance. Les scripts de contrôle proviennent de `main`.
+
+Pour tester une même modification en DEV et en PP, pointer les deux tags vers le même commit. Un nouvel essai peut utiliser `rc1`, puis `rc2`. La PP reste facultative avant la PROD.
+
+La même exécution vérifie le tag puis enchaîne **Tests / quality**, **Build Docker**, **Execute Plan** et **Execute Apply**. Seule la PROD attend un accord après le plan.
 
 En DEV et en PP, **Build Docker** conserve le site compilé pendant un jour dans GitHub Actions. L’image Docker reste sur le runner. **Execute Plan** indique le projet et l’identifiant du site compilé. **Execute Apply** contrôle à nouveau le plan et l’API, puis vérifie la version dans `index.html` et prépare les fichiers Vercel.
 

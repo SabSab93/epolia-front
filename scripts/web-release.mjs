@@ -39,18 +39,9 @@ function resolveRequest() {
   const next = release(event.ref.slice('refs/tags/'.length))
   if (next.target === 'prod') {
     assert(env.GITHUB_REF_PROTECTED === 'true', 'Expected a protected stable tag')
-    assert.equal(
-      next.commit,
-      exactRef('refs/remotes/origin/release/' + next.tag),
-      'Stable tag must match the release branch tip',
-    )
   }
   const ids = [next.object, next.commit]
   assert(ids.includes(event.after) && ids.includes(env.GITHUB_SHA), 'Tag changed since push')
-  assert(
-    git('for-each-ref', '--count=1', `--contains=${next.commit}`, 'refs/remotes/origin/'),
-    'Commit must belong to a pushed branch',
-  )
   return next
 }
 
