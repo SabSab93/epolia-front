@@ -136,7 +136,7 @@ npx shadcn-vue@2.8.2 add input
 ```
 
 Relire le code généré et le lockfile. Utiliser les imports `@/` et suivre le
-[classement des stories et des tests](../README.md#tests-et-modèles). Adapter les classes de couleur aux
+[classement des stories et des tests](https://github.com/SabSab93/epolia-doc/blob/main/docs/frontend/organisation.md#tests-et-modèles). Adapter les classes de couleur aux
 noms `epolia-` et ses espacements à notre échelle. Personnaliser les tokens plutôt
 que disperser les couleurs. La palette reste provisoire, sans mode sombre validé.
 Les fichiers Inter et Bricolage Grotesque sont embarqués localement. Répartition
