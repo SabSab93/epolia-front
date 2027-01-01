@@ -77,7 +77,7 @@
           class="not-empty:mt-epolia-md"
           :message="
             auth.removalFailed
-              ? 'Le jeton enregistré sur cet appareil n’a pas pu être effacé. Réessayez de vous déconnecter.'
+              ? 'Déconnexion non confirmée. Réessayez de vous déconnecter avant de laisser cet appareil sans surveillance.'
               : ''
           "
           variant="error"

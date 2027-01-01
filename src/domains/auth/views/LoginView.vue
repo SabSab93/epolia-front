@@ -13,7 +13,13 @@
         variant="success"
         announcement="polite"
       />
-      <BaseAlert :message="formError || sessionMessage" variant="error" announcement="assertive" />
+      <BaseAlert
+        ref="feedback"
+        tabindex="-1"
+        :message="formError || sessionMessage"
+        variant="error"
+        announcement="assertive"
+      />
       <BaseButton
         v-if="auth.status === 'unavailable' && !formError"
         label="Réessayer"
@@ -24,7 +30,7 @@
       />
       <BaseAlert
         v-if="auth.removalFailed"
-        message="La session n’a pas pu être effacée de l’appareil. Réessayez de vous déconnecter."
+        message="Déconnexion non confirmée. Réessayez de vous déconnecter avant de laisser cet appareil sans surveillance."
         variant="error"
         announcement="assertive"
       />
@@ -92,6 +98,7 @@ import BaseInput from '@/shared/components/BaseInput.vue'
 import AuthLink from '@/domains/auth/components/AuthLink.vue'
 import AuthLayout from '@/domains/auth/components/AuthLayout.vue'
 
+const feedback = useTemplateRef<InstanceType<typeof BaseAlert>>('feedback')
 const form = useTemplateRef('form')
 const {
   contactQuery,
@@ -111,9 +118,11 @@ const {
 
 async function submitForm() {
   const invalidField = await submit()
-  if (!invalidField) return
-
   await nextTick()
+  if (!invalidField) {
+    if (formError.value) feedback.value?.$el.focus()
+    return
+  }
   const fields = form.value?.querySelectorAll('input') ?? []
   Array.from(fields)
     .find((field) => field.name === invalidField)

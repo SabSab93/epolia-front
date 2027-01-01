@@ -125,7 +125,7 @@ it('allows retrying after a network error and handles reuse or expiry at submiss
   request.mockResolvedValueOnce(Response.json({ code: 'PASSWORD_UNCHANGED' }, { status: 400 }))
   await submit()
   await flushPromises()
-  expect(view.text()).toContain('différent de l’actuel')
+  expect(view.text()).toContain('Choisissez un autre mot de passe.')
   await fill('x'.repeat(128))
   request.mockResolvedValueOnce(Response.json({ code: 'INVALID_RESET_LINK' }, { status: 400 }))
   await submit()

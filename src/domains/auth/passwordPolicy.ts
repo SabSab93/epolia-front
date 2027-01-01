@@ -1,7 +1,7 @@
 const minPasswordLength = 8
 export const maxPasswordLength = 128
 export const passwordHelp = `${minPasswordLength} caractères minimum.`
-export const differentPassword = 'Choisissez un mot de passe différent de l’actuel.'
+export const differentPassword = 'Choisissez un autre mot de passe.'
 export const tooLong = `Le mot de passe doit contenir au maximum ${maxPasswordLength} caractères.`
 
 export function newPasswordError(value: string) {

@@ -9,8 +9,8 @@
   >
     <template #description>
       <template v-if="sent"
-        >Si un compte existe pour <strong class="font-semibold text-epolia-text">{{ email }}</strong
-        >, vous allez recevoir un lien de réinitialisation dans quelques minutes.</template
+        >Si un compte correspond à cette adresse, vous recevrez un lien de
+        réinitialisation.</template
       >
       <template v-else
         >Saisissez l’adresse e-mail de votre compte. Nous vous enverrons un lien pour choisir un

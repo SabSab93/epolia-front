@@ -52,11 +52,11 @@ export function useChangePassword() {
     } catch (error) {
       if (error instanceof ApiError && error.code === 'CURRENT_PASSWORD_INCORRECT') {
         currentPassword.value = ''
-        currentError.value = 'Mot de passe actuel incorrect.'
+        currentError.value = 'Vérifiez votre mot de passe actuel.'
       } else if (error instanceof ApiError && error.code === 'PASSWORD_UNCHANGED') {
         newError.value = differentPassword
       } else if (error instanceof ApiError && error.status === 429) {
-        formError.value = 'Trop de tentatives. Réessayez plus tard.'
+        formError.value = 'Veuillez patienter avant de réessayer.'
       } else {
         formError.value = 'Impossible de confirmer la modification.'
       }

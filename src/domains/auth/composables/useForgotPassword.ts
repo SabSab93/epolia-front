@@ -59,7 +59,7 @@ export function useForgotPassword() {
       if (request.signal.aborted) return
       error.value =
         reason instanceof ApiError && reason.status === 429
-          ? 'Trop de tentatives. Réessayez plus tard.'
+          ? 'Veuillez patienter avant de réessayer.'
           : reason instanceof TypeError
             ? 'Vérifiez votre connexion Internet, puis réessayez.'
             : 'Un problème est survenu de notre côté. Réessayez dans quelques instants.'

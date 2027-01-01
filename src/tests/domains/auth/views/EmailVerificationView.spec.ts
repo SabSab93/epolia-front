@@ -111,7 +111,7 @@ it('sends the six digits, then leaves once the server reports the address confir
   await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('home'))
 })
 
-it('explains an incorrect code with the remaining attempts and returns to the field', async () => {
+it('gives an actionable error without the remaining attempts and returns to the field', async () => {
   const { server } = stubApi()
   server.verify = () =>
     Response.json(
@@ -124,14 +124,13 @@ it('explains an incorrect code with the remaining attempts and returns to the fi
   await wrapper.get('form').trigger('submit')
   await flushPromises()
 
-  expect(wrapper.text()).toContain(
-    'Code incorrect. Vérifiez les chiffres saisis ou demandez un nouveau code. Il vous reste 4 essais.',
-  )
+  expect(wrapper.text()).toContain('Vérifiez le code saisi ou demandez un nouveau code.')
+  expect(wrapper.text()).not.toContain('4 essais')
   expect(codeInput().attributes('aria-invalid')).toBe('true')
   expect(document.activeElement).toBe(codeInput().element)
 
   await codeInput().setValue('48291')
-  expect(wrapper.text()).not.toContain('Code incorrect.')
+  expect(wrapper.text()).not.toContain('Vérifiez le code saisi ou demandez un nouveau code.')
 })
 
 it('blocks an expired code until a new one is requested', async () => {
@@ -143,7 +142,7 @@ it('blocks an expired code until a new one is requested', async () => {
   await wrapper.get('form').trigger('submit')
   await flushPromises()
 
-  expect(wrapper.text()).toContain('Ce code a expiré : les codes ne sont valables que 10 minutes.')
+  expect(wrapper.text()).toContain('Demandez un nouveau code pour continuer.')
   expect(codeInput().element.value).toBe('')
   expect(codeInput().element.disabled).toBe(true)
   expect(button('Vérifier')).toBeUndefined()
@@ -258,9 +257,7 @@ it('blocks a code used up after five wrong attempts until a new one is requested
   await wrapper.get('form').trigger('submit')
   await flushPromises()
 
-  expect(wrapper.text()).toContain(
-    'Trop d’essais avec ce code. Demandez-en un nouveau pour continuer.',
-  )
+  expect(wrapper.text()).toContain('Demandez un nouveau code pour continuer.')
   expect(codeInput().element.disabled).toBe(true)
   expect(button('Recevoir un nouveau code')!.element.disabled).toBe(false)
 })
@@ -274,15 +271,13 @@ it('keeps the session and explains a locked account when asking for a new code',
   await flushPromises()
 
   expect(router.currentRoute.value.name).toBe('email-verification')
-  expect(wrapper.text()).toContain(
-    'Trop de codes incorrects ont été saisis sur ce compte : nous ne pouvons plus vous envoyer de code.',
-  )
-  expect(wrapper.text()).toContain('Contactez l’équipe Epolia')
+  expect(wrapper.text()).toContain('Pour continuer, contactez l’équipe Epolia.')
+  expect(wrapper.text()).not.toContain('Trop de codes')
   expect(button('Renvoyer le code')).toBeUndefined()
   expect(callsTo(routes.send)).toHaveLength(1)
 })
 
-it('disables the new-code button once the account is locked', async () => {
+it('only suggests contacting the team once a replacement code cannot be requested', async () => {
   const { server } = stubApi()
   server.verify = () => Response.json({ code: 'EMAIL_VERIFICATION_CODE_EXPIRED' }, { status: 410 })
   server.send = () => Response.json({ code: 'EMAIL_VERIFICATION_LOCKED' }, { status: 403 })
@@ -294,8 +289,9 @@ it('disables the new-code button once the account is locked', async () => {
   await button('Recevoir un nouveau code')!.trigger('click')
   await flushPromises()
 
-  expect(wrapper.text()).toContain('Contactez l’équipe Epolia')
-  expect(button('Recevoir un nouveau code')!.element.disabled).toBe(true)
+  expect(wrapper.text()).toContain('Pour continuer, contactez l’équipe Epolia.')
+  expect(button('Recevoir un nouveau code')).toBeUndefined()
+  expect(wrapper.text()).not.toContain('Demandez un nouveau code pour continuer.')
 })
 
 it('starts the countdown when the server refuses a new code sent too soon', async () => {
@@ -311,7 +307,7 @@ it('starts the countdown when the server refuses a new code sent too soon', asyn
   await button('Renvoyer le code')!.trigger('click')
   await flushPromises()
 
-  expect(wrapper.text()).toContain('Trop de demandes d’envoi. Réessayez plus tard.')
+  expect(wrapper.text()).toContain('Veuillez patienter avant de demander un nouveau code.')
   expect(wrapper.text()).toContain('Renvoyer le code dans 0:17')
   expect(button('Renvoyer le code')).toBeUndefined()
 })
@@ -400,23 +396,33 @@ it.each([true, false])(
   },
 )
 
-it('rejects invalid and taken addresses without losing the account', async () => {
-  const { server, callsTo } = stubApi()
-  const { wrapper, emailInput, edit, auth } = await openVerification()
-  await edit()
-  await emailInput().setValue('invalid')
-  await wrapper.get('form').trigger('submit')
-  expect(emailInput().attributes('aria-invalid')).toBe('true')
-  expect(callsTo(routes.send)).toHaveLength(0)
-  server.send = () => Response.json({ code: 'EMAIL_ALREADY_USED' }, { status: 409 })
-  await emailInput().setValue('taken@example.fr')
-  await wrapper.get('form').trigger('submit')
-  await flushPromises()
-  expect(wrapper.text()).toContain('Cet e-mail est déjà utilisé.')
-  expect(emailInput().element.value).toBe('taken@example.fr')
-  expect(auth.user?.email).toBe('camille@example.fr')
-  expect(document.activeElement).toBe(emailInput().element)
-})
+it.each([
+  ['EMAIL_ALREADY_USED', 409],
+  ['VALIDATION_ERROR', 400],
+] as const)(
+  'handles correction refusals alike without losing the account (%s)',
+  async (code, status) => {
+    const { server, callsTo } = stubApi()
+    const { wrapper, emailInput, edit, auth } = await openVerification()
+    await edit()
+    await emailInput().setValue('invalid')
+    await wrapper.get('form').trigger('submit')
+    expect(emailInput().attributes('aria-invalid')).toBe('true')
+    expect(callsTo(routes.send)).toHaveLength(0)
+    server.send = () => Response.json({ code, message: 'private diagnostic' }, { status })
+    await emailInput().setValue('taken@example.fr')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.text()).toContain(
+      'Impossible de modifier votre adresse e-mail. Vérifiez votre saisie, puis réessayez.',
+    )
+    expect(wrapper.text()).not.toContain('private diagnostic')
+    expect(document.activeElement).toBe(emailInput().element)
+    expect(emailInput().element.value).toBe('taken@example.fr')
+    expect(auth.user?.email).toBe('camille@example.fr')
+    expect(document.activeElement).toBe(emailInput().element)
+  },
+)
 
 it('uses the remaining server time across both forms and blocks early submission', async () => {
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
@@ -448,7 +454,7 @@ it('does not imply the daily quota will reset in a minute', async () => {
   const { wrapper, button } = await openVerification()
   await button('Renvoyer le code')!.trigger('click')
   await flushPromises()
-  expect(wrapper.text()).toContain('Trop de demandes')
+  expect(wrapper.text()).toContain('Veuillez patienter avant de demander un nouveau code.')
   expect(wrapper.text()).not.toContain('dans 1:00')
 })
 
@@ -485,11 +491,15 @@ it('keeps the lock explanation in focus after cancelling a blocked correction', 
   await emailInput().setValue('other@example.fr')
   await wrapper.get('form').trigger('submit')
   await flushPromises()
-  expect(document.activeElement?.textContent).toContain('Contactez l’équipe Epolia')
+  expect(document.activeElement?.textContent).toContain(
+    'Pour continuer, contactez l’équipe Epolia.',
+  )
   await button('Annuler')!.trigger('click')
   await flushPromises()
-  expect(document.activeElement?.textContent).toContain('Contactez l’équipe Epolia')
-  expect(button('Vérifier')!.element.disabled).toBe(true)
+  expect(document.activeElement?.textContent).toContain(
+    'Pour continuer, contactez l’équipe Epolia.',
+  )
+  expect(button('Vérifier')).toBeUndefined()
 })
 
 it('focuses the expiration explanation after cancelling a correction', async () => {
@@ -502,7 +512,7 @@ it('focuses the expiration explanation after cancelling a correction', async () 
   await edit()
   await button('Annuler')!.trigger('click')
   await flushPromises()
-  expect(document.activeElement?.textContent).toContain('Ce code a expiré')
+  expect(document.activeElement?.textContent).toContain('Demandez un nouveau code pour continuer.')
 })
 
 it('checks the actual address before announcing a resend', async () => {
