@@ -248,6 +248,7 @@ export function useRegisterView() {
     role,
     isStudent,
     contactQuery,
+    returnProfile,
     birthDateHelp,
     termsAvailable,
     firstName,

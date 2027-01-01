@@ -48,7 +48,12 @@
           <p class="whitespace-pre-line">{{ profile.description }}</p>
           <PublicServiceList v-if="profile.services.length" :services="profile.services" />
           <template #actions>
-            <ProfileContact :key="profile.userId" :user-id="profile.userId" />
+            <ProfileContact
+              :key="profile.userId"
+              :user-id="profile.userId"
+              :first-name="identity?.firstName"
+              @refresh="retry"
+            />
           </template>
         </BaseCard>
       </div>

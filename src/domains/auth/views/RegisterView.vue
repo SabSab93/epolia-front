@@ -9,12 +9,14 @@
             ? 'Devenir prestataire'
             : 'Créer un compte'
     "
-    :back-to="{ name: 'choose-role', query: { ...contactQuery, role } }"
+    :back-to="returnProfile ?? { name: 'choose-role', query: { ...contactQuery, role } }"
     :back-label="
       showTerms
         ? 'Revenir au formulaire'
         : step === 'address'
-          ? 'Retour au choix du compte'
+          ? returnProfile
+            ? 'Retour à la fiche'
+            : 'Retour au choix du compte'
           : 'Modifier l’adresse e-mail'
     "
     :back-action="showTerms ? closeTerms : step === 'address' ? undefined : changeAddress"
@@ -358,6 +360,7 @@ const {
   role,
   isStudent,
   contactQuery,
+  returnProfile,
   birthDateHelp,
   termsAvailable,
   firstName,
