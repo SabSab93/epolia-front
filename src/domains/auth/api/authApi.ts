@@ -6,7 +6,11 @@ import type {
   IEmailCorrectionInputDto,
 } from '@/domains/auth/models/dtos/emailCorrection.dto'
 import type { LoginInputDto } from '@/domains/auth/models/dtos/loginInput.dto'
-import type { RegisterInputDto } from '@/domains/auth/models/dtos/registerInput.dto'
+import type {
+  IRegistrationRequestDto,
+  IRegistrationVerificationDto,
+  RegisterInputDto,
+} from '@/domains/auth/models/dtos/registerInput.dto'
 import type { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
 import type { AuthUserType } from '@/domains/auth/models/types/authUser.type'
 import type { UserRoleType } from '@/domains/auth/models/types/userRole.type'
@@ -51,6 +55,7 @@ async function authenticate(
     !isRecord(data) ||
     !isRecord(data.user) ||
     data.user.status !== 'ACTIVE' ||
+    (path === '/api/auth/register' && response.status !== 201) ||
     !isAuthUser(data.user) ||
     typeof data.accessToken !== 'string' ||
     !data.accessToken.trim()
@@ -67,8 +72,6 @@ async function authenticate(
       status: 'ACTIVE',
     },
     accessToken: data.accessToken,
-    emailVerificationSent:
-      typeof data.emailVerificationSent === 'boolean' ? data.emailVerificationSent : undefined,
   }
 }
 
@@ -76,8 +79,50 @@ export function login(input: LoginInputDto, signal?: AbortSignal) {
   return authenticate('/api/auth/login', input, signal)
 }
 
-export function register(input: RegisterInputDto, signal?: AbortSignal) {
-  return authenticate('/api/auth/register', input, signal)
+export async function requestRegistrationCode(input: IRegistrationRequestDto, signal: AbortSignal) {
+  const response = await apiFetch('/api/auth/registration/request', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+    signal,
+  })
+  if (response.status !== 202) throw new Error('Unexpected registration request response')
+}
+
+export async function verifyRegistrationCode(
+  input: IRegistrationVerificationDto,
+  signal: AbortSignal,
+) {
+  const response = await apiFetch('/api/auth/registration/verify', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+    signal,
+  })
+  const data: unknown = await response.json()
+  if (response.status === 200 && isRecord(data)) {
+    if (data.next === 'LOGIN') return { next: 'LOGIN' } as const
+    if (
+      data.next === 'REGISTER' &&
+      typeof data.registrationToken === 'string' &&
+      /^[A-Za-z0-9_-]{43}$/.test(data.registrationToken)
+    ) {
+      return { next: 'REGISTER', registrationToken: data.registrationToken } as const
+    }
+  }
+  throw new Error('Unexpected registration verification response')
+}
+
+export async function register(input: RegisterInputDto, signal?: AbortSignal) {
+  const session = await authenticate('/api/auth/register', input, signal)
+  if (
+    !session.user.emailVerified ||
+    session.user.email !== input.email ||
+    !session.user.roles.includes(input.role)
+  ) {
+    throw new Error('Unexpected registration session')
+  }
+  return session
 }
 
 export function activateRole(role: AccountRoleEnum, accessToken: string, signal?: AbortSignal) {

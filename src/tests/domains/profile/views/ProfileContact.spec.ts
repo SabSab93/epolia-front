@@ -55,9 +55,17 @@ async function browse(member?: 'verified' | 'pending' | 'owner', verifiedLogin =
             })
       if (path === '/api/auth/me') return Response.json(user)
       if (path === '/api/student-profiles') return Response.json({ items: [], nextCursor: null })
+      if (path === '/api/auth/registration/request') return new Response(null, { status: 202 })
+      if (path === '/api/auth/registration/verify')
+        return Response.json(
+          verifiedLogin
+            ? { next: 'REGISTER', registrationToken: 'A'.repeat(43) }
+            : { next: 'LOGIN' },
+        )
       if (path === '/api/auth/register' || path === '/api/auth/login') {
-        user.emailVerified = path.endsWith('login') && verifiedLogin
-        return Response.json({ user, accessToken: 'test-token', emailVerificationSent: true })
+        const creating = path.endsWith('register')
+        user.emailVerified = creating || verifiedLogin
+        return Response.json({ user, accessToken: 'test-token' }, { status: creating ? 201 : 200 })
       }
       if (path === '/api/auth/email-verification/verify') {
         if (expired) return new Response(null, { status: 401 })
@@ -141,9 +149,16 @@ it('preserves the requested profile through registration, verification and the r
   await vi.waitFor(() => expect(action('Continuer').disabled).toBe(false))
   action('Continuer').click()
   await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('register'))
+  await input('email').setValue('qa@example.test')
+  await view.get('form').trigger('submit')
+  await flushPromises()
+  await input('code').setValue('482917')
+  await view.get('form').trigger('submit')
+  await flushPromises()
+  expect(router.currentRoute.value.query.contact).toBe(studentId)
+  expect(calls.filter((path) => path === detail)).toHaveLength(1)
   await input('firstName').setValue('Nina')
   await input('lastName').setValue('Martin')
-  await input('email').setValue('qa@example.test')
   await input('birthDate').setValue('2000-01-01')
   await input('password').setValue('password')
   action('Lire les conditions générales d’utilisation').click()
@@ -151,14 +166,37 @@ it('preserves the requested profile through registration, verification and the r
   action('Accepter').click()
   await flushPromises()
   await view.get('form').trigger('submit')
-  await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('email-verification'))
-  expect(router.currentRoute.value.query.contact).toBe(studentId)
-  expect(calls.filter((path) => path === detail)).toHaveLength(1)
-  await input('code').setValue('482917')
-  await view.get('form').trigger('submit')
   await vi.waitFor(() => expect(router.currentRoute.value.path).toBe(profilePath))
+  expect(calls).not.toContain('/api/auth/email-verification/verify')
   await vi.waitFor(() => expect(view.text()).toContain('Bientôt disponible'))
   expect(calls.every((path) => path === detail || path.startsWith('/api/auth/'))).toBe(true)
+})
+
+it('keeps the contact through an existing account sign-in and its original verification', async () => {
+  const { router, view, input, authenticate, calls } = await browse(undefined, false)
+  await authenticate('S’inscrire')
+  await view.get('[role="group"] button').trigger('click')
+  await vi.waitFor(() => expect(action('Continuer').disabled).toBe(false))
+  action('Continuer').click()
+  await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('register'))
+  await input('email').setValue('qa@example.test')
+  action('J’ai déjà un code').click()
+  await flushPromises()
+  await input('code').setValue('482917')
+  await view.get('form').trigger('submit')
+  await flushPromises()
+  await view.get('a[href^="/connexion"]').trigger('click')
+  await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('login'))
+  expect(router.currentRoute.value.query).toEqual({ contact: studentId })
+  await input('email').setValue('qa@example.test')
+  await input('password').setValue('password')
+  await view.get('form').trigger('submit')
+  await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('email-verification'))
+  expect(router.currentRoute.value.query).toEqual({ contact: studentId })
+  await input('code').setValue('384916')
+  await view.get('form').trigger('submit')
+  await vi.waitFor(() => expect(router.currentRoute.value.path).toBe(profilePath))
+  expect(calls).not.toContain('/api/auth/register')
 })
 
 it('keeps the requested student when the session expires during verification', async () => {
