@@ -50,7 +50,8 @@
         <BaseIcon :icon="IconMail" />
       </span>
 
-      <div class="flex flex-col gap-epolia-xs">
+      <BaseTitle v-if="locked">Vérification</BaseTitle>
+      <div v-else class="flex flex-col gap-epolia-xs">
         <BaseTitle>Vérifiez votre boîte mail</BaseTitle>
         <p v-if="auth.verificationEmailSent === false" class="text-epolia-text-secondary">
           Votre compte est créé, mais le code n’a pas pu être envoyé à
@@ -66,7 +67,6 @@
           >.
         </p>
         <BaseButton
-          v-if="!locked"
           label="Modifier l’adresse e-mail"
           variant="tertiary"
           class="self-start px-0"
@@ -75,7 +75,7 @@
         />
       </div>
 
-      <div class="flex flex-col gap-epolia-xs">
+      <div v-if="!locked" class="flex flex-col gap-epolia-xs">
         <BaseCodeInput
           ref="codeInput"
           v-model="code"
@@ -83,7 +83,7 @@
           label="Code de vérification"
           :help="blockedMessage ? undefined : 'Le code est valable 10 minutes.'"
           :error="codeError"
-          :disabled="Boolean(blockedMessage) || verifying || sending || locked"
+          :disabled="Boolean(blockedMessage) || verifying || sending"
         />
         <BaseAlert
           ref="blockedAlert"
@@ -95,7 +95,7 @@
         />
       </div>
 
-      <div class="flex flex-col items-center gap-epolia-md">
+      <div v-if="!locked" class="flex flex-col items-center gap-epolia-md">
         <BaseButton
           v-if="blockedMessage"
           class="w-full"
@@ -105,7 +105,7 @@
               : 'Recevoir un nouveau code'
           "
           :loading="sending"
-          :disabled="secondsLeft > 0 || locked"
+          :disabled="secondsLeft > 0"
           @click="requestNewCode"
         />
         <BaseButton
@@ -124,7 +124,7 @@
         />
 
         <p
-          v-if="!blockedMessage && !locked"
+          v-if="!blockedMessage"
           class="flex flex-wrap items-center justify-center gap-x-epolia-2xs text-center text-epolia-body-small text-epolia-text-secondary"
         >
           <span>Vous n’avez rien reçu ?</span>
@@ -149,7 +149,7 @@
         :variant="resendFailed ? 'error' : 'success'"
         announcement="polite"
       />
-      <BaseAlert message="Pensez à regarder dans vos courriers indésirables." />
+      <BaseAlert v-if="!locked" message="Pensez à regarder dans vos courriers indésirables." />
       <BaseAlert
         v-if="auth.persistenceFailed"
         message="Votre session est active pour cette utilisation. Elle n’a pas pu être enregistrée sur cet appareil."

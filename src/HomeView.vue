@@ -75,11 +75,7 @@
         </template>
         <BaseAlert
           class="not-empty:mt-epolia-md"
-          :message="
-            auth.removalFailed
-              ? 'Le jeton enregistré sur cet appareil n’a pas pu être effacé. Réessayez de vous déconnecter.'
-              : ''
-          "
+          :message="auth.removalFailed ? logoutUnconfirmed : ''"
           variant="error"
           announcement="assertive"
         />
@@ -128,6 +124,7 @@
 </template>
 
 <script setup lang="ts">
+import { logoutUnconfirmed } from '@/domains/auth/authMessages'
 import StudentNavigation from '@/domains/profile/components/StudentNavigation.vue'
 import { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
 import { useHomeView } from '@/composables/useHomeView'

@@ -445,7 +445,11 @@ describe('private routes', () => {
     const wrapper = mount(App, { attachTo: document.body, global: { plugins: [pinia, router] } })
     await vi.waitFor(() => expect(auth.isAuthenticated).toBe(true))
     await auth.logout()
-    await vi.waitFor(() => expect(wrapper.text()).toContain('n’a pas pu être effacé'))
+    await vi.waitFor(() =>
+      expect(wrapper.text()).toContain(
+        'Déconnexion non confirmée. Réessayez de vous déconnecter avant de laisser cet appareil sans surveillance.',
+      ),
+    )
     expect(wrapper.get('button').text()).toBe('Se déconnecter')
     expect(wrapper.text()).not.toContain('Vous êtes déconnecté.')
     await wrapper.get('button').trigger('click')

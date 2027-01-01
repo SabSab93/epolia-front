@@ -1,3 +1,4 @@
+import { waitBeforeRetry } from '@/domains/auth/authMessages'
 import { onScopeDispose, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRouter } from 'vue-router'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
@@ -48,7 +49,10 @@ export function useResetPassword() {
     } catch (reason) {
       if (request.signal.aborted) return
       if (reason instanceof ApiError && reason.code === 'INVALID_RESET_LINK') return invalidLink()
-      error.value = 'Un problème est survenu de notre côté. Réessayez dans quelques instants.'
+      error.value =
+        reason instanceof ApiError && reason.status === 429
+          ? waitBeforeRetry
+          : 'Un problème est survenu de notre côté. Réessayez dans quelques instants.'
     } finally {
       checking.value = false
     }
@@ -72,6 +76,7 @@ export function useResetPassword() {
       }
       if (reason instanceof ApiError && reason.code === 'PASSWORD_UNCHANGED')
         newError.value = differentPassword
+      else if (reason instanceof ApiError && reason.status === 429) error.value = waitBeforeRetry
       else error.value = 'Impossible de confirmer la modification.'
       return
     } finally {

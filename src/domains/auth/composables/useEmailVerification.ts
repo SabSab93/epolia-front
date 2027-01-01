@@ -1,3 +1,4 @@
+import { waitBeforeRetry } from '@/domains/auth/authMessages'
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useContactReturn } from '@/domains/auth/composables/useContactReturn'
@@ -9,34 +10,19 @@ import { ApiError } from '@/shared/api/apiClient'
 import type BaseAlert from '@/shared/components/BaseAlert.vue'
 import BaseCodeInput, { codeLength } from '@/shared/components/BaseCodeInput.vue'
 
-function remainingAttempts(error: ApiError) {
-  const body = error.body
-  if (typeof body !== 'object' || body === null || !('attemptsRemaining' in body)) return undefined
-  const attempts = body.attemptsRemaining
-  return typeof attempts === 'number' && Number.isInteger(attempts) && attempts >= 0
-    ? attempts
-    : undefined
-}
-
-function incorrectCodeMessage(error: ApiError) {
-  const attempts = remainingAttempts(error)
-  const base = 'Code incorrect. Vérifiez les chiffres saisis ou demandez un nouveau code.'
-  if (attempts === undefined) return base
-  return `${base} Il vous reste ${attempts} essai${attempts > 1 ? 's' : ''}.`
-}
-
 function resendErrorMessage(error: unknown) {
   switch (error instanceof ApiError ? error.code : undefined) {
     case 'EMAIL_VERIFICATION_RATE_LIMITED':
-      return 'Trop de demandes d’envoi. Réessayez plus tard.'
+      return 'Veuillez patienter avant de demander un nouveau code.'
     case 'EMAIL_SERVICE_UNAVAILABLE':
     case 'EMAIL_SEND_FAILED':
       return 'L’envoi de l’e-mail est indisponible pour le moment. Réessayez plus tard.'
     case 'EMAIL_VERIFICATION_LOCKED':
-      return 'Trop de codes incorrects ont été saisis sur ce compte : nous ne pouvons plus vous envoyer de code. Contactez l’équipe Epolia pour débloquer votre compte.'
+      return 'Pour continuer, contactez l’équipe Epolia.'
     case 'EMAIL_REQUIRED':
-      return 'Aucune adresse e-mail n’est associée à ce compte.'
+      return 'Vérifiez votre adresse e-mail pour continuer.'
     default:
+      if (error instanceof ApiError && error.status === 429) return waitBeforeRetry
       return 'Envoi non confirmé. Vérifiez votre connexion, puis réessayez.'
   }
 }
@@ -126,15 +112,16 @@ export function useEmailVerification() {
       if (!auth.isAuthenticated || (error instanceof DOMException && error.name === 'AbortError'))
         return
       const apiCode = error instanceof ApiError ? error.code : undefined
-      if (error instanceof ApiError && apiCode === 'EMAIL_VERIFICATION_CODE_INVALID') {
-        codeError.value = incorrectCodeMessage(error)
-      } else if (apiCode === 'EMAIL_VERIFICATION_CODE_EXPIRED') {
+      if (error instanceof ApiError && error.status === 429) {
+        formError.value = waitBeforeRetry
+      } else if (apiCode === 'EMAIL_VERIFICATION_CODE_INVALID') {
+        codeError.value = 'Vérifiez le code saisi ou demandez un nouveau code.'
+      } else if (
+        apiCode === 'EMAIL_VERIFICATION_CODE_EXPIRED' ||
+        apiCode === 'EMAIL_VERIFICATION_TOO_MANY_ATTEMPTS'
+      ) {
         code.value = ''
-        blockedMessage.value =
-          'Ce code a expiré : les codes ne sont valables que 10 minutes. Demandez-en un nouveau pour continuer.'
-      } else if (apiCode === 'EMAIL_VERIFICATION_TOO_MANY_ATTEMPTS') {
-        code.value = ''
-        blockedMessage.value = 'Trop d’essais avec ce code. Demandez-en un nouveau pour continuer.'
+        blockedMessage.value = 'Demandez un nouveau code pour continuer.'
       } else if (apiCode === 'EMAIL_ALREADY_VERIFIED') {
         await auth.refreshUser().catch(() => {})
       } else {
@@ -171,9 +158,7 @@ export function useEmailVerification() {
       const apiCode = error instanceof ApiError ? error.code : undefined
       if (correction && (apiCode === 'EMAIL_ALREADY_USED' || apiCode === 'VALIDATION_ERROR')) {
         emailError.value =
-          apiCode === 'EMAIL_ALREADY_USED'
-            ? 'Cet e-mail est déjà utilisé.'
-            : 'Vérifiez votre adresse e-mail.'
+          'Impossible de modifier votre adresse e-mail. Vérifiez votre saisie, puis réessayez.'
         return
       }
       if (

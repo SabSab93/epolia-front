@@ -48,7 +48,10 @@ it('prefills the address in memory and preserves the contact on return', async (
   expect(options?.body).toBe(JSON.stringify({ email }))
   reply.resolve(new Response(null, { status: 202 }))
   await flushPromises()
-  expect(view.text()).toContain('Si un compte existe pour ' + email)
+  expect(view.text()).toContain(
+    'Si un compte correspond à cette adresse, vous recevrez un lien de réinitialisation.',
+  )
+  expect(view.text()).not.toContain(email)
   await view.get('a[href^="/connexion"]').trigger('click')
   await flushPromises()
   expect(router.currentRoute.value.query.contact).toBe(contact)
@@ -92,4 +95,13 @@ it('focuses errors without claiming a request was successful', async () => {
   expect(view.get('[role=alert]').text()).toContain('de notre côté')
   expect(document.activeElement).toBe(view.get('[role=alert]').element)
   expect(view.text()).not.toContain('Vérifiez votre boîte mail')
+})
+
+it('announces a neutral wait when a reset request is limited', async () => {
+  const { submit, request, view } = await setup()
+  request.mockResolvedValueOnce(Response.json({ message: 'private diagnostic' }, { status: 429 }))
+  await submit()
+  await flushPromises()
+  expect(view.get('[role=alert]').text()).toBe('Veuillez patienter avant de réessayer.')
+  expect(view.text()).not.toContain(email)
 })

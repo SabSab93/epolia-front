@@ -1,3 +1,4 @@
+import { waitBeforeRetry } from '@/domains/auth/authMessages'
 import { computed, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRouter, type RouteLocationNormalizedLoaded } from 'vue-router'
 import { useContactReturn } from '@/domains/auth/composables/useContactReturn'
@@ -43,7 +44,7 @@ export function useLoginForm() {
       case 'expired':
         return 'Votre session a expiré. Connectez-vous de nouveau.'
       case 'forbidden':
-        return 'L’accès à votre session a été refusé.'
+        return 'Connectez-vous de nouveau pour continuer.'
       case 'unavailable':
         return 'Impossible de vérifier la session. Réessayez.'
       default:
@@ -69,10 +70,10 @@ export function useLoginForm() {
       await auth.login({ email: address, password: password.value })
       password.value = ''
     } catch (error) {
-      if (error instanceof ApiError && error.status === 401) {
-        formError.value = 'Adresse e-mail ou mot de passe incorrect.'
-      } else if (error instanceof ApiError && error.status === 403) {
-        formError.value = 'La connexion à ce compte est indisponible.'
+      if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+        formError.value = 'Connexion impossible. Vérifiez vos identifiants, puis réessayez.'
+      } else if (error instanceof ApiError && error.status === 429) {
+        formError.value = waitBeforeRetry
       } else if (error instanceof TypeError) {
         formError.value = 'Vérifiez votre connexion Internet, puis réessayez.'
       } else {

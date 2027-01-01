@@ -118,19 +118,23 @@ it('shows and hides the password without clearing it or submitting', async () =>
 })
 
 it.each([
-  [401, 'Adresse e-mail ou mot de passe incorrect.'],
-  [403, 'La connexion à ce compte est indisponible.'],
+  [401, 'Connexion impossible. Vérifiez vos identifiants, puis réessayez.'],
+  [403, 'Connexion impossible. Vérifiez vos identifiants, puis réessayez.'],
+  [429, 'Veuillez patienter avant de réessayer.'],
   [null, 'Vérifiez votre connexion Internet, puis réessayez.'],
 ])('keeps the form available after a failed login (%s)', async (status, message) => {
   const request = vi.fn<typeof fetch>()
   if (status === null) request.mockRejectedValue(new TypeError('Network offline'))
-  else request.mockResolvedValue(Response.json({}, { status }))
+  else request.mockResolvedValue(Response.json({ message: 'private diagnostic' }, { status }))
   vi.stubGlobal('fetch', request)
   const { auth, wrapper, router, input, submit, fillForm } = await openLogin()
   await fillForm()
   await submit()
   await flushPromises()
-  expect(wrapper.text()).toContain(message)
+  expect(wrapper.get('[role="alert"]').text()).toBe(message)
+  expect(wrapper.text()).not.toContain('private diagnostic')
+  expect(document.activeElement).toBe(wrapper.get('[role="alert"]').element)
+  expect(wrapper.find('a[href^="/mot-de-passe-oublie"]').exists()).toBe(true)
   expect(router.currentRoute.value.name).toBe('login')
   expect(auth.isAuthenticated).toBe(false)
   expect(input('email').element.value).toBe(email)
@@ -192,7 +196,9 @@ it('hides the session retry action while showing a login error', async () => {
   await submit()
   await flushPromises()
 
-  expect(wrapper.get('[role="alert"]').text()).toBe('Adresse e-mail ou mot de passe incorrect.')
+  expect(wrapper.get('[role="alert"]').text()).toBe(
+    'Connexion impossible. Vérifiez vos identifiants, puis réessayez.',
+  )
   expect(wrapper.findAll('button').some((button) => button.text() === 'Réessayer')).toBe(false)
   expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeUndefined()
 })
