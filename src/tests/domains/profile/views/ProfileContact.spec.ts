@@ -58,7 +58,9 @@ async function browse(member?: 'verified' | 'pending' | 'owner', verifiedLogin =
       if (path === '/api/auth/registration/request') return new Response(null, { status: 202 })
       if (path === '/api/auth/registration/verify')
         return Response.json(
-          verifiedLogin ? { next: 'REGISTER', registrationToken: 'test-proof' } : { next: 'LOGIN' },
+          verifiedLogin
+            ? { next: 'REGISTER', registrationToken: 'A'.repeat(43) }
+            : { next: 'LOGIN' },
         )
       if (path === '/api/auth/register' || path === '/api/auth/login') {
         const creating = path.endsWith('register')

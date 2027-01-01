@@ -55,12 +55,15 @@ export function useRegisterView() {
   })
 
   let expiry: ReturnType<typeof setTimeout> | undefined
+  let expiresAt = 0
   const expired = 'Confirmez de nouveau votre adresse e-mail pour continuer.'
   watch(step, (next) => {
     if (next !== 'details') return
+    const lifetime = 30 * 60_000
+    expiresAt = Date.now() + lifetime
     expiry = setTimeout(() => {
       if (!submitting.value) changeAddress(expired)
-    }, 30 * 60_000)
+    }, lifetime)
     void focusField('firstName')
   })
   onScopeDispose(() => {
@@ -154,6 +157,7 @@ export function useRegisterView() {
     )
       return
 
+    if (Date.now() >= expiresAt) return changeAddress(expired)
     errorMessage.value = ''
     errors.firstName = firstName.value.trim() ? '' : 'Indiquez votre prénom.'
     errors.lastName = lastName.value.trim() ? '' : 'Indiquez votre nom.'
@@ -187,10 +191,13 @@ export function useRegisterView() {
       await router.replace(returnProfile.value ?? sessionDestination(auth.activeProfile))
     } catch (error) {
       const code = error instanceof ApiError ? error.code : undefined
+      // The proof may have expired while we were waiting for the server.
+      if (code === 'REGISTRATION_VERIFICATION_REQUIRED' || Date.now() >= expiresAt) {
+        submitting.value = false
+        const uncertain = !(error instanceof ApiError) || error.status >= 500
+        return changeAddress(uncertain ? 'Création du compte non confirmée. ' + expired : expired)
+      }
       switch (code) {
-        case 'REGISTRATION_VERIFICATION_REQUIRED':
-          submitting.value = false
-          return changeAddress(expired)
         case 'RATE_LIMITED':
           errorMessage.value = waitBeforeRetry
           break

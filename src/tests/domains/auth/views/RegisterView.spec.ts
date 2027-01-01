@@ -39,7 +39,7 @@ async function openAddress(role = AccountRoleEnum.Student, contact?: string) {
 }
 
 const email = 'camille@example.fr'
-const approved = { next: 'REGISTER', registrationToken: 'test-proof' }
+const approved = { next: 'REGISTER', registrationToken: 'A'.repeat(43) }
 const accepted = () => new Response(null, { status: 202 })
 
 // The following form tests control the final registration request independently.
@@ -155,7 +155,7 @@ it.each([AccountRoleEnum.Student, AccountRoleEnum.Customer])(
       firstName: 'Camille',
       lastName: 'Martin',
       email: 'camille@example.fr',
-      registrationToken: 'test-proof',
+      registrationToken: 'A'.repeat(43),
       birthDate: '2000-01-01',
       password: 'motdepasse',
       termsAccepted: true,
@@ -599,6 +599,29 @@ it('ignores a late confirmation after an address correction', async () => {
   expect(wrapper.find('input[name=password]').exists()).toBe(false)
 })
 
+it('focuses an available resend action after expiry while accepting another code', async () => {
+  const requests = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(
+      Response.json({ code: 'EMAIL_VERIFICATION_CODE_EXPIRED' }, { status: 410 }),
+    )
+    .mockResolvedValueOnce(Response.json(approved))
+  vi.stubGlobal('fetch', requests)
+  const { button, input, submit } = await openAddress()
+  await input('email').setValue(email)
+  await button('J’ai déjà un code').trigger('click')
+  await input('code').setValue('123456')
+  await submit()
+  await flushPromises()
+  expect(document.activeElement).toBe(button('Renvoyer le code').element)
+  expect(input('code').element.disabled).toBe(false)
+  await input('code').setValue('654321')
+  await submit()
+  await flushPromises()
+  expect(document.activeElement).toBe(input('firstName').element)
+  expect(requests).toHaveBeenCalledTimes(2)
+})
+
 it('allows a new code after a minute and recovers after expiry', async () => {
   vi.useFakeTimers()
   try {
@@ -618,7 +641,11 @@ it('allows a new code after a minute and recovers after expiry', async () => {
     await input('code').setValue('123456')
     await submit()
     await flushPromises()
-    expect(wrapper.text()).toContain('Demandez un nouveau code pour continuer.')
+    expect(wrapper.get('[role="alert"]').text()).toContain(
+      'Demandez un nouveau code pour continuer.',
+    )
+    expect(wrapper.get('form .sr-only[role="status"]').text()).toContain('à la fin du décompte')
+    expect(document.activeElement).toBe(input('code').element)
     await vi.advanceTimersByTimeAsync(59_000)
     expect(button('Renvoyer le code dans 0:01').element.disabled).toBe(true)
     await vi.advanceTimersByTimeAsync(1000)
@@ -675,6 +702,8 @@ it.each([
   ],
   [429, { code: 'RATE_LIMITED' }, 'Veuillez patienter avant de réessayer.'],
   [200, { next: 'REGISTER', registrationToken: ' ' }, 'Vérification non confirmée.'],
+  [200, { ...approved, registrationToken: 'A'.repeat(42) }, 'Vérification non confirmée.'],
+  [200, { ...approved, registrationToken: 'A'.repeat(42) + '+' }, 'Vérification non confirmée.'],
   [200, { next: 'UNKNOWN' }, 'Vérification non confirmée.'],
 ])(
   'never unlocks the form on a failed or incomplete verification (%s %j)',
@@ -702,7 +731,7 @@ it('returns to the address if the proof was refused, without retaining credentia
     .mockResolvedValueOnce(
       Response.json({ code: 'REGISTRATION_VERIFICATION_REQUIRED' }, { status: 400 }),
     )
-    .mockResolvedValueOnce(Response.json({ ...approved, registrationToken: 'new-proof' }))
+    .mockResolvedValueOnce(Response.json({ ...approved, registrationToken: 'B'.repeat(43) }))
   vi.stubGlobal('fetch', requests)
   const { wrapper, input, button, fillForm, readTerms, submit } = await openRegistration()
   await fillForm()
@@ -743,3 +772,58 @@ it.each([
   expect(wrapper.find('a[href="/connexion"]').exists()).toBe(true)
   expect(wrapper.find('a[href="/mot-de-passe-oublie"]').exists()).toBe(true)
 })
+
+it.each(['offline', '503', '429', 'created'])(
+  'checks the expiry after a delayed registration result (%s)',
+  async (result) => {
+    vi.useFakeTimers()
+    try {
+      const reply = deferred<Response>()
+      const requests = vi
+        .fn<typeof fetch>()
+        .mockImplementationOnce(async () => {
+          const response = await reply.promise
+          if (result === 'offline') throw new TypeError('Failed to fetch')
+          return response
+        })
+        .mockResolvedValue(Response.json({ items: [], nextCursor: null }))
+      vi.stubGlobal('fetch', requests)
+      const role = AccountRoleEnum.Customer
+      const { wrapper, router, button, input, submit, fillForm, readTerms } =
+        await openRegistration(role)
+      await fillForm()
+      await readTerms()
+      await button('Accepter').trigger('click')
+      await vi.advanceTimersByTimeAsync(30 * 60_000 - 1000)
+      await submit()
+      await vi.advanceTimersByTimeAsync(2000)
+      expect(input('password').element.disabled).toBe(true)
+      if (result === 'created') {
+        reply.resolve(
+          Response.json(
+            { user: { ...currentUser(role), status: 'ACTIVE' }, accessToken: 'test-token' },
+            { status: 201 },
+          ),
+        )
+        await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('home'))
+        expect(sessionStorage.getItem('epolia.access-token')).toBe('test-token')
+      } else {
+        reply.resolve(
+          Response.json(
+            { code: result === '429' ? 'RATE_LIMITED' : 'REGISTRATION_TERMS_UNAVAILABLE' },
+            { status: result === '429' ? 429 : 503 },
+          ),
+        )
+        await flushPromises()
+        expect(wrapper.find('input[name=password]').exists()).toBe(false)
+        expect(document.activeElement).toBe(input('email').element)
+        expect(wrapper.get('[role=alert]').text()).toContain('Confirmez de nouveau')
+        if (result === 'offline')
+          expect(wrapper.text()).toContain('Création du compte non confirmée.')
+        expect(sessionStorage.length).toBe(0)
+      }
+    } finally {
+      vi.useRealTimers()
+    }
+  },
+)

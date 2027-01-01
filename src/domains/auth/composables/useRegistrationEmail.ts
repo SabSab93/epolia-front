@@ -4,6 +4,7 @@ import { waitBeforeRetry } from '@/domains/auth/authMessages'
 import { useEmailCountdown } from '@/domains/auth/composables/useVerificationCooldown'
 import { isValidEmail } from '@/domains/auth/email'
 import { ApiError } from '@/shared/api/apiClient'
+import type BaseButton from '@/shared/components/BaseButton.vue'
 import BaseCodeInput, { codeLength } from '@/shared/components/BaseCodeInput.vue'
 
 export function useRegistrationEmail() {
@@ -12,11 +13,13 @@ export function useRegistrationEmail() {
   const emailError = ref('')
   const code = ref('')
   const codeError = ref('')
+  const needsNewCode = ref(false)
   const error = ref('')
   const notice = ref('')
   const pending = ref<'send' | 'verify'>()
   const addressForm = useTemplateRef<HTMLFormElement>('addressForm')
   const codeInput = useTemplateRef<InstanceType<typeof BaseCodeInput>>('codeInput')
+  const resendButton = useTemplateRef<InstanceType<typeof BaseButton>>('resendButton')
   const existingAccount = useTemplateRef<HTMLElement>('existingAccount')
   const retryAt = ref(0)
   const lastAddress = ref('')
@@ -45,6 +48,7 @@ export function useRegistrationEmail() {
     code,
     () => {
       codeError.value = ''
+      needsNewCode.value = false
       error.value = ''
       notice.value = ''
     },
@@ -62,6 +66,7 @@ export function useRegistrationEmail() {
     registrationToken = ''
     code.value = ''
     codeError.value = ''
+    needsNewCode.value = false
     notice.value = ''
     error.value = message
     step.value = 'address'
@@ -72,6 +77,7 @@ export function useRegistrationEmail() {
     step.value = 'code'
     code.value = ''
     codeError.value = ''
+    needsNewCode.value = false
     error.value = ''
     notice.value = resend ? 'Demande prise en compte. Utilisez le dernier code reçu.' : ''
     await nextTick()
@@ -148,12 +154,13 @@ export function useRegistrationEmail() {
       if (signal.aborted) return
       if (reason instanceof ApiError && reason.status === 429) {
         error.value = waitBeforeRetry
-      } else if (reason instanceof ApiError && [400, 410].includes(reason.status)) {
+      } else if (reason instanceof ApiError && reason.status === 410) {
         code.value = ''
-        codeError.value =
-          reason.status === 410
-            ? 'Demandez un nouveau code pour continuer.'
-            : 'Vérifiez le code saisi ou demandez un nouveau code.'
+        needsNewCode.value = true
+        error.value = 'Demandez un nouveau code pour continuer.'
+      } else if (reason instanceof ApiError && reason.status === 400) {
+        code.value = ''
+        codeError.value = 'Vérifiez le code saisi ou demandez un nouveau code.'
       } else {
         error.value = 'Vérification non confirmée. Vérifiez votre connexion, puis réessayez.'
       }
@@ -162,6 +169,7 @@ export function useRegistrationEmail() {
     }
     await nextTick()
     if (step.value === 'login') existingAccount.value?.focus()
+    else if (needsNewCode.value && !secondsLeft.value) resendButton.value?.$el.focus()
     else codeInput.value?.focus()
   }
 
@@ -171,6 +179,7 @@ export function useRegistrationEmail() {
     emailError,
     code,
     codeError,
+    needsNewCode,
     error,
     notice,
     pending,

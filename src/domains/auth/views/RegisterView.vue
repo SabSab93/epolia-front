@@ -150,13 +150,19 @@
           Vous n’avez rien reçu ? Pensez à vérifier vos courriers indésirables.
         </p>
         <BaseButton
+          ref="resendButton"
           :label="secondsLeft ? 'Renvoyer le code dans ' + countdown : 'Renvoyer le code'"
           variant="tertiary"
           :disabled="!!secondsLeft || !!pending"
           :loading="pending === 'send'"
           @click="sendCode"
         />
-        <span role="status" class="sr-only">{{ secondsLeft ? '' : 'Renvoyer le code' }}</span>
+        <span role="status" class="sr-only">
+          <template v-if="!secondsLeft">Renvoyer le code</template>
+          <template v-else-if="needsNewCode"
+            >Vous pourrez demander un nouveau code à la fin du décompte.</template
+          >
+        </span>
       </div>
     </form>
 
@@ -339,6 +345,7 @@ const {
   emailError,
   code,
   codeError,
+  needsNewCode,
   error,
   notice,
   pending,

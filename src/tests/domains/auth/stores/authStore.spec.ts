@@ -19,7 +19,7 @@ const user = {
 const loginInput = { email: user.email, password: 'test-password' }
 const registerInput = {
   ...loginInput,
-  registrationToken: 'test-proof',
+  registrationToken: 'A'.repeat(43),
   role: AccountRoleEnum.Student,
   firstName: 'Camille',
   lastName: 'Exemple',

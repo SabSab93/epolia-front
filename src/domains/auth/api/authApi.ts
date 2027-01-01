@@ -105,7 +105,7 @@ export async function verifyRegistrationCode(
     if (
       data.next === 'REGISTER' &&
       typeof data.registrationToken === 'string' &&
-      data.registrationToken.trim()
+      /^[A-Za-z0-9_-]{43}$/.test(data.registrationToken)
     ) {
       return { next: 'REGISTER', registrationToken: data.registrationToken } as const
     }
