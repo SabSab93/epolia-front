@@ -300,28 +300,6 @@ it.each([
   expect(document.activeElement).toBe(input(name).element)
 })
 
-it.each(['offline', 'unexpected response'])(
-  'preserves the draft when the result is unknown (%s)',
-  async (kind) => {
-    const request = vi.fn<typeof fetch>()
-    if (kind === 'offline') request.mockRejectedValueOnce(new TypeError('Failed to fetch'))
-    else request.mockResolvedValueOnce(Response.json({ unexpected: true }, { status: 201 }))
-    vi.stubGlobal('fetch', request)
-    const { submitButton, wrapper, button, input, readTerms, fillForm, submit } =
-      await openRegistration()
-    await fillForm()
-    await readTerms()
-    await button('Accepter').trigger('click')
-    await submit()
-    await flushPromises()
-    expect(wrapper.text()).toContain('Création du compte non confirmée')
-    expect(wrapper.text()).not.toContain('Votre compte est créé')
-    expect(input('firstName').element.value).toBe('Camille')
-    expect(wrapper.text()).toContain('camille@example.fr')
-    expect(submitButton().element.disabled).toBe(false)
-  },
-)
-
 it.each([
   ['2008-11-14', true],
   ['2008-11-15', false],
@@ -749,28 +727,53 @@ it('returns to the address if the proof was refused, without retaining credentia
   expect(input('termsAccepted').element.checked).toBe(false)
 })
 
+const correction = 'Vérifiez les informations saisies, puis réessayez.'
+const unconfirmed = 'Création du compte non confirmée. Réessayez dans quelques instants.'
+
 it.each([
-  [400, 'VALIDATION_ERROR'],
-  [409, 'EMAIL_ALREADY_USED'],
-])('gives the same correction without identifying an account (%s %s)', async (status, code) => {
-  vi.stubGlobal(
-    'fetch',
-    vi
-      .fn<typeof fetch>()
-      .mockResolvedValueOnce(Response.json({ code, message: 'internal' }, { status })),
-  )
-  const { wrapper, input, button, fillForm, readTerms, submit } = await openRegistration()
+  [400, 'VALIDATION_ERROR', correction],
+  [409, 'EMAIL_ALREADY_USED', correction],
+  [201, 'unexpected response', unconfirmed],
+  [0, 'offline', unconfirmed],
+] as const)('keeps the same form available after %s %s', async (status, code, message) => {
+  const request = vi.fn<typeof fetch>()
+  if (!status) request.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+  else request.mockResolvedValueOnce(Response.json({ code, message: 'internal' }, { status }))
+  const role = AccountRoleEnum.Customer
+  request
+    .mockResolvedValueOnce(
+      Response.json(
+        { user: { ...currentUser(role), status: 'ACTIVE' }, accessToken: 'test-token' },
+        { status: 201 },
+      ),
+    )
+    .mockImplementation(async () => Response.json({ items: [], nextCursor: null }))
+  vi.stubGlobal('fetch', request)
+  const { router, wrapper, input, button, fillForm, readTerms, submit, submitButton } =
+    await openRegistration(role)
   await fillForm()
   await readTerms()
   await button('Accepter').trigger('click')
   await submit()
   await flushPromises()
   const alert = wrapper.get('[role=alert]')
-  expect(alert.text()).toBe('Vérifiez les informations saisies, puis réessayez.')
+  expect(alert.text()).toBe(message)
+  expect(alert.element.nextElementSibling).toBe(submitButton().element)
   expect(document.activeElement).toBe(alert.element)
+  expect(wrapper.text()).not.toContain('Votre compte est créé')
+  expect(wrapper.text()).not.toContain('internal')
+  expect(wrapper.text()).toContain(email)
   expect(input('firstName').element.value).toBe('Camille')
+  expect(input('termsAccepted').element.checked).toBe(true)
+  expect(submitButton().element.disabled).toBe(false)
   expect(wrapper.find('a[href="/connexion"]').exists()).toBe(true)
   expect(wrapper.find('a[href="/mot-de-passe-oublie"]').exists()).toBe(true)
+  expect(sessionStorage.length).toBe(0)
+
+  await input('firstName').setValue('Lou')
+  await submit()
+  await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('home'))
+  expect(JSON.parse(String(request.mock.calls[1]?.[1]?.body)).firstName).toBe('Lou')
 })
 
 it.each(['offline', '503', '429', 'created'])(

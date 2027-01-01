@@ -1,6 +1,7 @@
 import { isDraftConflict } from '@/domains/onboarding/studentDraftRequest'
 import { useStepDraft } from '@/domains/onboarding/composables/useStudentDraft'
 import { computed, onScopeDispose, ref, useId, watch } from 'vue'
+import { ApiError } from '@/shared/api/apiClient'
 import { loadProfileCity, saveProfileCity } from '@/domains/profile/api/profileCityApi'
 import { useProfileCity } from '@/domains/profile/composables/useProfileCity'
 import { maxTravelRadiusKm } from '@/domains/profile/models/dtos/studentPresentation.dto'
@@ -14,6 +15,12 @@ const radiusOptions = [
   ...distances.map((km) => ({ value: String(km), label: km + ' km' })),
   { value: 'other', label: 'Autre' },
 ]
+
+function saveFailureMessage(cause?: unknown) {
+  return cause instanceof ApiError && cause.status === 400 && cause.code === 'VALIDATION_ERROR'
+    ? 'Vos réponses restent à l’écran. Vérifiez votre saisie, puis réessayez.'
+    : 'Enregistrement non confirmé. Vos réponses restent à l’écran.'
+}
 
 export function useStudentIdentity(emit: {
   (event: 'saved', recordId: undefined, complete: boolean): void
@@ -58,6 +65,9 @@ export function useStudentIdentity(emit: {
         ? currentValues.value
         : null,
     busy: () => writing.value,
+    // Wait for a correction or a deliberate retry after a refused submission.
+    submissionFailed: () => !!error.value,
+    failureMessage: saveFailureMessage,
     canSave: () =>
       (!location.cityQuery.value || !!location.city.value) &&
       (!radiusChoice.value || !!radius.value),
@@ -129,11 +139,8 @@ export function useStudentIdentity(emit: {
     } catch (cause) {
       // A partial save or a lost response makes the previous snapshot unreliable.
       savedValues.value = ''
-      if (isDraftConflict(cause)) throw cause
-      if (!signal.aborted && advance) {
-        error.value =
-          'Échec de l’enregistrement. Vos réponses de cette étape restent sur cet écran. Vérifiez votre connexion, puis réessayez.'
-      }
+      if (!advance || isDraftConflict(cause)) throw cause
+      if (!signal.aborted) error.value = saveFailureMessage(cause)
       return false
     } finally {
       writing.value = false

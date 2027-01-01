@@ -68,7 +68,9 @@
             message="Vous pouvez continuer à saisir, mais rien n’est enregistré tant que le réseau ne revient pas."
           />
           <template v-else-if="failed">
+            <BaseAlert v-if="failureMessage" variant="error" :message="failureMessage" />
             <BaseAlert
+              v-else
               variant="error"
               title="Échec de l’enregistrement"
               message="Vos réponses de cette étape restent sur l’écran. Vérifiez votre connexion, puis réessayez."
@@ -86,7 +88,11 @@
           </p>
         </div>
       </template>
-      <StudentDraftExit v-model:open="confirmExit" @leave="answerExit(true)" />
+      <StudentDraftExit
+        v-model:open="confirmExit"
+        :partial-save-possible="active.id === 'identity'"
+        @leave="answerExit(true)"
+      />
     </div>
   </main>
 </template>
@@ -122,6 +128,7 @@ const {
   pending,
   savedAt,
   failed,
+  failureMessage,
   online,
   retrySave,
   confirmExit,

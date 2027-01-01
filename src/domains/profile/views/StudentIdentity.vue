@@ -69,7 +69,13 @@
         :error="radiusError"
       />
     </fieldset>
-    <BaseAlert :message="error" variant="error" announcement="assertive" />
+    <BaseAlert
+      ref="feedback"
+      tabindex="-1"
+      :message="error"
+      variant="error"
+      announcement="assertive"
+    />
     <BaseButton
       type="submit"
       :label="profileEdit ? 'Enregistrer' : 'Continuer'"
@@ -80,6 +86,7 @@
 </template>
 
 <script setup lang="ts">
+import { useTemplateRef, watch } from 'vue'
 import { useStudentIdentity } from '@/domains/profile/composables/useStudentIdentity'
 import { studentPresentationMaxLength } from '@/domains/profile/models/dtos/studentPresentation.dto'
 import BaseAlert from '@/shared/components/BaseAlert.vue'
@@ -118,4 +125,13 @@ const {
   customRadius,
   radiusError,
 } = useStudentIdentity(emit)
+
+const feedback = useTemplateRef<InstanceType<typeof BaseAlert>>('feedback')
+watch(
+  error,
+  (message) => {
+    if (message) feedback.value?.$el.focus()
+  },
+  { flush: 'post' },
+)
 </script>
