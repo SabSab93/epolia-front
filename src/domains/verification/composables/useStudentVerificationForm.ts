@@ -13,8 +13,12 @@ import {
 } from 'vue'
 import { submitStudentVerification } from '@/domains/verification/api/studentVerificationApi'
 import { useDocumentPhoto } from '@/domains/verification/composables/useDocumentPhoto'
-import { closedMessage, useDocumentScanner } from '@/domains/verification/composables/useDocumentScanner'
+import {
+  closedMessage,
+  useDocumentScanner,
+} from '@/domains/verification/composables/useDocumentScanner'
 import type { IStudentVerificationDto } from '@/domains/verification/models/dtos/studentVerification.dto'
+import { documentMessages } from '@/domains/verification/documentMessages'
 import { ApiError } from '@/shared/api/apiClient'
 import type { StepperStep } from '@/shared/components/BaseStepper.vue'
 import type BaseTitle from '@/shared/components/BaseTitle.vue'
@@ -50,23 +54,14 @@ function validDate(value: string) {
 
 const serverMessages = new Map([
   ['STUDENT_DOCUMENT_CLOSED', closedMessage],
-  [
-    'STUDENT_DOCUMENT_SCAN_STARTING',
-    'Le contrôle de sécurité démarre. Réessayez dans quelques instants.',
-  ],
-  [
-    'STUDENT_DOCUMENT_DETECTED',
-    'Ce fichier a été refusé par l’antivirus. Choisissez un autre document.',
-  ],
-  [
-    'STUDENT_DOCUMENT_SCAN_UNAVAILABLE',
-    'L’antivirus est indisponible. Réessayez dans quelques instants.',
-  ],
-  [
-    'STUDENT_DOCUMENT_STORAGE_UNAVAILABLE',
-    'Le dépôt est temporairement indisponible. Réessayez dans quelques instants.',
-  ],
-  ['STUDENT_DOCUMENT_BUSY', 'Plusieurs dépôts sont en cours. Réessayez dans quelques instants.'],
+  ['STUDENT_DOCUMENT_UNAVAILABLE', documentMessages.unavailable],
+  ['STUDENT_DOCUMENT_REJECTED', documentMessages.rejected],
+  // Accept the previous API codes while the two applications are updated.
+  ['STUDENT_DOCUMENT_SCAN_STARTING', documentMessages.unavailable],
+  ['STUDENT_DOCUMENT_SCAN_UNAVAILABLE', documentMessages.unavailable],
+  ['STUDENT_DOCUMENT_STORAGE_UNAVAILABLE', documentMessages.unavailable],
+  ['STUDENT_DOCUMENT_BUSY', documentMessages.unavailable],
+  ['STUDENT_DOCUMENT_DETECTED', documentMessages.rejected],
   [
     'STUDENT_DOCUMENT_TYPE_UNSUPPORTED',
     'Choisissez un PDF valide ou une image JPG ou PNG fixe de 50 mégapixels maximum.',
@@ -108,7 +103,6 @@ export function useStudentVerificationForm(
   const attempted = ref(false)
   const submitting = ref(false)
   const photo = useDocumentPhoto(file, maxSizeBytes)
-  const scanner = useDocumentScanner()
   // The document stays local until the student explicitly submits it.
   useStepDraft({
     changes: () => (file.value || validFrom.value || validUntil.value ? 'unsent' : null),
@@ -170,6 +164,8 @@ export function useStudentVerificationForm(
       endDateValid.value &&
       !endError.value,
   )
+
+  const scanner = useDocumentScanner(canSubmit)
 
   watch([photo.selectedFile, validFrom, validUntil, () => props.educationId], () => {
     error.value = ''
@@ -256,7 +252,10 @@ export function useStudentVerificationForm(
         form.value?.querySelector<HTMLInputElement>('input[name="validUntil"]')?.focus()
       } else {
         const message = cause instanceof ApiError ? serverMessages.get(cause.code ?? '') : undefined
-        if (cause instanceof ApiError && cause.code === 'STUDENT_DOCUMENT_DETECTED') {
+        if (
+          cause instanceof ApiError &&
+          (cause.code === 'STUDENT_DOCUMENT_REJECTED' || cause.code === 'STUDENT_DOCUMENT_DETECTED')
+        ) {
           attempted.value = false
           submitting.value = false
           await removeFile()

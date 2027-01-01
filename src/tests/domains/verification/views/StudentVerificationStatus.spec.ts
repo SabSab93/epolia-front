@@ -199,14 +199,17 @@ async function openDashboard(
       expect(router.currentRoute.value.name).toBe('student-verification-status'),
     )
   }
-  async function fillDeposit() {
+  async function fillDeposit({ needsEducation = false } = {}) {
     const file = new File(['%PDF'], 'certificat-fictif.pdf', { type: 'application/pdf' })
     wrapper.getComponent(BaseUpload).vm.$emit('select', file)
     await wrapper.get<HTMLInputElement>('input[name="validFrom"]').setValue('2099-09-01')
     expect(wrapper.get<HTMLButtonElement>('button[type="submit"]').element.disabled).toBe(true)
     await wrapper.get<HTMLInputElement>('input[name="validUntil"]').setValue('2099-09-30')
-    // The form can be filled while the authenticated availability check is pending.
-    await vi.waitFor(() => expect(wrapper.text()).toContain('Le contrôle est prêt'))
+    if (!needsEducation) {
+      await vi.waitFor(() =>
+        expect(wrapper.text()).toContain('Vous pouvez maintenant confirmer l’envoi.'),
+      )
+    }
     return file
   }
   return { wrapper, router, prepare, submit, request, openStatus, button, fillDeposit }
@@ -421,6 +424,42 @@ it('hides previous requests when there are zero or one request', async () => {
   expect(single.wrapper.text()).not.toContain('Demandes précédentes')
 })
 
+it('replaces older automatic reasons in both the current decision and the history', async () => {
+  const automated = {
+    ...documentFor('REJECTED'),
+    scanStatus: 'DETECTED' as const,
+    rejectionReason: 'Internal detail',
+  }
+  const { wrapper } = await openDashboard(
+    [automated, { ...automated, id: 'older' }, { ...documentFor('REJECTED'), id: 'team' }],
+    { entry: 'student-verification-status' },
+  )
+  const instruction =
+    'Ce fichier ne peut pas être accepté. Choisissez un autre document sans rouvrir celui-ci.'
+  await vi.waitFor(() => expect(wrapper.text()).toContain(instruction))
+  expect(wrapper.text()).not.toContain('Internal detail')
+  expect(wrapper.text().split(instruction)).toHaveLength(3)
+  expect(previousRequests(wrapper)).toEqual([
+    ['Refusé', 'Déposée le 1 décembre 2026', 'Motif : ' + instruction],
+    ['Refusé', 'Déposée le 1 décembre 2026', 'Motif : ' + rejectionReason],
+  ])
+})
+
+it('displays the public rejection with a neutral heading and no internal status', async () => {
+  const instruction =
+    'Ce fichier ne peut pas être accepté. Choisissez un autre document sans rouvrir celui-ci.'
+  const refused = { ...documentFor('REJECTED'), scanStatus: null, rejectionReason: instruction }
+  const { wrapper } = await openDashboard([refused, { ...refused, id: 'previous' }], {
+    entry: 'student-verification-status',
+  })
+  await vi.waitFor(() => expect(wrapper.text()).toContain('Motif du refus'))
+  expect(wrapper.text()).not.toContain('Motif indiqué par notre équipe')
+  expect(wrapper.text().split(instruction)).toHaveLength(3)
+  expect(previousRequests(wrapper)).toEqual([
+    ['Refusé', 'Déposée le 1 décembre 2026', 'Motif : ' + instruction],
+  ])
+})
+
 it('lists previous requests from newest to oldest', async () => {
   const { wrapper } = await openDashboard(
     [
@@ -503,10 +542,13 @@ it('utilise la nouvelle formation choisie quand la formation du refus a été su
   await vi.waitFor(() => expect(wrapper.text()).toContain(rejectionReason))
   await button('Envoyer un nouveau document').trigger('click')
   await vi.waitFor(() => expect(wrapper.findComponent(BaseSelect).exists()).toBe(true))
-  const file = await fillDeposit()
+  const file = await fillDeposit({ needsEducation: true })
   expect(wrapper.get<HTMLButtonElement>('button[type="submit"]').element.disabled).toBe(true)
+  expect(wrapper.text()).not.toContain('Vous pouvez maintenant confirmer l’envoi.')
   wrapper.getComponent(BaseSelect).vm.$emit('update:modelValue', education.id)
-  await wrapper.vm.$nextTick()
+  await vi.waitFor(() =>
+    expect(wrapper.text()).toContain('Vous pouvez maintenant confirmer l’envoi.'),
+  )
   expect(wrapper.get<HTMLButtonElement>('button[type="submit"]').element.disabled).toBe(false)
   await wrapper.get('form').trigger('submit')
   await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-dashboard'))
