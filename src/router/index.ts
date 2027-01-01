@@ -71,6 +71,13 @@ export function createAppRouter(history: RouterHistory, pinia?: Pinia) {
         component: () => import('@/domains/profile/views/CustomerAccount.vue'),
       },
       {
+        path: '/compte/particulier/messages/:conversationId',
+        name: 'customer-conversation',
+        meta: { title: 'Conversation', requiresAuth: true, customerOnly: true },
+        props: true,
+        component: () => import('@/domains/messaging/views/CustomerConversation.vue'),
+      },
+      {
         path: '/compte/particulier/mot-de-passe',
         name: 'change-password',
         meta: { title: 'Modifier mon mot de passe', requiresAuth: true, customerOnly: true },

@@ -2,12 +2,21 @@ import { createPinia } from 'pinia'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createMemoryHistory } from 'vue-router'
+import { useAuthStore } from '@/domains/auth/stores/authStore'
+import { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
 import App from '@/App.vue'
 import { createAppRouter } from '@/router'
 
 const studentId = '00000000-0000-4000-8000-000000000001'
 const profilePath = '/etudiants/' + studentId
 const detail = '/api/users/' + studentId + '/student-profile'
+const conversation = {
+  id: '00000000-0000-4000-8000-000000000002',
+  status: 'OPEN',
+  createdAt: '2026-01-02T12:00:00.000Z',
+  updatedAt: '2026-01-02T12:00:00.000Z',
+  counterpart: { role: 'STUDENT', firstName: 'Léa' },
+}
 const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]')
 const action = (label: string) =>
   Array.from(document.querySelectorAll('button')).find(
@@ -19,23 +28,43 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-async function browse(member?: 'verified' | 'pending' | 'owner', verifiedLogin = true) {
+async function browse(
+  member?: 'verified' | 'pending' | 'owner' | 'student' | 'both',
+  verifiedLogin = true,
+) {
   const user = {
     id: member === 'owner' ? studentId : 'member',
     email: 'qa@example.test',
     emailVerified: member !== 'pending',
     status: 'ACTIVE',
-    roles: member === 'owner' ? ['STUDENT'] : ['CUSTOMER'],
+    roles:
+      member === 'both'
+        ? ['STUDENT', 'CUSTOMER']
+        : member === 'owner' || member === 'student'
+          ? ['STUDENT']
+          : ['CUSTOMER'],
   }
   if (member) sessionStorage.setItem('epolia.access-token', 'member-token')
   let withdrawn = false
   let expired = false
   const calls: string[] = []
+  const open = vi.fn<(options?: RequestInit) => Promise<Response>>(async () =>
+    Response.json(conversation),
+  )
+  const thread = vi.fn(async () => Response.json(conversation))
+  const messages = vi.fn(async () => Response.json({ items: [], nextCursor: null }))
   vi.stubGlobal(
     'fetch',
-    vi.fn<typeof fetch>(async (url) => {
+    vi.fn<typeof fetch>(async (url, options) => {
       const path = new URL(String(url)).pathname
       calls.push(path)
+      if (path === '/api/conversations') return open(options)
+      if (path.startsWith('/api/conversations/')) {
+        expect(new URL(String(url)).search).toBe('?role=CUSTOMER')
+        expect(options?.cache).toBe('no-store')
+        if (path === '/api/conversations/' + conversation.id) return thread()
+        if (path === '/api/conversations/' + conversation.id + '/messages') return messages()
+      }
       if (path === detail)
         return withdrawn
           ? new Response(null, { status: 404 })
@@ -83,19 +112,21 @@ async function browse(member?: 'verified' | 'pending' | 'owner', verifiedLogin =
   const input = (name: string) => view.get<HTMLInputElement>('input[name="' + name + '"]')
   async function authenticate(label: string) {
     action('Contacter').click()
-    await vi.waitFor(() => expect(dialog()).toBeTruthy())
-    action(label).click()
-    await vi.waitFor(() =>
-      expect(router.currentRoute.value.name).toBe(
-        label === 'Se connecter' ? 'login' : 'choose-role',
-      ),
-    )
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('register'))
+    if (label === 'Se connecter') {
+      await view.get('a[href^="/connexion"]').trigger('click')
+      await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('login'))
+    }
   }
   return {
     view,
     router,
     input,
     calls,
+    open,
+    thread,
+    messages,
+    auth: useAuthStore(pinia),
     authenticate,
     expire: () => {
       expired = true
@@ -106,20 +137,12 @@ async function browse(member?: 'verified' | 'pending' | 'owner', verifiedLogin =
   }
 }
 
-it('opens a dismissible prompt only when the guest requests contact', async () => {
-  const { calls, router } = await browse()
+it('takes a guest straight to customer registration and offers sign-in for the same profile', async () => {
+  const { calls, router, view, authenticate } = await browse()
   expect(dialog()).toBeNull()
-  const button = action('Contacter')
-  button.focus()
-  button.click()
-  await vi.waitFor(() =>
-    expect(dialog()?.textContent).toContain(
-      'La messagerie sera bientôt disponible. Vous pouvez déjà vous inscrire ou vous connecter.',
-    ),
-  )
-  dialog()!.querySelector<HTMLButtonElement>('[aria-label="Fermer"]')!.click()
-  await vi.waitFor(() => expect(document.activeElement).toBe(button))
-  expect(router.currentRoute.value.path).toBe(profilePath)
+  await authenticate('S’inscrire')
+  expect(router.currentRoute.value.query).toEqual({ role: 'CUSTOMER', contact: studentId })
+  expect(view.get('a[href^="/connexion"]').attributes('href')).toContain('contact=' + studentId)
   expect(calls).toEqual([detail])
 })
 
@@ -134,9 +157,7 @@ it.each([false, true])(
     await view.get('form').trigger('submit')
     await vi.waitFor(() => expect(router.currentRoute.value.path).toBe(profilePath))
     await vi.waitFor(() =>
-      expect(view.text()).toContain(
-        gone ? 'Ce profil n’est plus disponible.' : 'Bientôt disponible',
-      ),
+      expect(view.text()).toContain(gone ? 'Ce profil n’est plus disponible.' : 'Contacter'),
     )
     expect(calls).toEqual([detail, '/api/auth/login', detail])
   },
@@ -145,10 +166,6 @@ it.each([false, true])(
 it('preserves the requested profile through registration, verification and the return to public browsing', async () => {
   const { router, view, input, authenticate, calls } = await browse()
   await authenticate('S’inscrire')
-  await view.get('[role="group"] button').trigger('click')
-  await vi.waitFor(() => expect(action('Continuer').disabled).toBe(false))
-  action('Continuer').click()
-  await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('register'))
   await input('email').setValue('qa@example.test')
   await view.get('form').trigger('submit')
   await flushPromises()
@@ -168,17 +185,13 @@ it('preserves the requested profile through registration, verification and the r
   await view.get('form').trigger('submit')
   await vi.waitFor(() => expect(router.currentRoute.value.path).toBe(profilePath))
   expect(calls).not.toContain('/api/auth/email-verification/verify')
-  await vi.waitFor(() => expect(view.text()).toContain('Bientôt disponible'))
+  await vi.waitFor(() => expect(view.text()).toContain('Contacter'))
   expect(calls.every((path) => path === detail || path.startsWith('/api/auth/'))).toBe(true)
 })
 
 it('keeps the contact through an existing account sign-in and its original verification', async () => {
   const { router, view, input, authenticate, calls } = await browse(undefined, false)
   await authenticate('S’inscrire')
-  await view.get('[role="group"] button').trigger('click')
-  await vi.waitFor(() => expect(action('Continuer').disabled).toBe(false))
-  action('Continuer').click()
-  await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('register'))
   await input('email').setValue('qa@example.test')
   action('J’ai déjà un code').click()
   await flushPromises()
@@ -213,7 +226,7 @@ it('keeps the requested student when the session expires during verification', a
   await input('password').setValue('password')
   await view.get('form').trigger('submit')
   await vi.waitFor(() => expect(router.currentRoute.value.path).toBe(profilePath))
-  await vi.waitFor(() => expect(view.text()).toContain('Bientôt disponible'))
+  await vi.waitFor(() => expect(view.text()).toContain('Contacter'))
 })
 
 it('verifies a returning member before resuming the requested profile', async () => {
@@ -226,14 +239,13 @@ it('verifies a returning member before resuming the requested profile', async ()
   await input('code').setValue('482917')
   await view.get('form').trigger('submit')
   await vi.waitFor(() => expect(router.currentRoute.value.path).toBe(profilePath))
-  await vi.waitFor(() => expect(view.text()).toContain('Bientôt disponible'))
+  await vi.waitFor(() => expect(view.text()).toContain('Contacter'))
 })
 
 it('never offers contact on the owner’s own profile', async () => {
   const { view } = await browse('owner')
   expect(view.text()).toContain('Léa D.')
   expect(view.text()).not.toContain('Contacter')
-  expect(view.text()).not.toContain('Bientôt disponible')
 })
 
 it('keeps the cancellation destination local, even with an invalid contact query', async () => {
@@ -244,11 +256,223 @@ it('keeps the cancellation destination local, even with an invalid contact query
   await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('home'))
 })
 
-it('returns from account choice without losing the requested profile or sending anything', async () => {
+it('returns from registration without losing the requested profile or sending anything', async () => {
   const { view, router, authenticate, calls } = await browse()
   await authenticate('S’inscrire')
   await view.get('button').trigger('click')
   await vi.waitFor(() => expect(router.currentRoute.value.path).toBe(profilePath))
   await vi.waitFor(() => expect(view.text()).toContain('Léa D.'))
   expect(calls).toEqual([detail, detail])
+})
+
+async function showContact(label = 'Ouvrir la conversation') {
+  const button = action('Contacter')
+  button.focus()
+  button.click()
+  await vi.waitFor(() => expect(action(label)).toBeTruthy())
+  return action(label)
+}
+
+it('confirms the customer space and reopens the same thread after a double press', async () => {
+  const { open, auth, router, view, messages } = await browse('both')
+  expect(auth.activeProfile).toBe(AccountRoleEnum.Student)
+  const button = await showContact('Ouvrir en tant que particulier')
+  expect(dialog()?.textContent).toContain('Contacter Léa')
+  expect(dialog()?.textContent).toContain('prénom sera visible')
+  expect(open).not.toHaveBeenCalled()
+  button.click()
+  button.click()
+  await vi.waitFor(() => expect(view.text()).toContain('Conversation avec Léa'))
+  expect(router.currentRoute.value.params.conversationId).toBe(conversation.id)
+  expect(auth.activeProfile).toBe(AccountRoleEnum.Customer)
+  expect(view.text()).toContain('Aucun message')
+  expect(open).toHaveBeenCalledTimes(1)
+  const options = open.mock.calls[0]![0]!
+  expect(options.method).toBe('POST')
+  expect(JSON.parse(String(options.body))).toEqual({ studentId })
+  expect(new Headers(options.headers).get('Authorization')).toBe('Bearer member-token')
+  expect(options.cache).toBe('no-store')
+  action('Retour à la fiche').click()
+  await vi.waitFor(() => expect(action('Contacter')).toBeTruthy())
+  const again = await showContact('Ouvrir en tant que particulier')
+  again.click()
+  await vi.waitFor(() => expect(view.text()).toContain('Conversation avec Léa'))
+  expect(router.currentRoute.value.params.conversationId).toBe(conversation.id)
+  expect(open).toHaveBeenCalledTimes(2)
+  expect(open.mock.calls[1]![0]?.body).toBe(options.body)
+  expect(messages).toHaveBeenCalledTimes(2)
+})
+
+it('allows cancellation without creating a thread and restores focus', async () => {
+  const { open } = await browse('verified')
+  await showContact()
+  action('Annuler').click()
+  await vi.waitFor(() => expect(document.activeElement).toBe(action('Contacter')))
+  expect(open).not.toHaveBeenCalled()
+})
+
+it('does not open a customer conversation on a student-only account', async () => {
+  const { view, open } = await browse('student')
+  expect(view.text()).toContain('utilisez un compte particulier')
+  expect(action('Contacter')).toBeUndefined()
+  expect(open).not.toHaveBeenCalled()
+})
+
+it('returns from an expired session to the fresh profile without replaying the POST', async () => {
+  const { open, router, view, input } = await browse('verified')
+  open.mockResolvedValueOnce(new Response(null, { status: 401 }))
+  const button = await showContact()
+  button.click()
+  await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('login'))
+  expect(router.currentRoute.value.query).toEqual({ contact: studentId })
+  await input('email').setValue('qa@example.test')
+  await input('password').setValue('password')
+  await view.get('form').trigger('submit')
+  await vi.waitFor(() => expect(view.text()).toContain('Léa D.'))
+  expect(router.currentRoute.value.path).toBe(profilePath)
+  expect(dialog()).toBeNull()
+  expect(open).toHaveBeenCalledTimes(1)
+})
+
+it.each([
+  ['ACCOUNT_SUSPENDED', 'Compte suspendu'],
+  ['EXCHANGES_SUSPENDED', 'Échanges suspendus'],
+  ['UNAVAILABLE', 'Compte indisponible'],
+])('does not copy the profile name into a restricted conversation (%s)', async (status, label) => {
+  const { view, thread } = await browse('verified')
+  thread.mockResolvedValueOnce(Response.json({ ...conversation, status }))
+  const button = await showContact()
+  button.click()
+  await vi.waitFor(() => expect(view.text()).toContain(label))
+  expect(view.text()).not.toContain('Léa')
+  expect(action('Ouvrir la conversation')).toBeUndefined()
+})
+
+it.each([
+  [404, 'Ce profil n’est plus disponible.'],
+  [403, 'compte particulier'],
+  [429, 'Réessayez dans 2 minutes.'],
+  [409, 'Réessayez dans un instant.'],
+  [500, 'Réessayez dans un instant.'],
+] as const)(
+  'guides the customer after a %s without rendering the server response',
+  async (status, label) => {
+    const { open, view } = await browse('verified')
+    open.mockResolvedValueOnce(
+      Response.json({ message: 'internal detail', retryAfterSeconds: 61 }, { status }),
+    )
+    const button = await showContact()
+    button.click()
+    await vi.waitFor(() =>
+      expect(dialog()?.querySelector('[role="alert"]')?.textContent).toContain(label),
+    )
+    expect(dialog()?.textContent).not.toContain('internal detail')
+    expect(dialog()?.contains(document.activeElement)).toBe(true)
+    if (status === 404 || status === 403) {
+      expect(action('Réessayer')).toBeUndefined()
+      expect(action('Voir les étudiants')).toBeTruthy()
+    } else {
+      action('Réessayer').click()
+      await vi.waitFor(() => expect(view.text()).toContain('Conversation avec Léa'))
+    }
+  },
+)
+
+it.each([
+  { id: 'invalid' },
+  { status: 'UNKNOWN' },
+  { counterpart: { role: 'CUSTOMER', firstName: 'Other' } },
+])('rejects invalid conversation data (%j)', async (invalid) => {
+  const { open } = await browse('verified')
+  open.mockResolvedValueOnce(Response.json({ ...conversation, ...invalid }))
+  const button = await showContact()
+  button.click()
+  await vi.waitFor(() => expect(dialog()?.textContent).toContain('Impossible d’ouvrir'))
+  expect(dialog()?.textContent).not.toContain('Other')
+})
+
+it('discards late results after dismissal even if the request has reached the server', async () => {
+  const { open } = await browse('verified')
+  let resolve!: (value: Response) => void
+  open.mockReturnValueOnce(
+    new Promise((done) => {
+      resolve = done
+    }),
+  )
+  const button = await showContact()
+  button.click()
+  await flushPromises()
+  expect(button.disabled).toBe(true)
+  action('Annuler').click()
+  await vi.waitFor(() => expect(dialog()).toBeNull())
+  expect(open.mock.calls[0]![0]?.signal?.aborted).toBe(true)
+  await showContact()
+  resolve(Response.json(conversation))
+  await flushPromises()
+  expect(dialog()?.textContent).not.toContain('Conversation avec Léa')
+  expect(action('Ouvrir la conversation')).toBeTruthy()
+})
+
+it('reloads a profile withdrawn while the customer was confirming', async () => {
+  const { open, withdraw, view } = await browse('verified')
+  const button = await showContact()
+  withdraw()
+  open.mockResolvedValueOnce(new Response(null, { status: 404 }))
+  button.click()
+  await vi.waitFor(() => expect(action('Voir les étudiants')).toBeTruthy())
+  action('Annuler').click()
+  await vi.waitFor(() => expect(view.text()).toContain('Ce profil n’est plus disponible.'))
+  expect(view.text()).not.toContain('Léa')
+  expect(action('Contacter')).toBeUndefined()
+})
+
+it('renders only the private response, masks withdrawn messages and clears the view on logout', async () => {
+  const { view, thread, messages, auth } = await browse('verified')
+  thread.mockResolvedValueOnce(
+    Response.json({ ...conversation, counterpart: { role: 'STUDENT', firstName: null } }),
+  )
+  const first = {
+    id: '00000000-0000-4000-8000-000000000003',
+    mine: true,
+    content: 'Bonjour',
+    createdAt: conversation.createdAt,
+    deletedAt: null,
+  }
+  messages.mockResolvedValueOnce(
+    Response.json({
+      items: [
+        first,
+        {
+          ...first,
+          id: '00000000-0000-4000-8000-000000000004',
+          mine: false,
+          content: 'texte masqué',
+          deletedAt: conversation.createdAt,
+        },
+      ],
+      nextCursor: first.id,
+    }),
+  )
+  const button = await showContact()
+  button.click()
+  await vi.waitFor(() => expect(view.findAll('ol li')).toHaveLength(2))
+  expect(view.get('ol').text()).toContain('Bonjour')
+  expect(view.text()).toContain('Message retiré')
+  expect(view.text()).not.toContain('texte masqué')
+  expect(view.text()).not.toContain('Léa')
+  expect(view.text()).toContain('derniers messages')
+  await auth.logout()
+  await vi.waitFor(() => expect(view.text()).not.toContain('Bonjour'))
+})
+
+it('rejects a mismatched thread and retries the read without a second POST', async () => {
+  const { view, open, thread } = await browse('verified')
+  thread.mockResolvedValueOnce(Response.json({ ...conversation, id: studentId }))
+  const button = await showContact()
+  button.click()
+  await vi.waitFor(() => expect(action('Réessayer')).toBeTruthy())
+  expect(view.text()).not.toContain('Conversation avec Léa')
+  action('Réessayer').click()
+  await vi.waitFor(() => expect(view.text()).toContain('Conversation avec Léa'))
+  expect(open).toHaveBeenCalledTimes(1)
 })

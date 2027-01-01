@@ -6,13 +6,9 @@ import type {
   IStudentResultDto,
 } from '@/domains/profile/models/dtos/studentDirectory.dto'
 import { apiFetch, ApiError } from '@/shared/api/apiClient'
+import { isUuid as isStudentId } from '@/shared/lib/isUuid'
 
-export function isStudentId(id: unknown): id is string {
-  return (
-    typeof id === 'string' &&
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)
-  )
-}
+export { isStudentId }
 
 function readService(value: unknown): IPublicServiceDto {
   if (!value || typeof value !== 'object') throw new Error('Invalid public service')
