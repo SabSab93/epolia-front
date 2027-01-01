@@ -360,6 +360,65 @@ it('rend le focus à la date de fin après un refus du serveur pour une date éc
   expect(submit.element.disabled).toBe(true)
 })
 
+it.each(['STUDENT_DOCUMENT_DETECTED', 'STUDENT_DOCUMENT_REJECTED'])(
+  'announces %s once and requires a different document',
+  async (code) => {
+    vi.mocked(submitStudentVerification).mockRejectedValueOnce(
+      new ApiError(400, 'Internal detail', code),
+    )
+    const { wrapper, submit } = await filledForm(pdf())
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    const instruction =
+      'Ce fichier ne peut pas être accepté. Choisissez un autre document sans rouvrir celui-ci.'
+    expect(wrapper.text().split(instruction)).toHaveLength(2)
+    expect(
+      wrapper
+        .findAll('[role="alert"]')
+        .map((alert) => alert.text())
+        .filter(Boolean),
+    ).toContain(instruction)
+    expect(wrapper.text()).not.toContain('Internal detail')
+    expect(wrapper.text()).not.toContain('reste sur cet appareil')
+    expect(wrapper.text()).not.toContain('certificat-fictif.pdf')
+    expect(submit.element.disabled).toBe(true)
+    const replacement = new File(['%PDF'], 'autre.pdf', { type: 'application/pdf' })
+    await wrapper.setProps({ modelValue: replacement })
+    await flushPromises()
+    expect(wrapper.text()).not.toContain(instruction)
+    expect(submit.element.disabled).toBe(false)
+    expect(submitStudentVerification).toHaveBeenCalledOnce()
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(vi.mocked(submitStudentVerification).mock.calls[1][0]).toBe(replacement)
+  },
+)
+
+it.each([
+  'STUDENT_DOCUMENT_SCAN_STARTING',
+  'STUDENT_DOCUMENT_SCAN_UNAVAILABLE',
+  'STUDENT_DOCUMENT_STORAGE_UNAVAILABLE',
+  'STUDENT_DOCUMENT_BUSY',
+  'STUDENT_DOCUMENT_UNAVAILABLE',
+])('preserves the file for retry after %s', async (code) => {
+  vi.mocked(submitStudentVerification).mockRejectedValueOnce(
+    new ApiError(503, 'Internal detail', code),
+  )
+  const { wrapper, submit } = await filledForm(pdf())
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+  expect(
+    wrapper
+      .findAll('[role="alert"]')
+      .map((alert) => alert.text())
+      .filter(Boolean),
+  ).toContain('Le dépôt est temporairement indisponible. Réessayez dans quelques instants.')
+  expect(wrapper.text()).not.toContain('reste sur cet appareil')
+  expect(wrapper.text()).toContain('certificat-fictif.pdf')
+  expect(submit.element.disabled).toBe(false)
+  expect(submitStudentVerification).toHaveBeenCalledOnce()
+})
+
 function useScannerClock() {
   vi.useRealTimers()
   vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
@@ -373,7 +432,9 @@ it('prepares on entry and only polls until ready, without submitting the local f
   const { wrapper, submit, start, end } = renderForm()
   await flushPromises()
   expect(check).toHaveBeenCalledExactlyOnceWith(true, expect.any(AbortSignal))
-  expect(wrapper.text()).toContain('Le démarrage de l’antivirus peut prendre un moment.')
+  expect(wrapper.text()).toContain(
+    'Préparation du dépôt en cours. Votre fichier reste sur cet appareil. Vous devrez confirmer l’envoi.',
+  )
   const picker = wrapper.get<HTMLInputElement>('input[type="file"]')
   expect(picker.element.disabled).toBe(false)
   Object.defineProperty(picker.element, 'files', { value: [pdf()] })
@@ -388,7 +449,7 @@ it('prepares on entry and only polls until ready, without submitting the local f
   expect(check).toHaveBeenCalledOnce()
   await vi.advanceTimersByTimeAsync(5000)
   expect(check.mock.calls.map(([activity]) => activity)).toEqual([true, false])
-  expect(wrapper.text()).toContain('Le contrôle est prêt')
+  expect(wrapper.text()).toContain('Vous pouvez maintenant confirmer l’envoi.')
   expect(submit.element.disabled).toBe(false)
   expect(submitStudentVerification).not.toHaveBeenCalled()
 })
@@ -399,13 +460,11 @@ it('preserves the form and focus when retrying after the Paris opening time', as
   const { wrapper, submit, end } = await filledForm(pdf())
   expect(wrapper.text()).toContain('de 8 h à 21 h, heure de Paris')
   expect(submit.element.disabled).toBe(true)
-  const retry = wrapper
-    .findAll('button')
-    .find((button) => button.text() === 'Réessayer le contrôle')!
+  const retry = wrapper.findAll('button').find((button) => button.text() === 'Réessayer')!
   retry.element.focus()
   await retry.trigger('click')
   await flushPromises()
-  expect(document.activeElement?.textContent).toContain('Le contrôle est prêt')
+  expect(document.activeElement?.textContent).toContain('Vous pouvez maintenant confirmer l’envoi.')
   expect(wrapper.text()).toContain('certificat-fictif.pdf')
   expect(end.element.value).toBe('2027-06-30')
   expect(submit.element.disabled).toBe(false)
@@ -418,13 +477,15 @@ it('stops polling after three minutes and cancels outstanding requests on unmoun
   const { wrapper } = await filledForm(pdf())
   await vi.advanceTimersByTimeAsync(180_000)
   expect(check.mock.calls[0][1].aborted).toBe(true)
-  expect(wrapper.text()).toContain('Votre fichier n’a pas été envoyé')
+  expect(wrapper.text()).toContain(
+    'Le dépôt est temporairement indisponible. Réessayez dans quelques instants.',
+  )
   const count = check.mock.calls.length
   await vi.advanceTimersByTimeAsync(60_000)
   expect(check).toHaveBeenCalledTimes(count)
   await wrapper
     .findAll('button')
-    .find((button) => button.text() === 'Réessayer le contrôle')!
+    .find((button) => button.text() === 'Réessayer')!
     .trigger('click')
   wrapper.unmount()
   expect(check.mock.calls.at(-1)![1].aborted).toBe(true)
@@ -448,10 +509,10 @@ it('requires a new confirmation after the scanner sleeps during a school change'
   await flushPromises()
   expect(send().element.disabled).toBe(true)
   expect(wrapper.text()).toContain('Votre fichier reste sur cet appareil')
-  expect(wrapper.text()).toContain('Vous devrez confirmer l’envoi une fois l’antivirus prêt.')
+  expect(wrapper.text()).toContain('Vous devrez confirmer l’envoi.')
   await vi.advanceTimersByTimeAsync(5000)
   expect(send().element.disabled).toBe(false)
-  expect(wrapper.text()).toContain('Vous pouvez confirmer l’envoi')
+  expect(wrapper.text()).toContain('Vous pouvez maintenant confirmer l’envoi.')
   expect(submitStudentVerification).not.toHaveBeenCalled()
   await send().trigger('click')
   await flushPromises()

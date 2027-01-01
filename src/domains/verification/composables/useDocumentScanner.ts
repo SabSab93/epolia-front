@@ -1,5 +1,6 @@
 import { onMounted, onScopeDispose, ref } from 'vue'
 import { prepareStudentVerification } from '@/domains/verification/api/studentVerificationApi'
+import { documentMessages } from '@/domains/verification/documentMessages'
 import { ApiError } from '@/shared/api/apiClient'
 
 export const closedMessage =
@@ -33,11 +34,10 @@ export function useDocumentScanner() {
       if (ready) {
         clearTimeout(deadline)
         waiting.value = false
-        notice.value = notice.value ? 'Le contrôle est prêt. Vous pouvez confirmer l’envoi.' : ''
+        notice.value = notice.value ? documentMessages.ready : ''
         return true
       }
-      notice.value =
-        'Le démarrage de l’antivirus peut prendre un moment. Votre fichier reste sur cet appareil. Vous devrez confirmer l’envoi une fois l’antivirus prêt.'
+      notice.value = documentMessages.preparing
       // Polling never wakes the scanner or submits a file.
       poll = setTimeout(() => void check(false, signal), 5000)
     } catch (cause) {
@@ -45,7 +45,7 @@ export function useDocumentScanner() {
         fail(
           cause instanceof ApiError && cause.code === 'STUDENT_DOCUMENT_CLOSED'
             ? closedMessage
-            : 'Le dépôt est temporairement indisponible. Réessayez dans quelques instants.',
+            : documentMessages.unavailable,
         )
       }
     }
@@ -54,14 +54,11 @@ export function useDocumentScanner() {
 
   function prepare(initial = false) {
     cancel()
-    notice.value = initial || retry.value ? 'Vérification de la disponibilité du dépôt…' : ''
+    notice.value = initial || retry.value ? documentMessages.preparing : ''
     retry.value = false
     waiting.value = true
     request = new AbortController()
-    deadline = setTimeout(
-      () => fail('Le démarrage prend plus de temps que prévu. Votre fichier n’a pas été envoyé.'),
-      180_000,
-    )
+    deadline = setTimeout(() => fail(documentMessages.unavailable), 180_000)
     return check(true, request.signal)
   }
 

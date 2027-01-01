@@ -94,7 +94,7 @@
     <BaseAlert
       v-if="verification?.rejectionReason"
       :title="
-        education?.changing || verification.scanStatus === 'DETECTED'
+        education?.changing || verification.scanStatus !== 'CLEAN'
           ? 'Motif du refus'
           : 'Motif indiqué par notre équipe'
       "

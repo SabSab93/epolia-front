@@ -206,7 +206,9 @@ async function openDashboard(
     expect(wrapper.get<HTMLButtonElement>('button[type="submit"]').element.disabled).toBe(true)
     await wrapper.get<HTMLInputElement>('input[name="validUntil"]').setValue('2099-09-30')
     // The form can be filled while the authenticated availability check is pending.
-    await vi.waitFor(() => expect(wrapper.text()).toContain('Le contrôle est prêt'))
+    await vi.waitFor(() =>
+      expect(wrapper.text()).toContain('Vous pouvez maintenant confirmer l’envoi.'),
+    )
     return file
   }
   return { wrapper, router, prepare, submit, request, openStatus, button, fillDeposit }
@@ -419,6 +421,27 @@ it('hides previous requests when there are zero or one request', async () => {
   })
   await vi.waitFor(() => expect(single.wrapper.text()).toContain(rejectionReason))
   expect(single.wrapper.text()).not.toContain('Demandes précédentes')
+})
+
+it('replaces older automatic reasons in both the current decision and the history', async () => {
+  const automated = {
+    ...documentFor('REJECTED'),
+    scanStatus: 'DETECTED' as const,
+    rejectionReason: 'Internal detail',
+  }
+  const { wrapper } = await openDashboard(
+    [automated, { ...automated, id: 'older' }, { ...documentFor('REJECTED'), id: 'team' }],
+    { entry: 'student-verification-status' },
+  )
+  const instruction =
+    'Ce fichier ne peut pas être accepté. Choisissez un autre document sans rouvrir celui-ci.'
+  await vi.waitFor(() => expect(wrapper.text()).toContain(instruction))
+  expect(wrapper.text()).not.toContain('Internal detail')
+  expect(wrapper.text().split(instruction)).toHaveLength(3)
+  expect(previousRequests(wrapper)).toEqual([
+    ['Refusé', 'Déposée le 1 décembre 2026', 'Motif : ' + instruction],
+    ['Refusé', 'Déposée le 1 décembre 2026', 'Motif : ' + rejectionReason],
+  ])
 })
 
 it('lists previous requests from newest to oldest', async () => {

@@ -7,7 +7,7 @@
     announcement="polite"
     :class="{ 'sr-only': !message }"
   />
-  <BaseButton v-if="retry" label="Réessayer le contrôle" variant="secondary" @click="retryCheck" />
+  <BaseButton v-if="retry" label="Réessayer" variant="secondary" @click="retryCheck" />
 </template>
 
 <script setup lang="ts">

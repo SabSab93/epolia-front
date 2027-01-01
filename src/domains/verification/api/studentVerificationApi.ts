@@ -1,4 +1,5 @@
 import { isEducationActions } from '@/domains/studies/api/studiesApi'
+import { documentMessages } from '@/domains/verification/documentMessages'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
 import type {
   ICertificateCoverageDto,
@@ -87,7 +88,12 @@ export async function loadStudentVerificationHistory(
     ...(value.education && { education: value.education }),
     currentStatus,
     coverage: value.coverage,
-    history: value.history,
+    // Older responses can carry an internal reason in both current and past decisions.
+    history: value.history.map((request) =>
+      request.scanStatus === 'DETECTED'
+        ? { ...request, rejectionReason: documentMessages.rejected }
+        : request,
+    ),
   }
 }
 
