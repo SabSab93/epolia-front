@@ -419,6 +419,23 @@ it.each([
   expect(submitStudentVerification).toHaveBeenCalledOnce()
 })
 
+it('announces readiness only while the student can actually submit', async () => {
+  const { wrapper, submit, start, end } = renderForm()
+  const ready = 'Vous pouvez maintenant confirmer l’envoi.'
+  await flushPromises()
+  expect(submit.element.disabled).toBe(true)
+  expect(wrapper.text()).not.toContain(ready)
+  await wrapper.setProps({ modelValue: pdf() })
+  await start.setValue('2026-12-01')
+  expect(wrapper.text()).not.toContain(ready)
+  await end.setValue('2027-06-30')
+  expect(submit.element.disabled).toBe(false)
+  expect(wrapper.text()).toContain(ready)
+  await wrapper.setProps({ modelValue: null })
+  expect(wrapper.text()).not.toContain(ready)
+  expect(submitStudentVerification).not.toHaveBeenCalled()
+})
+
 function useScannerClock() {
   vi.useRealTimers()
   vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })

@@ -1,4 +1,4 @@
-import { onMounted, onScopeDispose, ref } from 'vue'
+import { computed, onMounted, onScopeDispose, ref, type Ref } from 'vue'
 import { prepareStudentVerification } from '@/domains/verification/api/studentVerificationApi'
 import { documentMessages } from '@/domains/verification/documentMessages'
 import { ApiError } from '@/shared/api/apiClient'
@@ -6,9 +6,10 @@ import { ApiError } from '@/shared/api/apiClient'
 export const closedMessage =
   'Le dépôt est ouvert de 8 h à 21 h, heure de Paris. Réessayez pendant cette plage horaire.'
 
-export function useDocumentScanner() {
+export function useDocumentScanner(canSubmit: Readonly<Ref<boolean>>) {
   const waiting = ref(false)
   const notice = ref('')
+  const announceReady = ref(false)
   const retry = ref(false)
   let request: AbortController | undefined
   let poll: ReturnType<typeof setTimeout> | undefined
@@ -19,6 +20,7 @@ export function useDocumentScanner() {
     clearTimeout(poll)
     clearTimeout(deadline)
     waiting.value = false
+    announceReady.value = false
   }
 
   function fail(message: string) {
@@ -34,7 +36,8 @@ export function useDocumentScanner() {
       if (ready) {
         clearTimeout(deadline)
         waiting.value = false
-        notice.value = notice.value ? documentMessages.ready : ''
+        announceReady.value = !!notice.value
+        notice.value = ''
         return true
       }
       notice.value = documentMessages.preparing
@@ -64,5 +67,12 @@ export function useDocumentScanner() {
 
   onMounted(() => void prepare(true))
   onScopeDispose(cancel)
-  return { waiting, notice, retry, prepare }
+  return {
+    waiting,
+    retry,
+    prepare,
+    notice: computed(() =>
+      announceReady.value && canSubmit.value ? documentMessages.ready : notice.value,
+    ),
+  }
 }

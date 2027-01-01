@@ -103,7 +103,6 @@ export function useStudentVerificationForm(
   const attempted = ref(false)
   const submitting = ref(false)
   const photo = useDocumentPhoto(file, maxSizeBytes)
-  const scanner = useDocumentScanner()
   // The document stays local until the student explicitly submits it.
   useStepDraft({
     changes: () => (file.value || validFrom.value || validUntil.value ? 'unsent' : null),
@@ -165,6 +164,8 @@ export function useStudentVerificationForm(
       endDateValid.value &&
       !endError.value,
   )
+
+  const scanner = useDocumentScanner(canSubmit)
 
   watch([photo.selectedFile, validFrom, validUntil, () => props.educationId], () => {
     error.value = ''
