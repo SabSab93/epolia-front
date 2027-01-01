@@ -51,6 +51,16 @@ function readMessage(value: unknown): IMessageDto {
   // Only an explicit null means that a message is still visible.
   if (deletedAt !== null) return { id, createdAt, mine, content: null }
   if (typeof content !== 'string' || !content.trim()) throw new Error('Missing message')
+  // A read receipt is optional. Never infer one from activity or delivery.
+  const readAt = 'readAt' in value ? value.readAt : undefined
+  if (
+    mine &&
+    typeof readAt === 'string' &&
+    Date.parse(readAt) >= Date.parse(createdAt) &&
+    new Date(readAt).toISOString() === readAt
+  ) {
+    return { id, createdAt, mine, content, readAt }
+  }
   return { id, createdAt, mine, content }
 }
 

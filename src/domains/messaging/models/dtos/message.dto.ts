@@ -3,4 +3,5 @@ export interface IMessageDto {
   createdAt: string
   mine: boolean
   content: string | null
+  readAt?: string
 }

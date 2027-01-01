@@ -282,7 +282,7 @@ it('confirms the customer space and reopens the same thread after a double press
   expect(open).not.toHaveBeenCalled()
   button.click()
   button.click()
-  await vi.waitFor(() => expect(view.text()).toContain('Conversation avec Léa'))
+  await vi.waitFor(() => expect(view.get('h1').text()).toBe('Léa'))
   expect(router.currentRoute.value.params.conversationId).toBe(conversation.id)
   expect(auth.activeProfile).toBe(AccountRoleEnum.Customer)
   expect(view.text()).toContain('Aucun message')
@@ -296,7 +296,7 @@ it('confirms the customer space and reopens the same thread after a double press
   await vi.waitFor(() => expect(action('Contacter')).toBeTruthy())
   const again = await showContact('Ouvrir en tant que particulier')
   again.click()
-  await vi.waitFor(() => expect(view.text()).toContain('Conversation avec Léa'))
+  await vi.waitFor(() => expect(view.get('h1').text()).toBe('Léa'))
   expect(router.currentRoute.value.params.conversationId).toBe(conversation.id)
   expect(open).toHaveBeenCalledTimes(2)
   expect(open.mock.calls[1]![0]?.body).toBe(options.body)
@@ -377,7 +377,7 @@ it.each([
       expect(action('Voir les étudiants')).toBeTruthy()
     } else {
       action('Réessayer').click()
-      await vi.waitFor(() => expect(view.text()).toContain('Conversation avec Léa'))
+      await vi.waitFor(() => expect(view.get('h1').text()).toBe('Léa'))
     }
   },
 )
@@ -414,7 +414,7 @@ it('discards late results after dismissal even if the request has reached the se
   await showContact()
   resolve(Response.json(conversation))
   await flushPromises()
-  expect(dialog()?.textContent).not.toContain('Conversation avec Léa')
+  expect(dialog()?.textContent).toContain('Contacter Léa')
   expect(action('Ouvrir la conversation')).toBeTruthy()
 })
 
@@ -478,9 +478,9 @@ it('rejects a mismatched thread and retries the read without a second POST', asy
   const button = await showContact()
   button.click()
   await vi.waitFor(() => expect(action('Réessayer')).toBeTruthy())
-  expect(view.text()).not.toContain('Conversation avec Léa')
+  expect(view.get('h1').text()).toBe('Conversation')
   action('Réessayer').click()
-  await vi.waitFor(() => expect(view.text()).toContain('Conversation avec Léa'))
+  await vi.waitFor(() => expect(view.get('h1').text()).toBe('Léa'))
   expect(open).toHaveBeenCalledTimes(1)
 })
 
@@ -491,7 +491,7 @@ it('loads a private link independently from the public profile and normalizes it
     params: { conversationId: conversation.id.toUpperCase() },
     query: { contact: 'https://example.test/' },
   })
-  await vi.waitFor(() => expect(view.text()).toContain('Conversation avec Léa'))
+  await vi.waitFor(() => expect(view.get('h1').text()).toBe('Léa'))
   expect(action('Liste des étudiants')).toBeTruthy()
   expect(open).not.toHaveBeenCalled()
 })
@@ -511,3 +511,79 @@ it.each(['student', 'pending'] as const)(
     expect(messages).not.toHaveBeenCalled()
   },
 )
+
+const sent = {
+  id: '00000000-0000-4000-8000-000000000003',
+  mine: true,
+  content: 'Bonjour',
+  createdAt: '2026-01-02T12:00:00.000Z',
+  deletedAt: null,
+  readAt: '2026-01-03T12:01:00.000Z',
+}
+
+async function readBubbles(last: Record<string, unknown> = {}) {
+  const { view, messages } = await browse('verified')
+  messages.mockResolvedValueOnce(
+    Response.json({
+      items: [
+        sent,
+        { ...sent, id: '00000000-0000-4000-8000-000000000004', mine: false, content: 'Bonjour !' },
+        {
+          ...sent,
+          id: '00000000-0000-4000-8000-000000000005',
+          createdAt: '2026-01-03T12:00:00.000Z',
+          content: 'Merci',
+          ...last,
+        },
+      ],
+      nextCursor: null,
+    }),
+  )
+  const button = await showContact()
+  button.click()
+  await vi.waitFor(() => expect(view.findAll('ol li')).toHaveLength(3))
+  return view
+}
+
+it('reveals all times on a rightward swipe or clock press, with one date per day', async () => {
+  const view = await readBubbles()
+  const list = view.get('ol')
+  const clock = action('Dates et heures')
+  expect(list.text()).not.toMatch(/Léa|Vous|·/)
+  expect(list.findAll('time.sr-only')).toHaveLength(3)
+  expect(list.text()).toContain('Message reçu')
+  expect(clock.getAttribute('aria-pressed')).toBe('false')
+  async function swipe(from: number, to: number, y = 5) {
+    await list.trigger('touchstart', { touches: [{ clientX: from, clientY: 100, identifier: 1 }] })
+    await list.trigger('touchend', {
+      changedTouches: [{ clientX: to, clientY: 100 + y, identifier: 1 }],
+    })
+  }
+  await swipe(45, 105, 135)
+  await swipe(4, 110)
+  await swipe(50, 65)
+  expect(clock.getAttribute('aria-pressed')).toBe('false')
+  await swipe(40, 190)
+  expect(list.findAll('time:not(.sr-only)')).toHaveLength(3)
+  expect(list.findAll('li > p')).toHaveLength(2)
+  expect(clock.getAttribute('aria-pressed')).toBe('true')
+  await swipe(180, 50)
+  expect(list.findAll('time.sr-only')).toHaveLength(3)
+  clock.click()
+  await flushPromises()
+  expect(list.findAll('time:not(.sr-only)')).toHaveLength(3)
+  expect(view.text().match(/Lu le /g)).toHaveLength(1)
+  expect(view.text()).toContain('Lu le 3 janvier 2026 à')
+})
+
+it.each([
+  { mine: false },
+  { readAt: undefined },
+  { readAt: null },
+  { readAt: 'invalid' },
+  { readAt: '2026-01-01T10:00:00.000Z' },
+  { deletedAt: '2026-01-03T12:01:30.000Z' },
+])('never infers a receipt from an earlier message (%j)', async (last) => {
+  const view = await readBubbles(last)
+  expect(view.text()).not.toContain('Lu le ')
+})
