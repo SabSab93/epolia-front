@@ -88,7 +88,11 @@
           </p>
         </div>
       </template>
-      <StudentDraftExit v-model:open="confirmExit" @leave="answerExit(true)" />
+      <StudentDraftExit
+        v-model:open="confirmExit"
+        :partial-save-possible="active.id === 'identity'"
+        @leave="answerExit(true)"
+      />
     </div>
   </main>
 </template>

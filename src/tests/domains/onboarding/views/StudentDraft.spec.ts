@@ -32,10 +32,13 @@ async function setup(status = 'DRAFT', step = 'identity') {
   vi.spyOn(auth, 'restore').mockResolvedValue()
   const profile = { description: 'Initial', travelRadiusKm: null, status, missing: ['city'] }
   const write = vi.fn(async (body: object) => Response.json(Object.assign(profile, body)))
+  const writeDraftCity = vi
+    .fn<(city: string | null) => Promise<Response>>()
+    .mockRejectedValue(new ApiError(409, 'Not a draft', 'STUDENT_PROFILE_NOT_DRAFT'))
   const request = vi.spyOn(auth, 'authenticatedFetch').mockImplementation(async (path, options) => {
     if (path === '/api/user-profiles/me') {
       if (options?.method === 'PATCH' && new Headers(options.headers).has('If-Student-Draft')) {
-        throw new ApiError(409, 'Not a draft', 'STUDENT_PROFILE_NOT_DRAFT')
+        return writeDraftCity(JSON.parse(String(options.body)).city)
       }
       return Response.json({ city: null })
     }
@@ -75,7 +78,7 @@ async function setup(status = 'DRAFT', step = 'identity') {
     await action('Enregistrer et finir plus tard').trigger('click')
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-dashboard'))
   }
-  return { auth, profile, wrapper, router, request, write, tick, action, finish }
+  return { auth, profile, wrapper, router, request, write, writeDraftCity, tick, action, finish }
 }
 
 it('coalesces edits and records a partial draft without advancing or publishing', async () => {
@@ -131,7 +134,7 @@ it('stops automatic saves when publication wins the race on the server', async (
   expect(new Headers(sent()[1]![1]?.headers).has('If-Student-Draft')).toBe(false)
 })
 
-it('keeps a reverted description dirty after a conflict on the second write', async () => {
+async function selectCity() {
   vi.stubGlobal(
     'fetch',
     vi
@@ -140,13 +143,35 @@ it('keeps a reverted description dirty after a conflict on the second write', as
         Response.json([{ nom: 'Lyon', codeDepartement: '69', codesPostaux: ['69001'] }]),
       ),
   )
-  const { wrapper, profile, tick, finish } = await setup()
+  const step = await setup()
+  const { wrapper } = step
   const field = wrapper.get('input[role="combobox"]')
   await field.trigger('click')
   await field.setValue('Lyon')
   await flushPromises()
   await wrapper.get('[role="option"]').trigger('click')
   await wrapper.get('textarea').setValue('Modifiée')
+  return { ...step, field }
+}
+
+it('retries the corrected city after a lost response during autosave', async () => {
+  const { wrapper, profile, tick, writeDraftCity, field } = await selectCity()
+  writeDraftCity
+    .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    .mockResolvedValueOnce(Response.json({ city: null }))
+  await tick()
+  expect(profile.description).toBe('Modifiée')
+  expect(writeDraftCity).toHaveBeenCalledWith('Lyon (69)')
+  expect(wrapper.get<HTMLInputElement>('[role=combobox]').element.value).toBe('Lyon (69)')
+  expect(wrapper.text()).toContain('Enregistrement non confirmé. Vos réponses restent à l’écran.')
+  await field.setValue('')
+  await tick()
+  expect(writeDraftCity).toHaveBeenLastCalledWith(null)
+  expect(wrapper.text()).toContain('Enregistré à')
+})
+
+it('keeps a reverted description dirty after a conflict on the second write', async () => {
+  const { wrapper, profile, tick, finish, field } = await selectCity()
   await tick()
   expect(profile.description).toBe('Modifiée')
   await field.setValue('')
@@ -272,20 +297,30 @@ it('does not silently retry a submission with an unknown outcome', async () => {
   expect(wrapper.text()).toContain('Enregistrement non confirmé. Vos réponses restent à l’écran.')
 })
 
-it('asks before leaving a refused form without silently sending it again', async () => {
-  const { wrapper, write, router, action } = await setup()
-  write.mockRejectedValueOnce(new ApiError(400, 'internal', 'VALIDATION_ERROR'))
-  await wrapper.get('textarea').setValue('Texte refusé')
-  await action('Continuer').trigger('click')
-  await flushPromises()
-  vi.useRealTimers()
-  const leave = router.push({ name: 'student-dashboard' })
-  await flushPromises()
-  expect(write).toHaveBeenCalledTimes(1)
-  await stayOnForm()
-  await leave
-  expect(wrapper.get('textarea').element.value).toBe('Texte refusé')
-})
+it.each([
+  ['identity', 'Continuer', new ApiError(400, 'internal', 'VALIDATION_ERROR')],
+  ['identity', 'Continuer', new TypeError('Failed to fetch')],
+  ['edit-identity', 'Enregistrer', new TypeError('Failed to fetch')],
+] as const)(
+  'warns about a possible partial save before leaving %s after %s (%s)',
+  async (step, label, error) => {
+    const { wrapper, write, router, action } = await setup('DRAFT', step)
+    write.mockRejectedValueOnce(error)
+    await wrapper.get('textarea').setValue('Texte à conserver')
+    await action(label).trigger('click')
+    await flushPromises()
+    vi.useRealTimers()
+    const leave = router.push({ name: 'student-dashboard' })
+    await vi.waitFor(() => expect(document.querySelector('[role=alertdialog]')).toBeTruthy())
+    const dialog = document.querySelector('[role=alertdialog]')!
+    expect(dialog.textContent).toContain('Certaines modifications risquent d’être perdues.')
+    expect(dialog.textContent).toContain('Quitter quand même')
+    expect(write).toHaveBeenCalledTimes(1)
+    await stayOnForm()
+    await leave
+    expect(wrapper.get('textarea').element.value).toBe('Texte à conserver')
+  },
+)
 
 it('waits for connectivity before saving', async () => {
   const { wrapper, write, tick } = await setup()

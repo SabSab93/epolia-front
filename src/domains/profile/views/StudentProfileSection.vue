@@ -22,7 +22,11 @@
       <RouterView @saved="finish" />
     </div>
   </AuthLayout>
-  <StudentDraftExit v-model:open="confirmExit" @leave="answerExit(true)" />
+  <StudentDraftExit
+    v-model:open="confirmExit"
+    :partial-save-possible="$route.name === 'student-edit-identity'"
+    @leave="answerExit(true)"
+  />
 </template>
 
 <script setup lang="ts">
