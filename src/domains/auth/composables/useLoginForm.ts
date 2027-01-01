@@ -1,3 +1,4 @@
+import { waitBeforeRetry } from '@/domains/auth/authMessages'
 import { computed, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRouter, type RouteLocationNormalizedLoaded } from 'vue-router'
 import { useContactReturn } from '@/domains/auth/composables/useContactReturn'
@@ -72,7 +73,7 @@ export function useLoginForm() {
       if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
         formError.value = 'Connexion impossible. Vérifiez vos identifiants, puis réessayez.'
       } else if (error instanceof ApiError && error.status === 429) {
-        formError.value = 'Veuillez patienter avant de réessayer.'
+        formError.value = waitBeforeRetry
       } else if (error instanceof TypeError) {
         formError.value = 'Vérifiez votre connexion Internet, puis réessayez.'
       } else {

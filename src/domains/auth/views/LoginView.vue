@@ -30,7 +30,7 @@
       />
       <BaseAlert
         v-if="auth.removalFailed"
-        message="Déconnexion non confirmée. Réessayez de vous déconnecter avant de laisser cet appareil sans surveillance."
+        :message="logoutUnconfirmed"
         variant="error"
         announcement="assertive"
       />
@@ -90,6 +90,7 @@
 </template>
 
 <script setup lang="ts">
+import { logoutUnconfirmed } from '@/domains/auth/authMessages'
 import { nextTick, useTemplateRef } from 'vue'
 import { useLoginForm } from '@/domains/auth/composables/useLoginForm'
 import BaseAlert from '@/shared/components/BaseAlert.vue'

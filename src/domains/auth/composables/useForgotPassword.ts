@@ -1,3 +1,4 @@
+import { waitBeforeRetry } from '@/domains/auth/authMessages'
 import { computed, onScopeDispose, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
@@ -59,7 +60,7 @@ export function useForgotPassword() {
       if (request.signal.aborted) return
       error.value =
         reason instanceof ApiError && reason.status === 429
-          ? 'Veuillez patienter avant de réessayer.'
+          ? waitBeforeRetry
           : reason instanceof TypeError
             ? 'Vérifiez votre connexion Internet, puis réessayez.'
             : 'Un problème est survenu de notre côté. Réessayez dans quelques instants.'

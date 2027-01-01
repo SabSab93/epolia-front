@@ -178,6 +178,16 @@ it('waits one minute after registration before offering a new code', async () =>
 
 it.each([
   [
+    'a general rate limit',
+    () => Response.json({ code: 'RATE_LIMITED' }, { status: 429 }),
+    'Veuillez patienter avant de réessayer.',
+  ],
+  [
+    'a missing address',
+    () => Response.json({ code: 'EMAIL_REQUIRED' }, { status: 400 }),
+    'Vérifiez votre adresse e-mail pour continuer.',
+  ],
+  [
     'a sending failure',
     () => Response.json({ code: 'EMAIL_SEND_FAILED' }, { status: 502 }),
     'L’envoi de l’e-mail est indisponible pour le moment. Réessayez plus tard.',
@@ -531,4 +541,15 @@ it('checks the actual address before announcing a resend', async () => {
   expect(wrapper.text()).toContain('Nouveau code envoyé à current@example.fr')
   expect(wrapper.text()).not.toContain('camille@example.fr')
   expect(wrapper.text()).toContain('Renvoyer le code dans 0:57')
+})
+
+it('keeps the entered code after a general rate limit without claiming a network failure', async () => {
+  const { server } = stubApi()
+  server.verify = () => Response.json({ code: 'RATE_LIMITED' }, { status: 429 })
+  const { wrapper, codeInput } = await openVerification()
+  await codeInput().setValue('482917')
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+  expect(wrapper.text()).toContain('Veuillez patienter avant de réessayer.')
+  expect(codeInput().element.value).toBe('482917')
 })

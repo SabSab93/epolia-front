@@ -1,3 +1,4 @@
+import { waitBeforeRetry } from '@/domains/auth/authMessages'
 import { ref } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { useAuthLayout } from '@/domains/auth/composables/useAuthLayout'
@@ -56,7 +57,7 @@ export function useChangePassword() {
       } else if (error instanceof ApiError && error.code === 'PASSWORD_UNCHANGED') {
         newError.value = differentPassword
       } else if (error instanceof ApiError && error.status === 429) {
-        formError.value = 'Veuillez patienter avant de réessayer.'
+        formError.value = waitBeforeRetry
       } else {
         formError.value = 'Impossible de confirmer la modification.'
       }

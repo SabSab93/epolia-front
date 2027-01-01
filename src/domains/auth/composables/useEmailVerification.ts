@@ -1,3 +1,4 @@
+import { waitBeforeRetry } from '@/domains/auth/authMessages'
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useContactReturn } from '@/domains/auth/composables/useContactReturn'
@@ -21,6 +22,7 @@ function resendErrorMessage(error: unknown) {
     case 'EMAIL_REQUIRED':
       return 'Vérifiez votre adresse e-mail pour continuer.'
     default:
+      if (error instanceof ApiError && error.status === 429) return waitBeforeRetry
       return 'Envoi non confirmé. Vérifiez votre connexion, puis réessayez.'
   }
 }
@@ -110,7 +112,9 @@ export function useEmailVerification() {
       if (!auth.isAuthenticated || (error instanceof DOMException && error.name === 'AbortError'))
         return
       const apiCode = error instanceof ApiError ? error.code : undefined
-      if (apiCode === 'EMAIL_VERIFICATION_CODE_INVALID') {
+      if (error instanceof ApiError && error.status === 429) {
+        formError.value = waitBeforeRetry
+      } else if (apiCode === 'EMAIL_VERIFICATION_CODE_INVALID') {
         codeError.value = 'Vérifiez le code saisi ou demandez un nouveau code.'
       } else if (
         apiCode === 'EMAIL_VERIFICATION_CODE_EXPIRED' ||

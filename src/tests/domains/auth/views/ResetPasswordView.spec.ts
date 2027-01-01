@@ -132,3 +132,16 @@ it('allows retrying after a network error and handles reuse or expiry at submiss
   await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('forgot-password'))
   expect(view.text()).toContain('Ce lien n’est plus valide.')
 })
+
+it('explains a rate limit while checking the reset link', async () => {
+  const { view } = await setup(new Response(null, { status: 429 }))
+  expect(view.text()).toContain('Veuillez patienter avant de réessayer.')
+})
+it('explains a rate limit while confirming a new password', async () => {
+  const { view, fill, submit, request } = await setup()
+  request.mockResolvedValueOnce(new Response(null, { status: 429 }))
+  await fill('new-password')
+  await submit()
+  await flushPromises()
+  expect(view.text()).toContain('Veuillez patienter avant de réessayer.')
+})
