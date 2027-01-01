@@ -11,7 +11,7 @@ const studentId = '00000000-0000-4000-8000-000000000001'
 const profilePath = '/etudiants/' + studentId
 const detail = '/api/users/' + studentId + '/student-profile'
 const conversation = {
-  id: '00000000-0000-4000-8000-000000000002',
+  id: 'abcdef00-0000-4000-8000-000000000002',
   status: 'OPEN',
   createdAt: '2026-01-02T12:00:00.000Z',
   updatedAt: '2026-01-02T12:00:00.000Z',
@@ -313,26 +313,30 @@ it('allows cancellation without creating a thread and restores focus', async () 
 
 it('does not open a customer conversation on a student-only account', async () => {
   const { view, open } = await browse('student')
-  expect(view.text()).toContain('utilisez un compte particulier')
+  expect(view.text()).toContain('M’inscrire comme particulier')
   expect(action('Contacter')).toBeUndefined()
   expect(open).not.toHaveBeenCalled()
 })
 
-it('returns from an expired session to the fresh profile without replaying the POST', async () => {
-  const { open, router, view, input } = await browse('verified')
-  open.mockResolvedValueOnce(new Response(null, { status: 401 }))
-  const button = await showContact()
-  button.click()
-  await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('login'))
-  expect(router.currentRoute.value.query).toEqual({ contact: studentId })
-  await input('email').setValue('qa@example.test')
-  await input('password').setValue('password')
-  await view.get('form').trigger('submit')
-  await vi.waitFor(() => expect(view.text()).toContain('Léa D.'))
-  expect(router.currentRoute.value.path).toBe(profilePath)
-  expect(dialog()).toBeNull()
-  expect(open).toHaveBeenCalledTimes(1)
-})
+it.each(['open', 'thread', 'messages'] as const)(
+  'returns to the profile after a 401 during %s without replaying the POST',
+  async (step) => {
+    const context = await browse('verified')
+    const { open, router, view, input } = context
+    context[step].mockResolvedValueOnce(new Response(null, { status: 401 }))
+    const button = await showContact()
+    button.click()
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('login'))
+    expect(router.currentRoute.value.query).toEqual({ contact: studentId })
+    await input('email').setValue('qa@example.test')
+    await input('password').setValue('password')
+    await view.get('form').trigger('submit')
+    await vi.waitFor(() => expect(view.text()).toContain('Léa D.'))
+    expect(router.currentRoute.value.path).toBe(profilePath)
+    expect(dialog()).toBeNull()
+    expect(open).toHaveBeenCalledTimes(1)
+  },
+)
 
 it.each([
   ['ACCOUNT_SUSPENDED', 'Compte suspendu'],
@@ -403,7 +407,8 @@ it('discards late results after dismissal even if the request has reached the se
   button.click()
   await flushPromises()
   expect(button.disabled).toBe(true)
-  action('Annuler').click()
+  expect(action('Annuler')).toBeUndefined()
+  action('Fermer').click()
   await vi.waitFor(() => expect(dialog()).toBeNull())
   expect(open.mock.calls[0]![0]?.signal?.aborted).toBe(true)
   await showContact()
@@ -420,14 +425,14 @@ it('reloads a profile withdrawn while the customer was confirming', async () => 
   open.mockResolvedValueOnce(new Response(null, { status: 404 }))
   button.click()
   await vi.waitFor(() => expect(action('Voir les étudiants')).toBeTruthy())
-  action('Annuler').click()
+  action('Fermer').click()
   await vi.waitFor(() => expect(view.text()).toContain('Ce profil n’est plus disponible.'))
   expect(view.text()).not.toContain('Léa')
   expect(action('Contacter')).toBeUndefined()
 })
 
 it('renders only the private response, masks withdrawn messages and clears the view on logout', async () => {
-  const { view, thread, messages, auth } = await browse('verified')
+  const { view, thread, messages, auth, router } = await browse('verified')
   thread.mockResolvedValueOnce(
     Response.json({ ...conversation, counterpart: { role: 'STUDENT', firstName: null } }),
   )
@@ -463,6 +468,8 @@ it('renders only the private response, masks withdrawn messages and clears the v
   expect(view.text()).toContain('derniers messages')
   await auth.logout()
   await vi.waitFor(() => expect(view.text()).not.toContain('Bonjour'))
+  await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('login'))
+  expect(router.currentRoute.value.query).toEqual({})
 })
 
 it('rejects a mismatched thread and retries the read without a second POST', async () => {
@@ -476,3 +483,31 @@ it('rejects a mismatched thread and retries the read without a second POST', asy
   await vi.waitFor(() => expect(view.text()).toContain('Conversation avec Léa'))
   expect(open).toHaveBeenCalledTimes(1)
 })
+
+it('loads a private link independently from the public profile and normalizes its ID', async () => {
+  const { router, view, open } = await browse('verified')
+  await router.push({
+    name: 'customer-conversation',
+    params: { conversationId: conversation.id.toUpperCase() },
+    query: { contact: 'https://example.test/' },
+  })
+  await vi.waitFor(() => expect(view.text()).toContain('Conversation avec Léa'))
+  expect(action('Liste des étudiants')).toBeTruthy()
+  expect(open).not.toHaveBeenCalled()
+})
+
+it.each(['student', 'pending'] as const)(
+  'prevents a %s account from reading a direct link',
+  async (member) => {
+    const { router, thread, messages } = await browse(member)
+    await router.push({
+      name: 'customer-conversation',
+      params: { conversationId: conversation.id },
+    })
+    expect(router.currentRoute.value.name).toBe(
+      member === 'student' ? 'home' : 'email-verification',
+    )
+    expect(thread).not.toHaveBeenCalled()
+    expect(messages).not.toHaveBeenCalled()
+  },
+)

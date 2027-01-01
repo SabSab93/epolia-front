@@ -1,7 +1,7 @@
 <template>
   <template v-if="canContact">
     <p v-if="auth.user?.emailVerified && !customer" class="text-epolia-text-secondary">
-      Pour contacter un étudiant, utilisez un compte particulier.
+      Dans le menu de votre compte, choisissez « M’inscrire comme particulier ».
     </p>
     <BaseButton
       v-else
@@ -15,7 +15,7 @@
       v-model:open="visible"
       :title="firstName ? 'Contacter ' + firstName + ' ?' : 'Contacter cet étudiant ?'"
       description="Votre prénom sera visible dès l’ouverture. Restez courtois et gardez vos coordonnées privées."
-      cancel-label="Annuler"
+      :cancel-label="pending || error ? 'Fermer' : 'Annuler'"
     >
       <div
         ref="feedback"

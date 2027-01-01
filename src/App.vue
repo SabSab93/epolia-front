@@ -42,7 +42,11 @@ watch(redirect, (name) => {
   if (name) {
     void router.replace({
       name,
-      query: route.name === 'email-verification' ? contactQuery.value : undefined,
+      query:
+        route.name === 'email-verification' ||
+        (route.name === 'customer-conversation' && auth.status === 'expired')
+          ? contactQuery.value
+          : undefined,
     })
   }
 })

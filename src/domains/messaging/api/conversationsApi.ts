@@ -57,14 +57,15 @@ function readMessage(value: unknown): IMessageDto {
 export async function loadConversation(id: string, signal: AbortSignal) {
   if (!isUuid(id)) throw new Error('Invalid conversation ID')
   const auth = useAuthStore()
-  const path = `/api/conversations/${id}` as const
+  const conversationId = id.toLowerCase()
+  const path = `/api/conversations/${conversationId}` as const
   const [detail, messages] = await Promise.all([
     auth.authenticatedFetch(`${path}?role=CUSTOMER`, { signal }),
     auth.authenticatedFetch(`${path}/messages?role=CUSTOMER`, { signal }),
   ])
   const conversation = readConversation(await detail.json())
   const page: unknown = await messages.json()
-  if (conversation.id !== id || !page || typeof page !== 'object')
+  if (conversation.id !== conversationId || !page || typeof page !== 'object')
     throw new Error('Unexpected conversation')
   const { items, nextCursor } = page as Record<string, unknown>
   if (!Array.isArray(items) || items.length > 20 || (nextCursor !== null && !isUuid(nextCursor))) {
