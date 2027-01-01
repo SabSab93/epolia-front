@@ -6,5 +6,7 @@ export interface IStudentDraft {
   editing?: () => boolean
   busy: () => boolean
   canSave?: () => boolean
+  submissionFailed?: () => boolean
+  failureMessage?: (cause?: unknown) => string
   save?: (automatic: boolean) => Promise<boolean>
 }

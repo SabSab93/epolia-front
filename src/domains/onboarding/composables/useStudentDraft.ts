@@ -41,12 +41,14 @@ export function useStudentDraft(mode: 'onboarding' | 'manual' = 'onboarding') {
   )
   const pending = ref(false)
   const failed = ref(false)
+  const failureMessage = ref('')
   const savedAt = ref('')
   const confirmExit = ref(false)
   const online = ref(navigator.onLine)
   const busy = computed(() => pending.value || !!current.value?.busy())
   const changes = computed(() => current.value?.changes() ?? null)
-  const editing = computed(() => !!current.value?.editing?.())
+  const submissionFailed = computed(() => !!current.value?.submissionFailed?.())
+  const pauseAutosave = computed(() => submissionFailed.value || !!current.value?.editing?.())
   const canSave = computed(
     () => mode === 'onboarding' && !!current.value?.save && !!current.value.canSave?.(),
   )
@@ -104,6 +106,8 @@ export function useStudentDraft(mode: 'onboarding' | 'manual' = 'onboarding') {
     )
       return false
     lastSaveWasExplicit = explicit
+    let attemptedWrite = false
+    failureMessage.value = ''
     pending.value = true
     failed.value = false
     try {
@@ -116,11 +120,12 @@ export function useStudentDraft(mode: 'onboarding' | 'manual' = 'onboarding') {
           draft.busy() ||
           !canSave.value ||
           !online.value ||
-          (background && editing.value) ||
+          (background && pauseAutosave.value) ||
           key !== changes.value
         )
           return false
       }
+      attemptedWrite = true
       const ok = await draft.save(!explicit)
       // A newly created education remounts its form with the assigned record ID.
       if (draft !== current.value && !(ok && changes.value === null)) return false
@@ -129,7 +134,11 @@ export function useStudentDraft(mode: 'onboarding' | 'manual' = 'onboarding') {
       return ok
     } catch (error) {
       if (isDraftConflict(error)) draftOnly.value = false
-      else if (draft === current.value) failed.value = true
+      else if (draft === current.value && (!draft.failureMessage || key === changes.value)) {
+        // A failed publication check tells us nothing about the form values.
+        failureMessage.value = draft.failureMessage?.(attemptedWrite ? error : undefined) ?? ''
+        failed.value = true
+      }
       return false
     } finally {
       pending.value = false
@@ -137,16 +146,22 @@ export function useStudentDraft(mode: 'onboarding' | 'manual' = 'onboarding') {
   }
 
   watch(
-    [changes, canSave, online, busy, draftOnly, failed, confirmExit, editing],
+    [changes, canSave, online, busy, draftOnly, failed, confirmExit, pauseAutosave],
     ([key, valid, connected], [previous]) => {
       clearTimeout(timer)
+      // Show only the current submission error until the person edits or retries.
+      if (submissionFailed.value) {
+        failed.value = false
+        savedAt.value = ''
+        return
+      }
       if (key !== previous) {
         failed.value = false
         if (key !== null) savedAt.value = ''
       }
       if (
         completed ||
-        editing.value ||
+        pauseAutosave.value ||
         busy.value ||
         !sameAccount.value ||
         draftOnly.value === false ||
@@ -189,7 +204,7 @@ export function useStudentDraft(mode: 'onboarding' | 'manual' = 'onboarding') {
       canSave.value &&
       online.value &&
       !failed.value &&
-      (explicitExit || draftOnly.value !== false)
+      (explicitExit || (!submissionFailed.value && draftOnly.value !== false))
     ) {
       const ok = await saveDraft(explicitExit)
       if (!ok && failed.value) return false
@@ -228,6 +243,7 @@ export function useStudentDraft(mode: 'onboarding' | 'manual' = 'onboarding') {
     busy,
     pending,
     failed,
+    failureMessage,
     savedAt,
     online,
     confirmExit,
@@ -236,7 +252,14 @@ export function useStudentDraft(mode: 'onboarding' | 'manual' = 'onboarding') {
     retrySave: () => saveDraft(lastSaveWasExplicit),
     markSaved,
     finishLater,
-    unsaved: computed(() => changes.value !== null && (!canSave.value || draftOnly.value !== true)),
-    automatic: computed(() => !!current.value?.save && draftOnly.value === true),
+    unsaved: computed(
+      () =>
+        !submissionFailed.value &&
+        changes.value !== null &&
+        (!canSave.value || draftOnly.value !== true),
+    ),
+    automatic: computed(
+      () => !submissionFailed.value && !!current.value?.save && draftOnly.value === true,
+    ),
   }
 }

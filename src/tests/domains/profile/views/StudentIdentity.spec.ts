@@ -4,6 +4,7 @@ import {
   loadStudentPresentation,
   saveStudentPresentation,
 } from '@/domains/profile/api/studentPresentationApi'
+import { ApiError } from '@/shared/api/apiClient'
 import StudentIdentity from '@/domains/profile/views/StudentIdentity.vue'
 import { loadProfileCity, saveProfileCity } from '@/domains/profile/api/profileCityApi'
 
@@ -80,19 +81,40 @@ it('saves the presentation and continues to the next step', async () => {
   expect(wrapper.emitted('saved')).toEqual([[undefined, false]])
 })
 
-it('keeps the input and stays on the step when saving fails', async () => {
-  save.mockRejectedValue(new Error('network'))
-  const wrapper = await mountStep()
+const refused = 'Vos réponses restent à l’écran. Vérifiez votre saisie, puis réessayez.'
+const uncertain = 'Enregistrement non confirmé. Vos réponses restent à l’écran.'
 
+it.each([
+  [new ApiError(400, 'internal', 'VALIDATION_ERROR', { message: 'do not display' }), refused],
+  [new ApiError(500, 'internal', 'VALIDATION_ERROR'), uncertain],
+  [new ApiError(400, 'VALIDATION_ERROR'), uncertain],
+  [new TypeError('Failed to fetch'), uncertain],
+] as const)('keeps the answers editable after a failed save (%s)', async (cause, message) => {
+  save.mockRejectedValueOnce(cause)
+  const wrapper = mount(StudentIdentity, { attachTo: document.body })
+  await flushPromises()
+  await wrapper.get('textarea').setValue('Texte à corriger')
   await wrapper.get('form').trigger('submit')
   await flushPromises()
 
-  expect(wrapper.text()).toContain('Échec de l’enregistrement')
-  expect(wrapper.get('textarea').element.value).toBe('Bonjour')
+  const alert = wrapper.get('[role=alert]')
+  expect(alert.text()).toBe(message)
+  expect(document.activeElement).toBe(alert.element)
+  expect(wrapper.get('textarea').element.value).toBe('Texte à corriger')
+  expect(wrapper.get<HTMLInputElement>('[role=combobox]').element.value).toBe('Grenoble (38)')
+  expect(wrapper.get<HTMLInputElement>('input[value="10"]').element.checked).toBe(true)
   expect(wrapper.emitted('saved')).toBeUndefined()
 
-  await wrapper.get('textarea').setValue('Bonjour !')
-  expect(wrapper.text()).not.toContain('Échec de l’enregistrement')
+  await wrapper.get('textarea').setValue('Texte corrigé')
+  expect(alert.text()).toBe('')
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+  expect(save).toHaveBeenLastCalledWith(
+    { description: 'Texte corrigé', travelRadiusKm: 10 },
+    expect.any(AbortSignal),
+    false,
+  )
+  expect(wrapper.emitted('saved')).toEqual([[undefined, true]])
 })
 
 it('offers to retry when loading fails', async () => {
@@ -141,17 +163,23 @@ it('blocks invalid custom distances and saves whole kilometres', async () => {
   )
 })
 
-it('keeps the form open after a failed city update and retries the selected city', async () => {
-  vi.mocked(saveProfileCity).mockRejectedValueOnce(new Error('offline'))
+it.each([
+  [new ApiError(400, 'internal', 'VALIDATION_ERROR'), refused],
+  [new Error('offline'), uncertain],
+] as const)('retries the city after saving the presentation (%s)', async (cause, message) => {
+  vi.mocked(saveProfileCity).mockRejectedValueOnce(cause)
   const wrapper = await mountStep()
   await wrapper.get('input[role="combobox"]').setValue('')
   await wrapper.get('form').trigger('submit')
   await flushPromises()
   expect(saveProfileCity).toHaveBeenCalledWith(null, expect.any(AbortSignal), false)
   expect(wrapper.emitted('saved')).toBeUndefined()
-  expect(wrapper.text()).toContain('Échec de l’enregistrement')
+  expect(wrapper.get('[role=alert]').text()).toBe(message)
+  expect(wrapper.get('textarea').element.value).toBe('Bonjour')
+  expect(wrapper.get<HTMLInputElement>('[role=combobox]').element.value).toBe('')
   await wrapper.get('form').trigger('submit')
   await flushPromises()
+  expect(saveProfileCity).toHaveBeenCalledTimes(2)
   expect(wrapper.emitted('saved')).toEqual([[undefined, false]])
 })
 

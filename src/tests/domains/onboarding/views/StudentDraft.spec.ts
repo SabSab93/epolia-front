@@ -16,6 +16,15 @@ afterEach(() => {
   sessionStorage.clear()
 })
 
+async function stayOnForm() {
+  await vi.waitFor(() => expect(document.querySelector('[role="alertdialog"]')).toBeTruthy())
+  const stay = Array.from(
+    document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button'),
+  ).find((button) => button.textContent?.trim() === 'Rester')
+  stay!.click()
+  await vi.waitFor(() => expect(document.querySelector('[role="alertdialog"]')).toBeNull())
+}
+
 async function setup(status = 'DRAFT', step = 'identity') {
   const pinia = createPinia()
   const auth = useAuthStore(pinia)
@@ -189,13 +198,93 @@ it('keeps unsaved text after failure and retries only on request', async () => {
   write.mockRejectedValueOnce(new Error('Unavailable'))
   await wrapper.get('textarea').setValue('Conserver')
   await tick()
-  expect(wrapper.text()).toContain('Échec de l’enregistrement')
+  expect(wrapper.text()).toContain('Enregistrement non confirmé. Vos réponses restent à l’écran.')
   await tick()
   expect(write).toHaveBeenCalledTimes(1)
   await action('Réessayer').trigger('click')
   await flushPromises()
   expect(write).toHaveBeenCalledTimes(2)
   expect(wrapper.text()).toContain('Enregistré à')
+})
+
+it('keeps a refusal visible until correction without repeating the failed submission', async () => {
+  const { wrapper, write, tick, action } = await setup()
+  const refusal = new ApiError(400, 'internal', 'VALIDATION_ERROR')
+  write.mockRejectedValueOnce(refusal).mockRejectedValueOnce(refusal)
+  const input = wrapper.get('textarea')
+  input.element.focus()
+  await input.setValue('Premier texte')
+  await tick()
+  const message = 'Vos réponses restent à l’écran. Vérifiez votre saisie, puis réessayez.'
+  expect(wrapper.text()).toContain(message)
+  expect(document.activeElement).toBe(input.element)
+  await action('Continuer').trigger('click')
+  await flushPromises()
+  await tick()
+  expect(write).toHaveBeenCalledTimes(2)
+  expect(wrapper.text().split(message)).toHaveLength(2)
+  expect(wrapper.text()).not.toContain('Vérifiez votre connexion')
+  expect(wrapper.text()).not.toContain('enregistrées automatiquement')
+  expect(document.activeElement?.textContent).toBe(message)
+  await input.setValue('Correction')
+  expect(wrapper.text()).not.toContain(message)
+  await tick()
+  expect(write).toHaveBeenLastCalledWith({ description: 'Correction', travelRadiusKm: null })
+  expect(wrapper.text()).toContain('Enregistré à')
+})
+
+it('does not blame the input when the draft check fails before any write', async () => {
+  const { wrapper, request, write, tick } = await setup()
+  request.mockRejectedValueOnce(new ApiError(400, 'internal', 'VALIDATION_ERROR'))
+  await wrapper.get('textarea').setValue('Texte')
+  await tick()
+  expect(write).not.toHaveBeenCalled()
+  expect(wrapper.text()).toContain('Enregistrement non confirmé. Vos réponses restent à l’écran.')
+})
+
+it('does not apply an old refusal to a new answer', async () => {
+  const { wrapper, write, tick } = await setup()
+  const slow = deferred<void>()
+  write.mockImplementationOnce(async () => {
+    await slow.promise
+    throw new ApiError(400, 'internal', 'VALIDATION_ERROR')
+  })
+  const input = wrapper.get('textarea')
+  await input.setValue('Ancien')
+  await tick()
+  await input.setValue('Correction')
+  slow.resolve()
+  await flushPromises()
+  expect(wrapper.text()).not.toContain('Vérifiez votre saisie')
+  await tick()
+  expect(write).toHaveBeenLastCalledWith({ description: 'Correction', travelRadiusKm: null })
+  expect(wrapper.text()).toContain('Enregistré à')
+})
+
+it('does not silently retry a submission with an unknown outcome', async () => {
+  const { wrapper, write, tick, action } = await setup()
+  write.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+  await wrapper.get('textarea').setValue('Texte')
+  await action('Continuer').trigger('click')
+  await flushPromises()
+  await tick()
+  expect(write).toHaveBeenCalledTimes(1)
+  expect(wrapper.text()).toContain('Enregistrement non confirmé. Vos réponses restent à l’écran.')
+})
+
+it('asks before leaving a refused form without silently sending it again', async () => {
+  const { wrapper, write, router, action } = await setup()
+  write.mockRejectedValueOnce(new ApiError(400, 'internal', 'VALIDATION_ERROR'))
+  await wrapper.get('textarea').setValue('Texte refusé')
+  await action('Continuer').trigger('click')
+  await flushPromises()
+  vi.useRealTimers()
+  const leave = router.push({ name: 'student-dashboard' })
+  await flushPromises()
+  expect(write).toHaveBeenCalledTimes(1)
+  await stayOnForm()
+  await leave
+  expect(wrapper.get('textarea').element.value).toBe('Texte refusé')
 })
 
 it('waits for connectivity before saving', async () => {
@@ -251,12 +340,7 @@ it.each(['DRAFT', 'VISIBLE'])(
     expect(write).not.toHaveBeenCalled()
     vi.useRealTimers()
     await action('Retour au tableau de bord').trigger('click')
-    await vi.waitFor(() => expect(document.querySelector('[role="alertdialog"]')).toBeTruthy())
-    const stay = Array.from(
-      document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button'),
-    ).find((button) => button.textContent?.trim() === 'Rester')
-    stay!.click()
-    await vi.waitFor(() => expect(document.querySelector('[role="alertdialog"]')).toBeNull())
+    await stayOnForm()
     expect(input.element.value).toBe('Updated description')
     expect(write).not.toHaveBeenCalled()
     await action('Enregistrer').trigger('click')

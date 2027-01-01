@@ -224,8 +224,7 @@ export function useRegisterView() {
           errorMessage.value = 'Vérifiez les informations saisies, puis réessayez.'
           break
         default:
-          errorMessage.value =
-            'Création du compte non confirmée. Vérifiez votre connexion, puis réessayez.'
+          errorMessage.value = 'Création du compte non confirmée. Réessayez dans quelques instants.'
       }
     } finally {
       submitting.value = false
