@@ -1,21 +1,31 @@
 <template>
   <AuthLayout
     :title="
-      showTerms ? 'Conditions d’utilisation' : isStudent ? 'Devenir prestataire' : 'Créer un compte'
+      showTerms
+        ? 'Conditions d’utilisation'
+        : step === 'code'
+          ? 'Vérification'
+          : isStudent
+            ? 'Devenir prestataire'
+            : 'Créer un compte'
     "
     :back-to="{ name: 'choose-role', query: { ...contactQuery, role } }"
-    :back-label="showTerms ? 'Revenir au formulaire' : 'Retour au choix du compte'"
-    :back-action="showTerms ? closeTerms : undefined"
+    :back-label="
+      showTerms
+        ? 'Revenir au formulaire'
+        : step === 'address'
+          ? 'Retour au choix du compte'
+          : 'Modifier l’adresse e-mail'
+    "
+    :back-action="showTerms ? closeTerms : step === 'address' ? undefined : changeAddress"
   >
-    <RegistrationTerms v-if="showTerms" @accept="closeTerms(true)" @decline="declineTerms" />
-
     <form
-      v-else
-      ref="form"
+      v-if="step === 'address'"
+      ref="addressForm"
       novalidate
       class="flex flex-col gap-epolia-md"
-      :aria-busy="submitting"
-      @submit.prevent="submit"
+      :aria-busy="!!pending"
+      @submit.prevent="termsAvailable && !termsVersionRejected && start()"
     >
       <div class="flex flex-col gap-epolia-xs">
         <BaseTitle>{{ isStudent ? 'Proposez vos services' : 'Créez votre compte' }}</BaseTitle>
@@ -34,6 +44,159 @@
       />
       <p class="text-epolia-body-small text-epolia-text-secondary">
         Tous les champs marqués d’un * sont obligatoires.
+      </p>
+
+      <BaseInput
+        v-model="email"
+        name="email"
+        label="Adresse e-mail"
+        placeholder="marie.dupont@email.fr"
+        type="email"
+        autocomplete="email"
+        required
+        :disabled="!!pending"
+        :error="emailError"
+      />
+      <p class="text-epolia-body-small text-epolia-text-secondary">
+        Nous utilisons votre adresse pour vous envoyer un code de vérification. Nous supprimons les
+        données temporaires 24 h après la dernière demande de code. Aucun démarchage ni relance
+        automatique.
+      </p>
+      <BaseAlert
+        class="empty:sr-only"
+        :message="
+          termsAvailable && !termsVersionRejected
+            ? error
+            : 'L’inscription est indisponible pour le moment.'
+        "
+        variant="error"
+        announcement="assertive"
+      />
+      <BaseButton
+        :label="secondsLeft ? 'Recevoir un code dans ' + countdown : 'Recevoir un code'"
+        type="submit"
+        :loading="pending === 'send'"
+        :disabled="!!secondsLeft || !termsAvailable || termsVersionRejected"
+      />
+      <BaseButton
+        label="J’ai déjà un code"
+        variant="secondary"
+        :disabled="!!pending || !termsAvailable || termsVersionRejected"
+        @click="start(true)"
+      />
+      <AuthLink :to="{ name: 'login', query: contactQuery }" class="justify-center"
+        >Se connecter</AuthLink
+      >
+      <hr class="border-epolia-border" />
+      <RouterLink
+        :to="{
+          name: 'register',
+          query: {
+            ...contactQuery,
+            role: isStudent ? AccountRoleEnum.Customer : AccountRoleEnum.Student,
+          },
+        }"
+        class="register-role-link border border-epolia-border"
+      >
+        <span class="register-role-icon">
+          <BaseIcon :icon="isStudent ? IconGroup : IconSchool" :size="20" />
+        </span>
+        <span class="flex min-w-0 flex-1 flex-col text-epolia-body-small font-semibold">
+          <span class="text-epolia-text">{{
+            isStudent ? 'Vous cherchez de l’aide ?' : 'Vous êtes étudiant ?'
+          }}</span>
+          <span class="text-epolia-primary">{{
+            isStudent ? 'Créer un compte particulier' : 'Proposer mes services sur Epolia'
+          }}</span>
+        </span>
+        <BaseIcon :icon="IconArrowForward" :size="20" class="text-epolia-primary" />
+      </RouterLink>
+    </form>
+
+    <form
+      v-else-if="step === 'code'"
+      novalidate
+      class="flex flex-col gap-epolia-md"
+      :aria-busy="!!pending"
+      @submit.prevent="verifyCode"
+    >
+      <div class="flex flex-col gap-epolia-xs">
+        <BaseTitle>Vérifiez votre boîte mail</BaseTitle>
+        <p class="text-epolia-text-secondary">
+          Saisissez le dernier code à 6 chiffres reçu à
+          <strong class="wrap-anywhere text-epolia-text">{{ email }}</strong
+          >.
+        </p>
+      </div>
+      <BaseCodeInput
+        ref="codeInput"
+        v-model="code"
+        name="code"
+        label="Code de vérification"
+        help="Le code est valable 10 minutes."
+        :error="codeError"
+        :disabled="!!pending"
+      />
+      <BaseAlert class="empty:sr-only" :message="error" variant="error" announcement="assertive" />
+      <BaseAlert class="empty:sr-only" :message="notice" variant="success" announcement="polite" />
+      <BaseButton
+        label="Vérifier"
+        type="submit"
+        :disabled="!canVerify"
+        :loading="pending === 'verify'"
+      />
+      <div class="flex flex-col gap-epolia-xs text-center">
+        <p class="text-epolia-body-small text-epolia-text-secondary">
+          Vous n’avez rien reçu ? Pensez à vérifier vos courriers indésirables.
+        </p>
+        <BaseButton
+          :label="secondsLeft ? 'Renvoyer le code dans ' + countdown : 'Renvoyer le code'"
+          variant="tertiary"
+          :disabled="!!secondsLeft || !!pending"
+          :loading="pending === 'send'"
+          @click="sendCode"
+        />
+        <span role="status" class="sr-only">{{ secondsLeft ? '' : 'Renvoyer le code' }}</span>
+      </div>
+    </form>
+
+    <section
+      v-else-if="step === 'login'"
+      ref="existingAccount"
+      tabindex="-1"
+      aria-labelledby="registration-login"
+      class="flex flex-col gap-epolia-md"
+    >
+      <BaseTitle id="registration-login">Retrouvez votre compte</BaseTitle>
+      <p>
+        Un compte existe déjà pour cette adresse. Connectez-vous ou réinitialisez votre mot de passe
+        pour continuer.
+      </p>
+      <AuthLink :to="{ name: 'login', query: contactQuery }" class="justify-center"
+        >Se connecter</AuthLink
+      >
+      <AuthLink :to="{ name: 'forgot-password', query: contactQuery }" class="justify-center"
+        >Mot de passe oublié ?</AuthLink
+      >
+    </section>
+
+    <RegistrationTerms v-else-if="showTerms" @accept="closeTerms(true)" @decline="declineTerms" />
+
+    <form
+      v-else
+      ref="form"
+      novalidate
+      class="flex flex-col gap-epolia-md"
+      :aria-busy="submitting"
+      @submit.prevent="submit"
+    >
+      <BaseTitle>Complétez votre inscription</BaseTitle>
+      <p class="wrap-anywhere">
+        Adresse confirmée <strong>{{ email }}</strong>
+      </p>
+      <p class="text-epolia-body-small text-epolia-text-secondary">
+        Vous avez 30 minutes pour terminer votre inscription. Tous les champs marqués d’un * sont
+        obligatoires.
       </p>
       <div class="register-names">
         <BaseInput
@@ -57,17 +220,6 @@
           :disabled="submitting"
         />
       </div>
-      <BaseInput
-        v-model="email"
-        name="email"
-        label="Adresse e-mail"
-        placeholder="marie.dupont@email.fr"
-        type="email"
-        autocomplete="email"
-        required
-        :disabled="submitting"
-        :error="errors.email"
-      />
       <BaseInput
         v-model="birthDate"
         name="birthDate"
@@ -123,7 +275,14 @@
           }}
         </p>
       </div>
-      <BaseAlert :message="errorMessage" variant="error" announcement="assertive" />
+      <BaseAlert
+        ref="feedback"
+        tabindex="-1"
+        class="empty:sr-only"
+        :message="errorMessage"
+        variant="error"
+        announcement="assertive"
+      />
       <BaseButton
         :label="isStudent ? 'Créer mon compte et continuer' : 'Créer mon compte'"
         type="submit"
@@ -136,30 +295,13 @@
         <span>Vous avez déjà un compte ?</span>
         <AuthLink :to="{ name: 'login', query: contactQuery }">Se connecter</AuthLink>
       </p>
-      <hr class="border-epolia-border" />
-      <RouterLink
-        :to="{
-          name: 'register',
-          query: {
-            ...contactQuery,
-            role: isStudent ? AccountRoleEnum.Customer : AccountRoleEnum.Student,
-          },
-        }"
-        class="register-role-link border border-epolia-border"
+
+      <AuthLink
+        v-if="errorMessage"
+        :to="{ name: 'forgot-password', query: contactQuery }"
+        class="justify-center"
+        >Mot de passe oublié ?</AuthLink
       >
-        <span class="register-role-icon">
-          <BaseIcon :icon="isStudent ? IconGroup : IconSchool" :size="20" />
-        </span>
-        <span class="flex min-w-0 flex-1 flex-col text-epolia-body-small font-semibold">
-          <span class="text-epolia-text">{{
-            isStudent ? 'Vous cherchez de l’aide ?' : 'Vous êtes étudiant ?'
-          }}</span>
-          <span class="text-epolia-primary">{{
-            isStudent ? 'Créer un compte particulier' : 'Proposer mes services sur Epolia'
-          }}</span>
-        </span>
-        <BaseIcon :icon="IconArrowForward" :size="20" class="text-epolia-primary" />
-      </RouterLink>
       <p class="flex items-start gap-epolia-xs text-epolia-body-small text-epolia-text-secondary">
         <BaseIcon :icon="IconLock" :size="20" class="shrink-0" />
         <span>{{
@@ -173,205 +315,61 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, reactive, ref, useTemplateRef, watch } from 'vue'
-import { onBeforeRouteUpdate, RouterLink, useRoute, useRouter } from 'vue-router'
+import { RouterLink } from 'vue-router'
 import IconArrowForward from '~icons/material-symbols/arrow-forward'
 import IconGroup from '~icons/material-symbols/group'
 import IconLock from '~icons/material-symbols/lock'
 import IconSchool from '~icons/material-symbols/school'
-import { useContactReturn } from '@/domains/auth/composables/useContactReturn'
-import { parseAccountRole } from '@/domains/auth/accountRole'
 import AuthLayout from '@/domains/auth/components/AuthLayout.vue'
 import AuthLink from '@/domains/auth/components/AuthLink.vue'
 import RegistrationTerms from '@/domains/auth/components/RegistrationTerms.vue'
-import terms from '@/domains/auth/content/cgu-test-v1.json'
-import { isValidEmail } from '@/domains/auth/email'
+import { useRegisterView } from '@/domains/auth/composables/useRegisterView'
 import { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
-import { useAuthStore } from '@/domains/auth/stores/authStore'
-import { ApiError } from '@/shared/api/apiClient'
 import BaseAlert from '@/shared/components/BaseAlert.vue'
 import BaseButton from '@/shared/components/BaseButton.vue'
 import BaseCheckbox from '@/shared/components/BaseCheckbox.vue'
+import BaseCodeInput from '@/shared/components/BaseCodeInput.vue'
 import BaseIcon from '@/shared/components/BaseIcon.vue'
 import BaseInput from '@/shared/components/BaseInput.vue'
 import BaseTitle from '@/shared/components/BaseTitle.vue'
 
-const route = useRoute()
-const router = useRouter()
-const auth = useAuthStore()
-const { contactQuery } = useContactReturn()
-const role = computed(() => parseAccountRole(route.query.role))
-// The student variant follows the Figma screen « Proposez vos services ».
-const isStudent = computed(() => role.value === AccountRoleEnum.Student)
-const birthDateHelp = computed(() =>
-  isStudent.value
-    ? '18 ans minimum. Votre date de naissance est contrôlée par Epolia et n’est jamais affichée.'
-    : 'Vous devez avoir au moins 18 ans pour vous inscrire.',
-)
-const demoTermsVersion = terms.version
-const termsAvailable =
-  import.meta.env.DEV || import.meta.env.VITE_REGISTRATION_TERMS_VERSION === demoTermsVersion
-const firstName = ref('')
-const lastName = ref('')
-const email = ref('')
-const birthDate = ref('')
-const password = ref('')
-const showTerms = ref(false)
-const termsAccepted = ref(false)
-const termsVersionRejected = ref(false)
-const submitting = ref(false)
-const errors = reactive({
-  firstName: '',
-  lastName: '',
-  email: '',
-  birthDate: '',
-  password: '',
-  termsAccepted: '',
-})
-const errorMessage = ref(termsAvailable ? '' : 'L’inscription est indisponible pour le moment.')
-const termsActions = useTemplateRef('termsActions')
-const form = useTemplateRef('form')
-let returnToCheckbox = false
-
-onBeforeRouteUpdate((to, from) => {
-  if (submitting.value && to.query.role !== from.query.role) return false
-})
-
-watch(firstName, () => {
-  errors.firstName = ''
-})
-watch(lastName, () => {
-  errors.lastName = ''
-})
-watch(email, () => {
-  errors.email = ''
-})
-watch(birthDate, () => {
-  errors.birthDate = ''
-})
-watch(password, () => {
-  errors.password = ''
-})
-
-function openTerms(fromCheckbox = false) {
-  returnToCheckbox = fromCheckbox
-  showTerms.value = true
-}
-
-function changeTermsAcceptance(checked: boolean) {
-  if (checked) openTerms(true)
-  else termsAccepted.value = false
-}
-
-function declineTerms() {
-  termsAccepted.value = false
-  return closeTerms()
-}
-
-async function closeTerms(accepted = false) {
-  if (accepted) {
-    termsAccepted.value = true
-    errors.termsAccepted = ''
-    errorMessage.value = ''
-  }
-  showTerms.value = false
-  await nextTick()
-  termsActions.value?.querySelector(returnToCheckbox ? 'input' : 'button')?.focus()
-}
-
-function validateBirthDate() {
-  const value = birthDate.value
-  const date = new Date(`${value}T00:00:00.000Z`)
-  if (
-    !/^\d{4}-\d{2}-\d{2}$/.test(value) ||
-    value.startsWith('0000-') ||
-    !Number.isFinite(date.getTime()) ||
-    date.toISOString().slice(0, 10) !== value
-  ) {
-    return 'Vérifiez votre date de naissance.'
-  }
-  const today = new Date().toISOString().slice(0, 10)
-  const adultBirthDateLimit = String(Number(today.slice(0, 4)) - 18) + today.slice(4)
-  if (value > today) return 'Choisissez une date qui n’est pas dans le futur.'
-  if (value > adultBirthDateLimit) return 'Vous devez avoir au moins 18 ans.'
-  return ''
-}
-
-async function submit() {
-  if (submitting.value || !role.value || !termsAvailable || termsVersionRejected.value) return
-
-  errorMessage.value = ''
-  errors.firstName = firstName.value.trim() ? '' : 'Indiquez votre prénom.'
-  errors.lastName = lastName.value.trim() ? '' : 'Indiquez votre nom.'
-  errors.email = isValidEmail(email.value.trim()) ? '' : 'Vérifiez votre adresse e-mail.'
-  errors.birthDate = validateBirthDate()
-  errors.password =
-    password.value.length < 8 ? 'Choisissez un mot de passe d’au moins 8 caractères.' : ''
-  errors.termsAccepted = termsAccepted.value ? '' : 'Acceptez les conditions pour continuer.'
-  const firstInvalid = Object.entries(errors).find(([, message]) => message)
-  if (firstInvalid) {
-    await focusField(firstInvalid[0])
-    return
-  }
-
-  submitting.value = true
-  let invalidField = ''
-  try {
-    await auth.register({
-      role: role.value,
-      firstName: firstName.value.trim(),
-      lastName: lastName.value.trim(),
-      email: email.value.trim(),
-      birthDate: birthDate.value,
-      password: password.value,
-      termsAccepted: true,
-      termsVersion: demoTermsVersion,
-    })
-    password.value = ''
-    await router.replace({ name: 'email-verification', query: contactQuery.value })
-  } catch (error) {
-    const code = error instanceof ApiError ? error.code : undefined
-    switch (code) {
-      case 'EMAIL_ALREADY_USED':
-        errors.email = 'Cet e-mail est déjà utilisé.'
-        invalidField = 'email'
-        break
-      case 'ADULT_REQUIRED':
-      case 'BIRTH_DATE_REQUIRED':
-        errors.birthDate = 'Vous devez avoir au moins 18 ans.'
-        invalidField = 'birthDate'
-        break
-      case 'TERMS_VERSION_INVALID':
-        termsAccepted.value = false
-        termsVersionRejected.value = true
-        errorMessage.value = 'Les conditions ont changé. Réessayez plus tard.'
-        break
-      case 'TERMS_ACCEPTANCE_REQUIRED':
-        termsAccepted.value = false
-        errors.termsAccepted = 'Acceptez les conditions pour continuer.'
-        invalidField = 'termsAccepted'
-        break
-      case 'REGISTRATION_TERMS_UNAVAILABLE':
-        errorMessage.value = 'L’inscription est indisponible. Réessayez un peu plus tard.'
-        break
-      case 'VALIDATION_ERROR':
-        errorMessage.value = 'Vérifiez vos informations, puis réessayez.'
-        break
-      default:
-        errorMessage.value =
-          'Création du compte non confirmée. Vérifiez votre connexion, puis réessayez.'
-    }
-  } finally {
-    submitting.value = false
-  }
-  if (invalidField) await focusField(invalidField)
-}
-
-async function focusField(name: string) {
-  await nextTick()
-  const fields = Array.from(form.value?.querySelectorAll('input') ?? [])
-  fields.find((field) => field.name === name)?.focus()
-}
+const {
+  step,
+  email,
+  emailError,
+  code,
+  codeError,
+  error,
+  notice,
+  pending,
+  canVerify,
+  secondsLeft,
+  countdown,
+  start,
+  sendCode,
+  verifyCode,
+  role,
+  isStudent,
+  contactQuery,
+  birthDateHelp,
+  termsAvailable,
+  firstName,
+  lastName,
+  birthDate,
+  password,
+  showTerms,
+  termsAccepted,
+  termsVersionRejected,
+  submitting,
+  errors,
+  errorMessage,
+  changeAddress,
+  openTerms,
+  changeTermsAcceptance,
+  declineTerms,
+  closeTerms,
+  submit,
+} = useRegisterView()
 </script>
 
 <style scoped>

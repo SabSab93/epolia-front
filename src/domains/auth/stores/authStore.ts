@@ -198,7 +198,7 @@ export const useAuthStore = defineStore('auth', () => {
           passwordChanged = action === 'change-password'
           if (!passwordChanged) resetProfile()
           user.value = session.user
-          recordDelivery(session.emailVerificationSent)
+          recordDelivery()
           status.value = 'authenticated'
           persistenceFailed.value = !saved
         })

@@ -19,6 +19,7 @@ const user = {
 const loginInput = { email: user.email, password: 'test-password' }
 const registerInput = {
   ...loginInput,
+  registrationToken: 'test-proof',
   role: AccountRoleEnum.Student,
   firstName: 'Camille',
   lastName: 'Exemple',
@@ -27,6 +28,8 @@ const registerInput = {
   termsVersion: 'test-v1',
 }
 const signedIn = { user: { ...user, status: 'ACTIVE' }, accessToken: 'test-token' }
+
+const registered = { ...signedIn, user: { ...signedIn.user, emailVerified: true } }
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status })
@@ -44,13 +47,13 @@ describe('auth session', () => {
   it('shares the server session returned by both registration and login', async () => {
     const fetchMock = vi
       .fn<typeof fetch>()
-      .mockResolvedValueOnce(json(signedIn, 201))
+      .mockResolvedValueOnce(json(registered, 201))
       .mockResolvedValueOnce(json(signedIn))
     vi.stubGlobal('fetch', fetchMock)
     const auth = useAuthStore(createPinia())
 
     await auth.register(registerInput)
-    expect(auth.user).toEqual(signedIn.user)
+    expect(auth.user).toEqual(registered.user)
     await auth.logout()
     await auth.login(loginInput)
 
@@ -171,21 +174,43 @@ describe('auth session', () => {
       'fetch',
       vi
         .fn<typeof fetch>()
-        .mockResolvedValueOnce(json(signedIn, 201))
-        .mockResolvedValueOnce(json(user)),
+        .mockResolvedValueOnce(json(registered, 201))
+        .mockResolvedValueOnce(json(registered.user)),
     )
     const auth = useAuthStore(createPinia())
 
-    await expect(auth.register(registerInput)).resolves.toEqual(signedIn.user)
+    await expect(auth.register(registerInput)).resolves.toEqual(registered.user)
     expect(auth.isAuthenticated).toBe(true)
     expect(auth.persistenceFailed).toBe(true)
     expect(vi.mocked(writeAccessToken).mock.calls).toEqual([['test-token'], [null]])
 
     await auth.restore()
-    expect(auth.user).toEqual(user)
+    expect(auth.user).toEqual({ ...user, emailVerified: true })
     await auth.logout()
     expect(auth.persistenceFailed).toBe(false)
   })
+
+  it.each([
+    [201, signedIn.user],
+    [201, { ...registered.user, email: 'other@example.fr' }],
+    [201, { ...registered.user, roles: [AccountRoleEnum.Customer] }],
+    [200, registered.user],
+  ])(
+    'does not store an inconsistent registration session (HTTP %i, %j)',
+    async (status, account) => {
+      vi.stubGlobal(
+        'fetch',
+        vi
+          .fn<typeof fetch>()
+          .mockResolvedValueOnce(json({ user: account, accessToken: 'bad-token' }, status)),
+      )
+      const auth = useAuthStore(createPinia())
+
+      await expect(auth.register(registerInput)).rejects.toThrow()
+      expect(auth.user).toBeNull()
+      expect(writeAccessToken).not.toHaveBeenCalled()
+    },
+  )
 
   it('rejects an invalid success response without persisting a token', async () => {
     vi.stubGlobal(
