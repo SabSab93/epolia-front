@@ -4,7 +4,7 @@ import ConversationIdentity from '@/domains/messaging/components/ConversationIde
 import BaseIcon from '@/shared/components/BaseIcon.vue'
 import BackIcon from '~icons/material-symbols/arrow-back-rounded'
 import ClockIcon from '~icons/material-symbols/schedule-rounded'
-import ChevronIcon from '~icons/material-symbols/chevron-right-rounded'
+import ConversationRow from '@/domains/messaging/components/ConversationRow.vue'
 
 const meta = {
   title: 'Messagerie/Interlocuteur',
@@ -18,18 +18,15 @@ const meta = {
     heading: { control: false },
   },
   render: (args) => ({
-    components: { ConversationIdentity, BaseIcon },
-    setup: () => ({ args, BackIcon, ClockIcon, ChevronIcon }),
+    components: { ConversationRow, ConversationIdentity, BaseIcon },
+    setup: () => ({ args, BackIcon, ClockIcon, updatedAt: new Date().toISOString() }),
     template: `
       <div class="mx-auto grid max-w-md gap-epolia-lg p-epolia-md text-epolia-text">
         <p class="text-epolia-body-small text-epolia-text-secondary">Aperçu avec un profil fictif</p>
         <section class="grid gap-epolia-sm">
           <h2 class="text-epolia-title-sm font-bold">Dans Messages</h2>
-          <div class="flex items-center gap-epolia-sm rounded-2xl border border-epolia-border p-epolia-md">
-            <ConversationIdentity v-bind="args">
-              <time datetime="2027-01-02T10:15:00" class="text-epolia-body-small text-epolia-text-secondary">2 janv. 2027, 10:15</time>
-            </ConversationIdentity>
-            <BaseIcon :icon="ChevronIcon" class="text-epolia-text-secondary" />
+          <div class="flex items-center py-epolia-md">
+            <ConversationRow v-bind="args" :updated-at="updatedAt" :preview="{withdrawn:false,mine:true,text:'Merci, à demain pour le cours de piano !'}" />
           </div>
         </section>
         <section class="grid gap-epolia-sm">

@@ -14,33 +14,25 @@
             :to="{ name: student ? 'customer-messages' : 'student-messages' }"
           />
         </header>
-        <ul
-          v-if="items.length"
-          ref="list"
-          aria-label="Conversations"
-          class="divide-y divide-epolia-border overflow-hidden rounded-2xl border border-epolia-border bg-epolia-surface"
-        >
-          <li v-for="item in items" :key="item.id">
+        <ul v-if="items.length" ref="list" aria-label="Conversations" class="bg-epolia-surface">
+          <li
+            v-for="item in items"
+            :key="item.id"
+            class="after:ml-[3.75rem] after:block after:border-b after:border-epolia-border last:after:hidden"
+          >
             <RouterLink
               :to="{
                 name: student ? 'student-conversation' : 'customer-conversation',
                 params: { conversationId: item.id },
               }"
-              class="flex min-h-12 items-center gap-epolia-sm p-epolia-md hover:bg-epolia-secondary-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-epolia-focus active:bg-epolia-secondary-active"
+              class="flex min-h-12 items-center py-epolia-md hover:bg-epolia-secondary-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-epolia-focus active:bg-epolia-secondary-active"
             >
-              <ConversationIdentity
+              <ConversationRow
                 :first-name="item.counterpart.firstName"
                 :fallback="anonymousLabels[item.status]"
-              >
-                <time
-                  :datetime="item.updatedAt"
-                  class="text-epolia-body-small text-epolia-text-secondary"
-                >
-                  <span class="sr-only">Dernière activité le </span
-                  >{{ activity.format(new Date(item.updatedAt)) }}
-                </time>
-              </ConversationIdentity>
-              <BaseIcon :icon="ChevronIcon" class="shrink-0 text-epolia-text-secondary" />
+                :updated-at="item.updatedAt"
+                :preview="item.preview"
+              />
             </RouterLink>
           </li>
         </ul>
@@ -82,16 +74,14 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { RouterLink, RouterView } from 'vue-router'
-import ChevronIcon from '~icons/material-symbols/chevron-right-rounded'
 import { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
 import { useConversationInbox } from '@/domains/messaging/composables/useConversationInbox'
-import ConversationIdentity from '@/domains/messaging/components/ConversationIdentity.vue'
+import ConversationRow from '@/domains/messaging/components/ConversationRow.vue'
 import ProfileSwitch from '@/domains/profile/components/ProfileSwitch.vue'
 import CustomerNavigation from '@/domains/profile/components/CustomerNavigation.vue'
 import StudentNavigation from '@/domains/profile/components/StudentNavigation.vue'
 import BaseAlert from '@/shared/components/BaseAlert.vue'
 import BaseButton from '@/shared/components/BaseButton.vue'
-import BaseIcon from '@/shared/components/BaseIcon.vue'
 import BaseLoader from '@/shared/components/BaseLoader.vue'
 import BaseTitle from '@/shared/components/BaseTitle.vue'
 
@@ -103,7 +93,6 @@ const anonymousLabels = {
 }
 const props = defineProps<{ role: AccountRoleEnum }>()
 const student = computed(() => props.role === AccountRoleEnum.Student)
-const activity = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' })
 const { active, threadId, items, nextCursor, loading, failed, load, reconcileThread } =
   useConversationInbox(() => props.role)
 </script>

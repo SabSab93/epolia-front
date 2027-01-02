@@ -113,7 +113,7 @@
 
 <script setup lang="ts">
 import { watch } from 'vue'
-import type { IConversationDto } from '@/domains/messaging/models/dtos/conversation.dto'
+import type { IInboxConversationDto } from '@/domains/messaging/models/dtos/inboxConversation.dto'
 import type { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
 import BackIcon from '~icons/material-symbols/arrow-back-rounded'
 import ClockIcon from '~icons/material-symbols/schedule-rounded'
@@ -124,7 +124,7 @@ import BaseButton from '@/shared/components/BaseButton.vue'
 import BaseIcon from '@/shared/components/BaseIcon.vue'
 import BaseLoader from '@/shared/components/BaseLoader.vue'
 
-const emit = defineEmits<{ resolved: [conversation: IConversationDto | null] }>()
+const emit = defineEmits<{ resolved: [conversation: IInboxConversationDto | null] }>()
 const props = defineProps<{ conversationId: string; role: AccountRoleEnum }>()
 const {
   backTo,

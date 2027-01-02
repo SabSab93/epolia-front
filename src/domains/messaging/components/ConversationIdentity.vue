@@ -12,8 +12,13 @@
     <BaseTitle v-if="heading" level="h1" class="min-w-0 text-epolia-title-sm! wrap-anywhere">{{
       name || fallback
     }}</BaseTitle>
-    <div v-else class="grid min-w-0 flex-1 gap-epolia-2xs">
-      <span class="text-epolia-body font-semibold wrap-anywhere">{{ name || fallback }}</span>
+    <div v-else class="grid min-w-0 flex-1 grid-cols-1 gap-epolia-2xs">
+      <div class="flex flex-wrap items-center justify-between gap-x-epolia-xs">
+        <bdi class="min-w-0 flex-1 basis-16 text-epolia-body font-semibold wrap-anywhere">{{
+          name || fallback
+        }}</bdi>
+        <slot name="trailing" />
+      </div>
       <slot />
     </div>
   </div>

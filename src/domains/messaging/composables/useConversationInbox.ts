@@ -3,7 +3,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ApiError } from '@/shared/api/apiClient'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
 import { loadInbox } from '@/domains/messaging/api/conversationsApi'
-import type { IConversationDto } from '@/domains/messaging/models/dtos/conversation.dto'
+import type { IInboxConversationDto } from '@/domains/messaging/models/dtos/inboxConversation.dto'
 import { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
 
 export function useConversationInbox(role: () => AccountRoleEnum) {
@@ -15,7 +15,7 @@ export function useConversationInbox(role: () => AccountRoleEnum) {
   const feedback = useTemplateRef<HTMLElement>('feedback')
   const active = computed(() => auth.activeProfile === role() && !!auth.user)
   const threadId = computed(() => route.params.conversationId)
-  const items = shallowRef<IConversationDto[]>([])
+  const items = shallowRef<IInboxConversationDto[]>([])
   const nextCursor = ref<string | null>(null)
   const loading = ref(false)
   const failed = ref(false)
@@ -36,7 +36,7 @@ export function useConversationInbox(role: () => AccountRoleEnum) {
     failed.value = false
   }
 
-  function reconcileThread(detail: IConversationDto | null) {
+  function reconcileThread(detail: IInboxConversationDto | null) {
     if (!active.value || !threadId.value) return
     // A failed detail read cannot confirm which names are still visible.
     if (!detail) {

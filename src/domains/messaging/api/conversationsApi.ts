@@ -1,6 +1,7 @@
 import { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
 import type { IConversationDto } from '@/domains/messaging/models/dtos/conversation.dto'
+import type { IInboxConversationDto } from '@/domains/messaging/models/dtos/inboxConversation.dto'
 import type { IMessageDto } from '@/domains/messaging/models/dtos/message.dto'
 import { isUuid } from '@/shared/lib/isUuid'
 
@@ -49,6 +50,23 @@ function readConversation(data: unknown, role: AccountRoleEnum): IConversationDt
   return { id, updatedAt, status, counterpart: { role: expected, firstName } }
 }
 
+function inboxItem(data: unknown, role: AccountRoleEnum): IInboxConversationDto {
+  const item = readConversation(data, role)
+  const { preview } = data as { preview?: unknown }
+  if (!item.counterpart.firstName || !preview || typeof preview !== 'object') return item
+  const { withdrawn, mine, text } = preview as Record<string, unknown>
+  if (withdrawn === true) return { ...item, preview: { withdrawn: true } }
+  if (
+    withdrawn !== false ||
+    typeof mine !== 'boolean' ||
+    typeof text !== 'string' ||
+    !text.trim() ||
+    Array.from(text).length > 121
+  )
+    return item
+  return { ...item, preview: { withdrawn: false, mine, text } }
+}
+
 export async function loadInbox(role: AccountRoleEnum, cursor: string | null, signal: AbortSignal) {
   const query = new URLSearchParams({ role })
   if (cursor) query.set('cursor', cursor)
@@ -59,7 +77,7 @@ export async function loadInbox(role: AccountRoleEnum, cursor: string | null, si
   if (!page || typeof page !== 'object') throw new Error('Invalid inbox')
   const { items, nextCursor } = page as Record<string, unknown>
   if (!Array.isArray(items) || items.length > 20) throw new Error('Invalid inbox')
-  const conversations = items.map((item) => readConversation(item, role))
+  const conversations = items.map((item) => inboxItem(item, role))
   const last = conversations.at(-1)
   if (
     nextCursor !== null &&
@@ -107,7 +125,7 @@ export async function loadConversation(id: string, role: AccountRoleEnum, signal
     auth.authenticatedFetch(`${path}?role=${role}`, { signal }),
     auth.authenticatedFetch(`${path}/messages?role=${role}`, { signal }),
   ])
-  const conversation = readConversation(await detail.json(), role)
+  const conversation = inboxItem(await detail.json(), role)
   const page: unknown = await messages.json()
   if (conversation.id !== conversationId || !page || typeof page !== 'object')
     throw new Error('Unexpected conversation')
@@ -118,5 +136,9 @@ export async function loadConversation(id: string, role: AccountRoleEnum, signal
   const recent = items.map(readMessage)
   if (new Set(recent.map((message) => message.id)).size !== recent.length)
     throw new Error('Duplicate message')
+  // A withdrawal can fall between the two responses. Never restore the old text.
+  if (conversation.preview && recent.at(-1)?.content === null) {
+    conversation.preview = { withdrawn: true }
+  }
   return { conversation, messages: recent, hasEarlier: nextCursor !== null }
 }

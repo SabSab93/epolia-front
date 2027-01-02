@@ -7,6 +7,7 @@ import { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
 import { createAppRouter } from '@/router'
 import { ApiError } from '@/shared/api/apiClient'
+import { inboxDate } from '@/domains/messaging/lib/inboxDate'
 import { deferred } from '@/tests/deferred'
 
 enableAutoUnmount(afterEach)
@@ -142,7 +143,14 @@ it.each([
     const { request, view, router, button, links } = await setup('student-messages')
     request
       .mockResolvedValueOnce(page([row()], cursor))
-      .mockResolvedValueOnce(page([row(second, 'Manon')]))
+      .mockResolvedValueOnce(
+        page([
+          {
+            ...row(second, 'Manon'),
+            preview: { withdrawn: false, mine: true, text: 'ancien aperçu' },
+          },
+        ]),
+      )
       .mockResolvedValueOnce(
         Response.json({
           ...row(second, 'Manon'),
@@ -163,7 +171,7 @@ it.each([
     expect(view.find('header img').exists()).toBe(false)
     await button('Retour aux messages').trigger('click')
     await vi.waitFor(() => expect(links()).toHaveLength(2))
-    expect(links()[1]!.text()).not.toContain('Manon')
+    expect(links()[1]!.text()).not.toMatch(/Manon|ancien aperçu/)
     expect(links()[1]!.text()).toContain(label)
     expect(links()[1]!.get('.base-avatar').text()).toBe('?')
     expect(document.activeElement).toBe(links()[1]!.element)
@@ -255,4 +263,114 @@ it('prevents a customer-only account from opening student messages', async () =>
   const { router, request } = await setup('student-messages', [Customer])
   expect(router.currentRoute.value.name).toBe('home')
   expect(request.mock.calls.some(([url]) => url.startsWith('/api/conversations'))).toBe(false)
+})
+
+it('shows only server-confirmed outgoing checks and plain text in the active inbox', async () => {
+  const { request, view, router, links, button } = await setup('student-messages')
+  const mine = { withdrawn: false, mine: true, text: 'Merci, à demain !' }
+  const received = { withdrawn: false, mine: false, text: '<b>Bonjour</b>', readAt: activity }
+  request
+    .mockResolvedValueOnce(
+      page([
+        { ...row(), preview: mine },
+        { ...row(second, 'Zoé'), preview: received },
+      ]),
+    )
+    .mockResolvedValueOnce(Response.json({ ...row(), preview: mine }))
+    .mockResolvedValueOnce(
+      page([
+        { id: second, mine: true, createdAt: activity, deletedAt: activity, content: 'privé' },
+      ]),
+    )
+  await router.push({ name: 'customer-messages' })
+  await flushPromises()
+  expect(links()[0]!.text()).toContain(mine.text)
+  expect(links()[0]!.find('[aria-label="Envoyé"]').exists()).toBe(true)
+  expect(links()[1]!.text()).toContain(received.text)
+  expect(links()[1]!.find('b').exists()).toBe(false)
+  expect(links()[1]!.find('[aria-label="Envoyé"]').exists()).toBe(false)
+  expect(view.text()).not.toMatch(/Vous|Vu|Distribué|privé/)
+  await links()[0]!.trigger('click')
+  await vi.waitFor(() => expect(view.get('h1').text()).toBe('Léa'))
+  await button('Retour aux messages').trigger('click')
+  await vi.waitFor(() => expect(links()).toHaveLength(2))
+  expect(links()[0]!.text()).toContain('Message retiré')
+  expect(links()[0]!.find('[aria-label="Envoyé"]').exists()).toBe(false)
+  expect(view.text()).not.toContain(mine.text)
+  expect(view.text()).not.toContain('privé')
+  expect(request).toHaveBeenCalledTimes(4)
+})
+
+it('ignores malformed previews, private names, withdrawn bodies and unconfirmed states', async () => {
+  const { request, router, view, links } = await setup('student-messages')
+  const preview = { withdrawn: false, mine: true, text: 'privé' }
+  request.mockResolvedValueOnce(
+    page([
+      { ...row(), preview: { ...preview, withdrawn: true } },
+      { ...row(second), preview, status: 'UNAVAILABLE' },
+      {
+        ...row('00000000-0000-4000-8000-000000000004'),
+        preview,
+        counterpart: { role: Student, firstName: null },
+      },
+      {
+        ...row('00000000-0000-4000-8000-000000000005'),
+        preview: { ...preview, withdrawn: undefined },
+      },
+      { ...row('00000000-0000-4000-8000-000000000006'), preview: { ...preview, mine: 1 } },
+      {
+        ...row('00000000-0000-4000-8000-000000000007'),
+        preview: { ...preview, text: 'privé'.repeat(30) },
+      },
+    ]),
+  )
+  await router.push({ name: 'customer-messages' })
+  await flushPromises()
+  expect(links()).toHaveLength(6)
+  expect(links()[0]!.text()).toContain('Message retiré')
+  expect(view.text()).not.toContain('privé')
+  expect(view.find('[aria-label="Envoyé"]').exists()).toBe(false)
+})
+
+it('preserves a fresh outgoing preview after opening an authorized thread', async () => {
+  const { request, router, links, view, button } = await setup('student-messages')
+  request
+    .mockResolvedValueOnce(page([row()]))
+    .mockResolvedValueOnce(
+      Response.json({
+        ...row(),
+        preview: { withdrawn: false, mine: true, text: '🙂'.repeat(119) + '…' },
+      }),
+    )
+    .mockResolvedValueOnce(
+      page([
+        { id: first, mine: false, createdAt: activity, deletedAt: null, content: 'Old' },
+        {
+          id: second,
+          mine: true,
+          createdAt: activity,
+          deletedAt: null,
+          content: '🙂'.repeat(119) + '👩🏽‍💻private end',
+        },
+      ]),
+    )
+  await router.push({ name: 'customer-messages' })
+  await flushPromises()
+  await links()[0]!.trigger('click')
+  await vi.waitFor(() => expect(view.get('h1').text()).toBe('Léa'))
+  await button('Retour aux messages').trigger('click')
+  await vi.waitFor(() => expect(links()).toHaveLength(1))
+  expect(links()[0]!.text()).toContain('🙂'.repeat(119) + '…')
+  expect(links()[0]!.text()).not.toMatch(/Old|private end/)
+  expect(links()[0]!.find('[aria-label="Envoyé"]').exists()).toBe(true)
+})
+
+it('uses local calendar days and always supplies a full accessible date', () => {
+  const now = new Date(2027, 0, 2, 0, 5)
+  const at = (day: number) => inboxDate(new Date(2027, 0, day, 0, 1).toISOString(), now)
+  expect(at(2).short).toBe('00:01')
+  expect(at(1).short).toBe('Hier')
+  expect(at(0).short).toBe('jeudi')
+  expect(at(-5).short).toBe('26/12/2026')
+  expect(at(1).full).toContain('1 janvier 2027')
 })
