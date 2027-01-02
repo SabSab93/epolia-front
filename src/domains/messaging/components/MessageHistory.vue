@@ -95,7 +95,7 @@
       :open="!!selected"
       confirmation
       title="Retirer ce message ?"
-      description="Vous verrez tous les deux « Message retiré ». L’autre personne a pu lire ou copier le message. Epolia conserve le texte après le retrait."
+      description="Vous verrez tous les deux «&nbsp;Message retiré&nbsp;». L’autre personne a pu lire ou copier le message. Epolia conserve le texte après le retrait."
       @update:open="selected = undefined"
     >
       <template #actions>

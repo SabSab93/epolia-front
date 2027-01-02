@@ -135,6 +135,21 @@ it('prepends older messages, masks withdrawals, and preserves the draft on page 
   expect(button('Messages précédents')).toBeUndefined()
 })
 
+it('constrains an unbroken draft to the composer and keeps the send action in its row', async () => {
+  const { field, view } = await setup()
+  const draft = 'a'.repeat(2000)
+  await field().setValue(draft)
+  const form = view.get('form')
+  expect(form.classes()).toContain('grid-cols-1')
+  expect(field().classes()).toContain('wrap-anywhere')
+  const send = form.get<HTMLButtonElement>('button[type=submit]')
+  expect(send.element.disabled).toBe(false)
+  await field().setValue(draft + 'a')
+  expect(send.element.disabled).toBe(true)
+  expect(form.text()).toContain('Raccourcissez')
+  expect(field().element.value).toBe(draft + 'a')
+})
+
 it('counts code points, preserves line breaks and sends using the keyboard outside composition', async () => {
   const { request, field, view, submit, key } = await setup([])
   for (const text of ['   ', '🙂'.repeat(2001)]) {

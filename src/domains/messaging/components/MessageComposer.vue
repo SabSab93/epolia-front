@@ -1,6 +1,6 @@
 <template>
   <form
-    class="grid gap-epolia-2xs border-t border-epolia-border pt-epolia-sm"
+    class="grid grid-cols-1 gap-epolia-2xs border-t border-epolia-border pt-epolia-sm"
     aria-label="Nouveau message"
     @submit.prevent="submit"
   >
@@ -15,7 +15,7 @@
         :aria-invalid="tooLong || undefined"
         :readonly="sending"
         placeholder="Écrire un message"
-        class="min-h-12 max-h-[22dvh] min-w-0 flex-1 resize-none rounded-3xl border border-epolia-placeholder bg-epolia-page px-epolia-md py-epolia-sm text-base leading-[1.375rem] text-epolia-text placeholder:text-epolia-placeholder epolia-field aria-invalid:not-focus:border-epolia-error aria-invalid:[--field-active:var(--color-epolia-error)] [field-sizing:content]"
+        class="min-h-12 max-h-[22dvh] min-w-0 flex-1 resize-none wrap-anywhere rounded-3xl border border-epolia-placeholder bg-epolia-page px-epolia-md py-epolia-sm text-base leading-[1.375rem] text-epolia-text placeholder:text-epolia-placeholder epolia-field aria-invalid:not-focus:border-epolia-error aria-invalid:[--field-active:var(--color-epolia-error)] [field-sizing:content]"
         @keydown="shortcut"
       />
       <BaseButton
@@ -37,8 +37,8 @@
         tooLong ? 'text-epolia-error' : 'text-epolia-text-secondary',
       ]"
     >
-      <span v-if="tooLong" role="alert">Raccourcissez votre message. </span>{{ count }} / 2 000
-      caractères
+      <span v-if="tooLong" role="alert" class="block">Raccourcissez votre message.</span
+      >{{ count }} / 2 000 caractères
     </p>
   </form>
 </template>
