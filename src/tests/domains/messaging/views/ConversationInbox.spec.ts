@@ -6,6 +6,7 @@ import App from '@/App.vue'
 import { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
 import { createAppRouter } from '@/router'
+import { ApiError } from '@/shared/api/apiClient'
 import { deferred } from '@/tests/deferred'
 
 enableAutoUnmount(afterEach)
@@ -124,6 +125,73 @@ it('keeps pages on error and appends each conversation once on retry', async () 
   await vi.waitFor(() => expect(links()).toHaveLength(2))
   expect(document.activeElement).toBe(links()[1]!.element)
 })
+
+it.each([
+  ['UNAVAILABLE', 'Compte indisponible'],
+  ['EXCHANGES_SUSPENDED', 'Échanges indisponibles'],
+  ['ACCOUNT_SUSPENDED', 'Compte indisponible'],
+  ['OPEN', 'Conversation'],
+])(
+  'replaces a cached name and initial with the permitted %s detail on a second page',
+  async (status, label) => {
+    const { request, view, router, button, links } = await setup('student-messages')
+    request
+      .mockResolvedValueOnce(page([row()], cursor))
+      .mockResolvedValueOnce(page([row(second, 'Manon')]))
+      .mockResolvedValueOnce(
+        Response.json({
+          ...row(second, 'Manon'),
+          status,
+          counterpart: { role: Student, firstName: status === 'OPEN' ? null : 'Manon' },
+        }),
+      )
+      .mockResolvedValueOnce(page())
+    await router.push({ name: 'customer-messages' })
+    await flushPromises()
+    await button('Voir plus de conversations').trigger('click')
+    await flushPromises()
+    expect(links()[1]!.text()).toContain('Manon')
+    await links()[1]!.trigger('click')
+    await vi.waitFor(() => expect(view.get('h1').text()).toBe('Conversation'))
+    await flushPromises()
+    await button('Retour aux messages').trigger('click')
+    await vi.waitFor(() => expect(links()).toHaveLength(2))
+    expect(links()[1]!.text()).not.toContain('Manon')
+    expect(links()[1]!.text()).toContain(label)
+    expect(links()[1]!.get('.base-avatar').text()).toBe('?')
+    expect(document.activeElement).toBe(links()[1]!.element)
+  },
+)
+
+it.each(['page', 'thread'])(
+  'clears cached conversations on a denied %s and starts again without a cursor',
+  async (source) => {
+    const { request, view, router, button, links } = await setup('student-messages')
+    request
+      .mockResolvedValueOnce(page([row()], cursor))
+      .mockRejectedValueOnce(new ApiError(403, 'private'))
+    await router.push({ name: 'customer-messages' })
+    await flushPromises()
+    expect(view.text()).toContain('Léa')
+    if (source === 'page') {
+      await button('Voir plus de conversations').trigger('click')
+      await flushPromises()
+      expect(view.get('[role=alert]').text()).toContain('Réessayez')
+      expect(view.text()).not.toContain('Léa')
+      await button('Réessayer').trigger('click')
+    } else {
+      await links()[0]!.trigger('click')
+      await vi.waitFor(() =>
+        expect(view.text()).toContain('Cette conversation n’est plus disponible.'),
+      )
+      await button('Retour aux messages').trigger('click')
+      await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('customer-messages'))
+    }
+    await flushPromises()
+    expect(view.text()).not.toMatch(/Léa|private/)
+    expect(request.mock.calls.at(-1)?.[0]).toBe('/api/conversations?role=CUSTOMER')
+  },
+)
 
 it('rejects a page for another role, a malformed date or an invalid cursor before rendering it', async () => {
   const { request, view, router, button } = await setup('student-messages')

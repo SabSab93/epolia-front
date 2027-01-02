@@ -1,5 +1,5 @@
 <template>
-  <RouterView v-if="active && threadId" :key="role" :role="role" />
+  <RouterView v-if="active && threadId" :key="role" :role="role" @resolved="reconcileThread" />
   <div v-else-if="active" class="flex h-dvh flex-col bg-epolia-page text-epolia-text">
     <main class="epolia-screen-padding min-h-0 flex-1 overflow-y-auto">
       <div class="mx-auto grid max-w-md grid-cols-1 gap-epolia-lg">
@@ -37,8 +37,7 @@
               />
               <span class="grid min-w-0 flex-1 gap-epolia-2xs">
                 <span class="text-epolia-body font-semibold wrap-anywhere">{{
-                  item.counterpart.firstName ??
-                  (item.status === 'OPEN' ? 'Conversation' : 'Compte indisponible')
+                  item.counterpart.firstName ?? anonymousLabels[item.status]
                 }}</span>
                 <time
                   :datetime="item.updatedAt"
@@ -103,10 +102,15 @@ import BaseIcon from '@/shared/components/BaseIcon.vue'
 import BaseLoader from '@/shared/components/BaseLoader.vue'
 import BaseTitle from '@/shared/components/BaseTitle.vue'
 
+const anonymousLabels = {
+  OPEN: 'Conversation',
+  ACCOUNT_SUSPENDED: 'Compte indisponible',
+  EXCHANGES_SUSPENDED: 'Échanges indisponibles',
+  UNAVAILABLE: 'Compte indisponible',
+}
 const props = defineProps<{ role: AccountRoleEnum }>()
 const student = computed(() => props.role === AccountRoleEnum.Student)
 const activity = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' })
-const { active, threadId, items, nextCursor, loading, failed, load } = useConversationInbox(
-  () => props.role,
-)
+const { active, threadId, items, nextCursor, loading, failed, load, reconcileThread } =
+  useConversationInbox(() => props.role)
 </script>

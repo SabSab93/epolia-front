@@ -111,6 +111,8 @@
 </template>
 
 <script setup lang="ts">
+import { watch } from 'vue'
+import type { IConversationDto } from '@/domains/messaging/models/dtos/conversation.dto'
 import type { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
 import BackIcon from '~icons/material-symbols/arrow-back-rounded'
 import ClockIcon from '~icons/material-symbols/schedule-rounded'
@@ -121,6 +123,7 @@ import BaseIcon from '@/shared/components/BaseIcon.vue'
 import BaseLoader from '@/shared/components/BaseLoader.vue'
 import BaseTitle from '@/shared/components/BaseTitle.vue'
 
+const emit = defineEmits<{ resolved: [conversation: IConversationDto | null] }>()
 const props = defineProps<{ conversationId: string; role: AccountRoleEnum }>()
 const {
   title,
@@ -139,4 +142,7 @@ const {
   endSwipe,
   goBack,
 } = useConversationThread(() => props.conversationId, props.role)
+watch([thread, error], ([result, failure]) => {
+  if (result || failure) emit('resolved', result?.conversation ?? null)
+})
 </script>

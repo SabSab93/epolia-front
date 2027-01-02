@@ -1,5 +1,6 @@
 import { computed, nextTick, onScopeDispose, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { ApiError } from '@/shared/api/apiClient'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
 import { loadInbox } from '@/domains/messaging/api/conversationsApi'
 import type { IConversationDto } from '@/domains/messaging/models/dtos/conversation.dto'
@@ -28,6 +29,24 @@ export function useConversationInbox(role: () => AccountRoleEnum) {
   }
   onScopeDispose(cancel)
 
+  function clearPages() {
+    items.value = []
+    nextCursor.value = null
+    loaded = false
+    failed.value = false
+  }
+
+  function reconcileThread(detail: IConversationDto | null) {
+    if (!active.value || !threadId.value) return
+    // A failed detail read cannot confirm which names are still visible.
+    if (!detail) {
+      clearPages()
+      return
+    }
+    if (detail.id !== threadId.value) return
+    items.value = items.value.map((row) => (row.id === detail.id ? detail : row))
+  }
+
   async function load() {
     if (!active.value || threadId.value || request || (loaded && !nextCursor.value)) return
     request = new AbortController()
@@ -44,8 +63,10 @@ export function useConversationInbox(role: () => AccountRoleEnum) {
       items.value = Array.from(rows.values())
       nextCursor.value = page.nextCursor
       loaded = true
-    } catch {
-      if (!signal.aborted) failed.value = true
+    } catch (error) {
+      if (signal.aborted) return
+      if (error instanceof ApiError && [401, 403].includes(error.status)) clearPages()
+      failed.value = true
     } finally {
       if (!signal.aborted) {
         request = undefined
@@ -65,12 +86,7 @@ export function useConversationInbox(role: () => AccountRoleEnum) {
     [role, active, threadId],
     async ([space, enabled, id], [oldSpace, , previousId]) => {
       cancel()
-      if (!enabled || oldSpace !== space) {
-        items.value = []
-        nextCursor.value = null
-        loaded = false
-        failed.value = false
-      }
+      if (!enabled || oldSpace !== space) clearPages()
       // A replacement session may default to the other space without a navigation.
       if (
         !enabled &&
@@ -99,5 +115,5 @@ export function useConversationInbox(role: () => AccountRoleEnum) {
     { immediate: true },
   )
 
-  return { active, threadId, items, nextCursor, loading, failed, load }
+  return { active, threadId, items, nextCursor, loading, failed, load, reconcileThread }
 }
