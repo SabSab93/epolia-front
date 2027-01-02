@@ -27,6 +27,9 @@ describe('HomeView', () => {
     })
 
     expect(wrapper.get('h1').text()).toContain('Trouvez un')
+    expect(wrapper.get('h1').text()).toContain('près de chez vous.')
+    expect(wrapper.get('h1 .hero-rays').attributes('aria-hidden')).toBe('true')
+    expect(wrapper.findAll('.hero-rays')).toHaveLength(1)
     expect(wrapper.get('a[aria-label="Accueil Epolia"]').attributes('href')).toBe('/')
     expect(wrapper.findAll('button').map((button) => button.text())).toEqual([
       'Se connecter',
