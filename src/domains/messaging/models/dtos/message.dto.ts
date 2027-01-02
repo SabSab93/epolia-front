@@ -4,4 +4,5 @@ export interface IMessageDto {
   mine: boolean
   content: string | null
   readAt?: string
+  withdrawUntil?: string
 }

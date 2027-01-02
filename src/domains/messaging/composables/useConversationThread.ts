@@ -3,7 +3,13 @@ import { useRoute } from 'vue-router'
 import { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
 import { useAuthLayout } from '@/domains/auth/composables/useAuthLayout'
 import { useContactReturn } from '@/domains/auth/composables/useContactReturn'
-import { loadConversation } from '@/domains/messaging/api/conversationsApi'
+import { newCreationKey } from '@/shared/lib/newCreationKey'
+import {
+  loadConversation,
+  loadPreviousMessages,
+  sendMessage,
+  withdrawMessage,
+} from '@/domains/messaging/api/conversationsApi'
 import { ApiError } from '@/shared/api/apiClient'
 
 const notices = {
@@ -15,7 +21,11 @@ const notices = {
 const day = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long' })
 const time = new Intl.DateTimeFormat('fr-FR', { timeStyle: 'short' })
 
-export function useConversationThread(conversationId: () => string, role: AccountRoleEnum) {
+export function useConversationThread(
+  conversationId: () => string,
+  role: AccountRoleEnum,
+  invalidateInbox: () => void,
+) {
   const { returnProfile } = useContactReturn()
   const { goBack } = useAuthLayout()
   const route = useRoute()
@@ -40,7 +50,6 @@ export function useConversationThread(conversationId: () => string, role: Accoun
   const attempt = ref(0)
   const notice = computed(() => (thread.value ? notices[thread.value.conversation.status] : ''))
 
-  const showTimes = ref(false)
   const messages = computed(() => {
     let lastDay = ''
     return (
@@ -60,43 +69,175 @@ export function useConversationThread(conversationId: () => string, role: Accoun
     return `Lu le ${day.format(read)} à ${time.format(read)}`
   })
 
-  let start: Touch | undefined
-  function startSwipe(event: TouchEvent) {
-    start = event.touches.length === 1 ? event.touches[0] : undefined
+  const draft = ref('')
+  const actionError = ref('')
+  const historyError = ref('')
+  const busy = ref<'send' | 'withdraw' | 'history'>()
+  const announcement = ref('')
+  let pending: { content: string; key: string } | undefined
+  let currentSignal: AbortSignal
+
+  function denied(cause: unknown) {
+    if (!(cause instanceof ApiError && [401, 403, 404].includes(cause.status))) return false
+    thread.value = undefined
+    draft.value = ''
+    pending = undefined
+    retryable.value = false
+    error.value = 'Cette conversation n’est plus disponible.'
+    return true
   }
-  function endSwipe(event: TouchEvent) {
-    const origin = start
-    start = undefined
-    const end = event.changedTouches[0]
-    // Leave edge navigation, vertical scrolling and pinch gestures to the browser.
-    if (!origin || !end || origin.clientX < 24 || origin.identifier !== end.identifier) return
-    const distance = end.clientX - origin.clientX
-    if (Math.abs(distance) >= 40 && Math.abs(distance) > Math.abs(end.clientY - origin.clientY)) {
-      showTimes.value = distance > 0
+
+  async function loadEarlier() {
+    const current = thread.value
+    if (!current?.nextCursor || busy.value) return
+    const signal = currentSignal
+    busy.value = 'history'
+    historyError.value = ''
+    try {
+      const page = await loadPreviousMessages(
+        current.conversation.id,
+        role,
+        current.nextCursor,
+        signal,
+      )
+      if (signal.aborted) return
+      const ids = new Set(current.messages.map((message) => message.id))
+      if (
+        page.messages.some((message) => ids.has(message.id)) ||
+        (page.messages.length &&
+          Date.parse(page.messages.at(-1)!.createdAt) > Date.parse(current.messages[0]!.createdAt))
+      )
+        throw new Error('Unexpected history page')
+      thread.value = {
+        ...current,
+        nextCursor: page.nextCursor,
+        messages: [...page.messages, ...current.messages],
+      }
+    } catch (cause) {
+      if (!signal.aborted && !denied(cause))
+        historyError.value = 'Impossible de charger les messages précédents. Réessayez.'
+    } finally {
+      if (!signal.aborted) busy.value = undefined
+    }
+  }
+
+  watch(draft, () => {
+    actionError.value = ''
+  })
+
+  async function send() {
+    const current = thread.value
+    const content = draft.value.trim()
+    if (!current || notice.value || busy.value || !content) return
+    const signal = currentSignal
+    busy.value = 'send'
+    actionError.value = ''
+    announcement.value = ''
+    // Even a lost response may have changed the server's preview and sort order.
+    invalidateInbox()
+    try {
+      if (pending?.content !== content) pending = { key: newCreationKey(), content }
+      const saved = await sendMessage(current.conversation.id, role, pending.key, content, signal)
+      if (signal.aborted) return
+      const updated = current.messages.filter((item) => item.id !== saved.id)
+      updated.push(saved)
+      thread.value = { ...current, messages: updated }
+      pending = undefined
+      draft.value = ''
+      announcement.value = saved.content === null ? 'Message retiré.' : 'Message envoyé.'
+    } catch (cause) {
+      if (signal.aborted) return
+      if (cause instanceof ApiError) {
+        if (cause.code === 'FIRST_MESSAGE_REQUIRED') {
+          actionError.value = 'Attendez un premier message avant de répondre.'
+          return
+        }
+        if (cause.code === 'STUDENT_PROFILE_NOT_FOUND' || cause.code === 'MESSAGING_UNAVAILABLE') {
+          actionError.value = 'L’envoi est indisponible. Réessayez plus tard.'
+          return
+        }
+        if (denied(cause)) return
+        if (cause.status === 429) {
+          actionError.value = 'Votre brouillon est conservé. Réessayez dans un instant.'
+          return
+        }
+        if (cause.code === 'MESSAGE_CONFLICT') {
+          pending = undefined
+          actionError.value = 'Vérifiez la conversation avant de renvoyer votre message.'
+          return
+        }
+        if (cause.status === 400) {
+          actionError.value = 'Vérifiez votre texte puis réessayez.'
+          return
+        }
+      }
+      actionError.value = 'Envoi non confirmé. Réessayez avec le même message.'
+    } finally {
+      if (!signal.aborted) busy.value = undefined
+    }
+  }
+
+  async function withdraw(id: string) {
+    const current = thread.value
+    const message = current?.messages.find((item) => item.id === id)
+    if (!current || busy.value || !message?.mine || !message.withdrawUntil) return
+    const signal = currentSignal
+    busy.value = 'withdraw'
+    actionError.value = ''
+    announcement.value = ''
+    invalidateInbox()
+    try {
+      await withdrawMessage(current.conversation.id, role, id, signal)
+      if (signal.aborted) return
+      const removed = { id, createdAt: message.createdAt, mine: true, content: null }
+      thread.value = {
+        ...current,
+        messages: current.messages.map((item) => (item.id === id ? removed : item)),
+      }
+      announcement.value = 'Message retiré.'
+    } catch (cause) {
+      if (signal.aborted || denied(cause)) return
+      if (cause instanceof ApiError && cause.code === 'WITHDRAWAL_EXPIRED') {
+        actionError.value = 'Le délai pour retirer ce message est passé.'
+        thread.value = {
+          ...current,
+          messages: current.messages.map((item) =>
+            item.id === id ? { ...item, withdrawUntil: undefined } : item,
+          ),
+        }
+      } else {
+        actionError.value = 'Retrait non confirmé. Réessayez.'
+      }
+    } finally {
+      if (!signal.aborted) busy.value = undefined
     }
   }
 
   watch(
     [conversationId, attempt],
     async ([id], _, onCleanup) => {
-      const request = new AbortController()
-      onCleanup(() => request.abort())
+      const controller = new AbortController()
+      currentSignal = controller.signal
+      const { signal } = controller
+      onCleanup(() => controller.abort())
       thread.value = undefined
-      showTimes.value = false
-      start = undefined
+      pending = undefined
+      draft.value = ''
+      busy.value = undefined
+      actionError.value = ''
+      historyError.value = ''
+      announcement.value = ''
       loading.value = true
       error.value = ''
       try {
-        const result = await loadConversation(id, role, request.signal)
-        if (!request.signal.aborted) thread.value = result
+        const result = await loadConversation(id, role, signal)
+        if (!signal.aborted) thread.value = result
       } catch (cause) {
-        if (request.signal.aborted) return
-        retryable.value = !(cause instanceof ApiError && [403, 404].includes(cause.status))
-        error.value = retryable.value
-          ? 'Impossible de charger la conversation. Réessayez.'
-          : 'Cette conversation n’est plus disponible.'
+        if (signal.aborted || denied(cause)) return
+        retryable.value = true
+        error.value = 'Impossible de charger la conversation. Réessayez.'
       } finally {
-        if (!request.signal.aborted) loading.value = false
+        if (!signal.aborted) loading.value = false
       }
     },
     { immediate: true, flush: 'sync' },
@@ -104,9 +245,6 @@ export function useConversationThread(conversationId: () => string, role: Accoun
   return {
     messages,
     readAt,
-    showTimes,
-    startSwipe,
-    endSwipe,
     goBack,
     backTo,
     backLabel,
@@ -116,5 +254,13 @@ export function useConversationThread(conversationId: () => string, role: Accoun
     error,
     retryable,
     retry: () => attempt.value++,
+    loadEarlier,
+    draft,
+    actionError,
+    historyError,
+    busy,
+    announcement,
+    send,
+    withdraw,
   }
 }

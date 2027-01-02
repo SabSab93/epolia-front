@@ -8,8 +8,9 @@
       {{ label }}<span v-if="required" aria-hidden="true" class="ms-epolia-2xs">*</span>
     </label>
     <div
-      class="flex min-w-0 items-start gap-epolia-xs rounded-lg border focus-within:outline-2 focus-within:-outline-offset-2"
+      class="flex min-w-0 items-start gap-epolia-xs rounded-lg border"
       :class="[
+        !disabled && 'epolia-field',
         variant === 'amount' && 'relative',
         type === 'password' && 'flex-wrap',
         disabled
@@ -18,10 +19,10 @@
             ? 'bg-epolia-input-readonly'
             : 'bg-epolia-surface',
         isInvalid
-          ? 'border-epolia-error focus-within:outline-epolia-error'
+          ? 'border-epolia-error [--field-active:var(--color-epolia-error)]'
           : disabled
             ? 'border-epolia-input-disabled-border'
-            : 'border-epolia-primary focus-within:outline-epolia-primary',
+            : 'border-epolia-primary',
       ]"
     >
       <textarea

@@ -137,6 +137,25 @@
   --font-sans: var(--font-epolia-body);
 }
 
+/* Replace the resting border in the same space so focus never draws a second contour. */
+@utility epolia-field {
+  &:hover {
+    border-color: var(--field-active, var(--color-epolia-primary-hover));
+  }
+
+  &:focus-within {
+    border-color: transparent;
+    outline: 2px solid var(--field-active, var(--color-epolia-primary-active));
+    outline-offset: -2px;
+  }
+
+  @media (forced-colors: active) {
+    &:focus-within {
+      outline-color: Highlight;
+    }
+  }
+}
+
 /* Apply screen spacing inside native safe areas. */
 @utility epolia-screen-padding {
   padding: calc(
