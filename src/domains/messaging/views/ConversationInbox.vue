@@ -1,7 +1,10 @@
 <template>
   <RouterView v-if="active && threadId" :key="role" :role="role" @resolved="reconcileThread" />
-  <div v-else-if="active" class="flex h-dvh flex-col bg-epolia-page text-epolia-text">
-    <main class="epolia-screen-padding min-h-0 flex-1 overflow-y-auto">
+  <div
+    v-else-if="active"
+    class="epolia-browse-layout overflow-hidden bg-epolia-page text-epolia-text"
+  >
+    <main class="epolia-screen-padding overscroll-y-contain">
       <div class="mx-auto grid max-w-md grid-cols-1 gap-epolia-lg">
         <header
           ref="heading"
