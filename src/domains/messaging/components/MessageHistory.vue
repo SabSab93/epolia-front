@@ -45,18 +45,6 @@
           {{ message.date }}<span class="sr-only"> — heures des messages</span>
         </button>
         <div class="flex items-center gap-epolia-xs" :class="message.mine && 'justify-end'">
-          <BaseButton
-            v-if="message.withdrawUntil && Date.parse(message.withdrawUntil) > now"
-            :label="'Retirer le message du ' + message.date + ' à ' + message.time"
-            title="Retirer ce message"
-            :disabled="disabled"
-            variant="tertiary"
-            class="size-12 shrink-0 rounded-full p-0 text-epolia-text-secondary [&>span]:sr-only"
-            :aria-describedby="'body-' + message.id"
-            @click="chooseMessage($event, message.id)"
-          >
-            <template #icon-left><BaseIcon :icon="DeleteIcon" :size="20" /></template>
-          </BaseButton>
           <div
             class="grid min-w-0 max-w-[85%] gap-epolia-2xs"
             :class="message.mine && 'justify-items-end'"
@@ -71,19 +59,13 @@
                 {{ message.date }} à </span
               >{{ message.time }}
             </time>
-            <p
-              :id="'body-' + message.id"
-              dir="auto"
-              class="min-w-0 max-w-full rounded-2xl px-epolia-md py-epolia-sm whitespace-pre-wrap wrap-anywhere"
-              :class="[
-                message.mine
-                  ? 'rounded-br-sm bg-epolia-primary text-epolia-primary-text'
-                  : 'rounded-bl-sm bg-epolia-secondary-hover text-epolia-text',
-                !message.content && 'italic',
-              ]"
-            >
-              {{ message.content ?? 'Message retiré' }}
-            </p>
+            <MessageBubble
+              :message="message"
+              :can-withdraw="!!message.withdrawUntil && Date.parse(message.withdrawUntil) > now"
+              :disabled="disabled"
+              @copy="copyMessage"
+              @withdraw="selected = message.id"
+            />
           </div>
         </div>
       </li>
@@ -103,14 +85,16 @@
       </template>
     </BaseModal>
   </section>
+  <p role="status" class="shrink-0 text-center text-epolia-body-small text-epolia-text">
+    {{ copyFeedback }}
+  </p>
 </template>
 
 <script setup lang="ts">
 import { nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
-import DeleteIcon from '~icons/material-symbols/delete-outline-rounded'
+import MessageBubble from '@/domains/messaging/components/MessageBubble.vue'
 import type { IMessageDto } from '@/domains/messaging/models/dtos/message.dto'
 import BaseButton from '@/shared/components/BaseButton.vue'
-import BaseIcon from '@/shared/components/BaseIcon.vue'
 import BaseModal from '@/shared/components/BaseModal.vue'
 
 const props = defineProps<{
@@ -133,11 +117,21 @@ function loadPrevious() {
   emit('previous')
 }
 
-function chooseMessage(event: globalThis.MouseEvent, id: string) {
-  // Focus can return to this row even when the withdrawal removes its button.
-  const button = event.currentTarget as globalThis.HTMLElement
-  button.closest('li')?.focus({ preventScroll: true })
-  selected.value = id
+const copyFeedback = ref('')
+let feedbackTimer: ReturnType<typeof globalThis.setTimeout> | undefined
+
+async function copyMessage(content: string) {
+  try {
+    await globalThis.navigator.clipboard.writeText(content)
+    copyFeedback.value = 'Message copié.'
+  } catch {
+    copyFeedback.value = 'Copie impossible. Réessayez.'
+  }
+  if (!history.value) return
+  globalThis.clearTimeout(feedbackTimer)
+  feedbackTimer = globalThis.setTimeout(() => {
+    copyFeedback.value = ''
+  }, 3000)
 }
 
 function closeIfExpired() {
@@ -194,7 +188,10 @@ onMounted(() => {
   })
   observer.observe(history.value)
 })
-onUnmounted(() => observer?.disconnect())
+onUnmounted(() => {
+  observer?.disconnect()
+  globalThis.clearTimeout(feedbackTimer)
+})
 
 watch(showTimes, async () => {
   if (!atBottom) return

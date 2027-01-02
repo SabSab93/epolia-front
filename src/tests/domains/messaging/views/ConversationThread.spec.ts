@@ -12,6 +12,7 @@ import { deferred } from '@/tests/deferred'
 enableAutoUnmount(afterEach)
 afterEach(() => {
   vi.useRealTimers()
+  vi.unstubAllGlobals()
   vi.restoreAllMocks()
   sessionStorage.clear()
 })
@@ -65,7 +66,35 @@ async function setup(
     await flushPromises()
   }
   const key = () => new Headers(request.mock.calls.at(-1)?.[1]?.headers).get('Idempotency-Key')!
-  return { view, field, button, auth, request, router, submit, key }
+  const bubble = (messageId = old) => view.get<HTMLButtonElement>('#body-' + messageId)
+  const openActions = async (messageId = old) => {
+    bubble(messageId).element.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+    await flushPromises()
+  }
+  const askToWithdraw = async () => {
+    await openActions()
+    action('Retirer')!.click()
+    await flushPromises()
+  }
+  return {
+    view,
+    field,
+    button,
+    auth,
+    request,
+    router,
+    submit,
+    key,
+    bubble,
+    openActions,
+    askToWithdraw,
+  }
+}
+
+function action(label: string) {
+  return Array.from(document.querySelectorAll<HTMLElement>('[role=menuitem]')).find(
+    (item) => item.textContent?.trim() === label,
+  )
 }
 
 it('opens an empty thread for the first message without a clock', async () => {
@@ -167,7 +196,7 @@ it('counts code points, preserves line breaks and sends using the keyboard outsi
   await field().trigger('keydown', { key: 'Enter', ctrlKey: true })
   await flushPromises()
   expect(request).toHaveBeenCalledTimes(2)
-  expect(view.get('ol p').element.textContent).toBe(content)
+  expect(view.get('ol button[aria-haspopup=menu]').element.textContent).toBe(content)
   expect(document.activeElement).toBe(field().element)
 })
 
@@ -197,7 +226,7 @@ it('never restores draft text on an already withdrawn retry', async () => {
   await submit()
   expect(view.text()).not.toContain('secret')
   expect(view.get('ol').text()).toContain('Message retiré')
-  expect(view.find('[title="Retirer ce message"]').exists()).toBe(false)
+  expect(view.find('ol li:last-child [aria-haspopup=menu]').exists()).toBe(false)
   expect(field().element.value).toBe('')
 })
 
@@ -286,35 +315,111 @@ it('refuses overlapping history and clears the thread when access is denied', as
   expect(view.text()).not.toMatch(/Léa|Réponse|private/)
 })
 
-it('only offers withdrawal for a live own message and removes the action when the deadline passes', async () => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
-  const { view } = await setup([
+it('opens only on a held touch, never on a tap, scroll or cancelled gesture', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const { bubble, request } = await setup([outgoing(old)])
+  const target = bubble()
+  const touch = { pointerType: 'touch', pointerId: 7 }
+  await target.trigger('pointerdown', touch)
+  await target.trigger('pointerup', touch)
+  target.element.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+  await flushPromises()
+  expect(document.querySelector('[role=menu]')).toBeNull()
+  for (const type of ['pointermove', 'pointercancel']) {
+    await target.trigger('pointerdown', touch)
+    await target.trigger(type, touch)
+    await vi.advanceTimersByTimeAsync(800)
+    expect(document.querySelector('[role=menu]')).toBeNull()
+  }
+  await target.trigger('pointerdown', touch)
+  await vi.advanceTimersByTimeAsync(800)
+  expect(action('Copier')).toBeDefined()
+  await target.trigger('pointerup', touch)
+  target.element.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+  await flushPromises()
+  expect(action('Copier')).toBeDefined()
+  expect(action('Retirer')).toBeDefined()
+  expect(request).toHaveBeenCalledTimes(1)
+})
+
+it('closes the menu on logout and leaves no private action behind', async () => {
+  const { openActions, auth, view } = await setup([outgoing(old)])
+  await openActions()
+  expect(action('Copier')).toBeDefined()
+  auth.user = null
+  await flushPromises()
+  expect(document.querySelector('[role=menu]')).toBeNull()
+  expect(view.text()).not.toContain('Bonjour')
+})
+
+it('offers copy on a received message, without a permanent action, and copies only on request', async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined)
+  vi.stubGlobal('navigator', Object.create(navigator, { clipboard: { value: { writeText } } }))
+  const { view, bubble, openActions, field, request } = await setup([
     { ...received, withdrawUntil: new Date(Date.now() + 900000).toISOString() },
     outgoing(old),
   ])
-  expect(view.findAll('[title="Retirer ce message"]')).toHaveLength(1)
-  await vi.advanceTimersByTimeAsync(900001)
+  await field().setValue('Brouillon')
   expect(view.find('[title="Retirer ce message"]').exists()).toBe(false)
+  await bubble(last).trigger('pointerenter', { pointerType: 'mouse' })
+  expect(document.querySelector('[role=menu]')).toBeNull()
+  await bubble(last).trigger('pointerdown', { pointerType: 'mouse' })
+  await openActions(last)
+  expect(action('Retirer')).toBeUndefined()
+  expect(writeText).not.toHaveBeenCalled()
+  action('Copier')!.click()
+  await flushPromises()
+  expect(writeText).toHaveBeenCalledExactlyOnceWith('Réponse')
+  expect(view.text()).toContain('Message copié')
+  expect(field().element.value).toBe('Brouillon')
+  expect(request).toHaveBeenCalledTimes(1)
+  expect(document.querySelector('[role=menu]')).toBeNull()
+})
+
+it('allows keyboard activation and handles denied clipboard access privately', async () => {
+  const writeText = vi.fn().mockRejectedValue(new Error('private'))
+  vi.stubGlobal('navigator', Object.create(navigator, { clipboard: { value: { writeText } } }))
+  const { view, bubble } = await setup([outgoing(old)])
+  const target = bubble()
+  target.element.focus()
+  target.element.click()
+  await flushPromises()
+  expect(target.attributes('aria-expanded')).toBe('true')
+  action('Copier')!.click()
+  await flushPromises()
+  expect(view.text()).toContain('Copie impossible')
+  expect(view.text()).not.toContain('private')
+  expect(target.attributes('aria-expanded')).toBe('false')
+})
+
+it('removes withdrawal from the open menu at the deadline, keeping copy available', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  const { openActions } = await setup([outgoing(old)])
+  await openActions()
+  expect(action('Retirer')).toBeDefined()
+  await vi.advanceTimersByTimeAsync(900001)
+  expect(action('Retirer')).toBeUndefined()
+  expect(action('Copier')).toBeDefined()
 })
 
 it.each([204, 409])(
   'confirms withdrawal, respects the API response %i and keeps a separate draft',
   async (status) => {
-    const { view, field, request } = await setup([outgoing(old)], null, Student)
+    const { view, field, request, askToWithdraw, openActions } = await setup(
+      [outgoing(old)],
+      null,
+      Student,
+    )
     await field().setValue('autre brouillon')
-    const open = async () => {
-      await view.get('[title="Retirer ce message"]').trigger('click')
-      await flushPromises()
-    }
     const dialogAction = (label: string) =>
       Array.from(document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')).find(
         (b) => b.textContent?.trim() === label,
       )!
-    await open()
+    await askToWithdraw()
     dialogAction('Annuler').click()
     await flushPromises()
     expect(request).toHaveBeenCalledTimes(1)
-    await open()
+    await askToWithdraw()
     if (status === 204) request.mockResolvedValueOnce(new Response(null, { status }))
     else request.mockRejectedValueOnce(new ApiError(status, 'private', 'WITHDRAWAL_EXPIRED'))
     dialogAction('Retirer').click()
@@ -323,7 +428,9 @@ it.each([204, 409])(
       path + '/' + old + '?role=STUDENT',
       expect.objectContaining({ method: 'DELETE' }),
     ])
-    expect(view.find('[title="Retirer ce message"]').exists()).toBe(false)
+    if (status === 409) await openActions()
+    else expect(view.find('ol [aria-haspopup=menu]').exists()).toBe(false)
+    expect(action('Retirer')).toBeUndefined()
     expect(field().element.value).toBe('autre brouillon')
     if (status === 204) {
       expect(view.get('ol').text()).toContain('Message retiré')
@@ -389,10 +496,9 @@ it('does not steal focus when history arrives while drafting', async () => {
 })
 
 it('preserves the withdrawal warning while editing and sending another message', async () => {
-  const { view, request, field, submit, key } = await setup([outgoing(old)])
+  const { view, request, field, submit, key, askToWithdraw } = await setup([outgoing(old)])
   request.mockRejectedValueOnce(new Error('private'))
-  await view.get('[title="Retirer ce message"]').trigger('click')
-  await flushPromises()
+  await askToWithdraw()
   const dialog = document.querySelector('[role=alertdialog]')!
   expect(dialog.textContent).toContain('Epolia conserve le texte')
   Array.from(dialog.querySelectorAll('button'))
@@ -409,9 +515,8 @@ it('preserves the withdrawal warning while editing and sending another message',
 
 it('closes the withdrawal confirmation on expiry without requesting a removal', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
-  const { view, request } = await setup([outgoing(old)])
-  await view.get('[title="Retirer ce message"]').trigger('click')
-  await flushPromises()
+  const { view, request, askToWithdraw } = await setup([outgoing(old)])
+  await askToWithdraw()
   expect(document.querySelector('[role=alertdialog]')).toBeTruthy()
   await vi.advanceTimersByTimeAsync(900001)
   await flushPromises()
