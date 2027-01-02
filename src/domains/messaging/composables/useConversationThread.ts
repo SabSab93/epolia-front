@@ -38,7 +38,6 @@ export function useConversationThread(conversationId: () => string, role: Accoun
   const error = ref('')
   const retryable = ref(false)
   const attempt = ref(0)
-  const title = computed(() => thread.value?.conversation.counterpart.firstName ?? 'Conversation')
   const notice = computed(() => (thread.value ? notices[thread.value.conversation.status] : ''))
 
   const showTimes = ref(false)
@@ -103,7 +102,6 @@ export function useConversationThread(conversationId: () => string, role: Accoun
     { immediate: true, flush: 'sync' },
   )
   return {
-    title,
     messages,
     readAt,
     showTimes,

@@ -25,7 +25,7 @@ function row(id = first, firstName = 'Léa', role = Student) {
     id,
     updatedAt: activity,
     status: 'OPEN',
-    counterpart: { firstName, role },
+    counterpart: { firstName, role, photoUrl: 'https://example.test/unapproved.jpg' },
     content: 'privé',
   }
 }
@@ -77,10 +77,15 @@ it.each([
     await router.push({ name: space + '-messages' })
     await flushPromises()
     expect(links()[0]!.text()).toContain('Léa')
+    expect(links()[0]!.get('.base-avatar').text()).toBe('L')
+    expect(links()[0]!.find('img').exists()).toBe(false)
     expect(view.get('time').attributes('datetime')).toBe(activity)
     expect(view.text()).not.toContain('privé')
     await links()[0]!.trigger('click')
     await vi.waitFor(() => expect(view.get('h1').text()).toBe('Léa'))
+    expect(view.get('header .base-avatar').text()).toBe('L')
+    expect(view.get('header .base-avatar-portrait').attributes('aria-hidden')).toBe('true')
+    expect(view.find('header img').exists()).toBe(false)
     expect(request.mock.calls.slice(-2).map(([url]) => url)).toEqual([
       '/api/conversations/' + first + '?role=' + role,
       '/api/conversations/' + first + '/messages?role=' + role,
@@ -154,6 +159,8 @@ it.each([
     await links()[1]!.trigger('click')
     await vi.waitFor(() => expect(view.get('h1').text()).toBe('Conversation'))
     await flushPromises()
+    expect(view.get('header .base-avatar').text()).toBe('?')
+    expect(view.find('header img').exists()).toBe(false)
     await button('Retour aux messages').trigger('click')
     await vi.waitFor(() => expect(links()).toHaveLength(2))
     expect(links()[1]!.text()).not.toContain('Manon')

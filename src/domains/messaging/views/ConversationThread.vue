@@ -16,9 +16,10 @@
         >
           <template #icon-left><BaseIcon :icon="BackIcon" /></template>
         </BaseButton>
-        <BaseTitle level="h1" class="text-center text-epolia-title-md! wrap-anywhere">{{
-          title
-        }}</BaseTitle>
+        <ConversationIdentity
+          :first-name="thread?.conversation.counterpart.firstName ?? null"
+          heading
+        />
         <BaseButton
           v-if="messages.length"
           label="Dates et heures"
@@ -116,17 +117,16 @@ import type { IConversationDto } from '@/domains/messaging/models/dtos/conversat
 import type { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
 import BackIcon from '~icons/material-symbols/arrow-back-rounded'
 import ClockIcon from '~icons/material-symbols/schedule-rounded'
+import ConversationIdentity from '@/domains/messaging/components/ConversationIdentity.vue'
 import { useConversationThread } from '@/domains/messaging/composables/useConversationThread'
 import BaseAlert from '@/shared/components/BaseAlert.vue'
 import BaseButton from '@/shared/components/BaseButton.vue'
 import BaseIcon from '@/shared/components/BaseIcon.vue'
 import BaseLoader from '@/shared/components/BaseLoader.vue'
-import BaseTitle from '@/shared/components/BaseTitle.vue'
 
 const emit = defineEmits<{ resolved: [conversation: IConversationDto | null] }>()
 const props = defineProps<{ conversationId: string; role: AccountRoleEnum }>()
 const {
-  title,
   backTo,
   backLabel,
   thread,

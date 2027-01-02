@@ -28,17 +28,10 @@
               }"
               class="flex min-h-12 items-center gap-epolia-sm p-epolia-md hover:bg-epolia-secondary-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-epolia-focus active:bg-epolia-secondary-active"
             >
-              <BaseAvatar
-                alt=""
-                :initials="
-                  Array.from(item.counterpart.firstName?.trim().normalize() ?? '')[0]?.toUpperCase()
-                "
-                class="shrink-0"
-              />
-              <span class="grid min-w-0 flex-1 gap-epolia-2xs">
-                <span class="text-epolia-body font-semibold wrap-anywhere">{{
-                  item.counterpart.firstName ?? anonymousLabels[item.status]
-                }}</span>
+              <ConversationIdentity
+                :first-name="item.counterpart.firstName"
+                :fallback="anonymousLabels[item.status]"
+              >
                 <time
                   :datetime="item.updatedAt"
                   class="text-epolia-body-small text-epolia-text-secondary"
@@ -46,7 +39,7 @@
                   <span class="sr-only">Dernière activité le </span
                   >{{ activity.format(new Date(item.updatedAt)) }}
                 </time>
-              </span>
+              </ConversationIdentity>
               <BaseIcon :icon="ChevronIcon" class="shrink-0 text-epolia-text-secondary" />
             </RouterLink>
           </li>
@@ -89,14 +82,14 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { RouterLink, RouterView } from 'vue-router'
-import ProfileSwitch from '@/domains/profile/components/ProfileSwitch.vue'
 import ChevronIcon from '~icons/material-symbols/chevron-right-rounded'
 import { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
 import { useConversationInbox } from '@/domains/messaging/composables/useConversationInbox'
+import ConversationIdentity from '@/domains/messaging/components/ConversationIdentity.vue'
+import ProfileSwitch from '@/domains/profile/components/ProfileSwitch.vue'
 import CustomerNavigation from '@/domains/profile/components/CustomerNavigation.vue'
 import StudentNavigation from '@/domains/profile/components/StudentNavigation.vue'
 import BaseAlert from '@/shared/components/BaseAlert.vue'
-import BaseAvatar from '@/shared/components/BaseAvatar.vue'
 import BaseButton from '@/shared/components/BaseButton.vue'
 import BaseIcon from '@/shared/components/BaseIcon.vue'
 import BaseLoader from '@/shared/components/BaseLoader.vue'
