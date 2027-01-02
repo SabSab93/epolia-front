@@ -141,7 +141,11 @@ it('offers separate resume and summary links in the incomplete profile card', as
     { name: 'student-resume' },
     { name: 'student-summary' },
   ])
-  expect(progress.find('a a').exists()).toBe(false)
+  expect(progress.find('a a, a button, button a').exists()).toBe(false)
+  const [resume, summary] = progress.findAll('a')
+  expect(resume!.classes()).toContain('bg-epolia-primary')
+  expect(summary!.classes()).toContain('border-epolia-primary')
+  expect(summary!.classes()).not.toContain('bg-epolia-primary')
   expect(progress.text()).not.toContain('Il manque encore')
   expect(progress.find('ul').exists()).toBe(false)
   expect(button(wrapper, 'Publier mon profil')).toBeUndefined()

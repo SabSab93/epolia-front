@@ -41,7 +41,7 @@ const unavailable = computed(() => (props.summary ? 'Bientôt disponible' : 'Ind
 const items = [
   { label: 'Missions', icon: BriefcaseIcon, route: null },
   { label: 'Dashboard', icon: DashboardIcon, route: 'student-dashboard' },
-  { label: 'Messages', icon: ChatIcon, route: null },
+  { label: 'Messages', icon: ChatIcon, route: 'student-messages' },
 ]
 </script>
 <style scoped src="./profileNavigation.css"></style>

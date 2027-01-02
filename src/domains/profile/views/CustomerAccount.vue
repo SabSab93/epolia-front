@@ -1,15 +1,18 @@
 <template>
   <div class="flex min-h-dvh flex-col bg-epolia-page text-epolia-text">
     <main class="epolia-screen-padding @container mx-auto w-full max-w-md flex-1">
-      <BaseTitle
-        ref="heading"
-        level="h1"
-        tabindex="-1"
-        class="mb-epolia-lg outline-none"
-        :aria-describedby="passwordChanged ? 'password-success' : undefined"
-      >
-        Mon compte
-      </BaseTitle>
+      <div class="mb-epolia-lg flex flex-wrap items-center justify-between gap-epolia-xs">
+        <BaseTitle
+          ref="heading"
+          level="h1"
+          tabindex="-1"
+          class="outline-none"
+          :aria-describedby="passwordChanged ? 'password-success' : undefined"
+        >
+          Mon compte
+        </BaseTitle>
+        <ProfileSwitch :to="{ name: 'student-dashboard' }" />
+      </div>
 
       <BaseAlert
         v-if="passwordChanged"
@@ -78,17 +81,12 @@
             <BaseIcon :icon="ChevronIcon" :size="20" class="text-epolia-text-secondary" />
           </button>
           <RouterLink
+            v-if="!isStudent"
             class="account-row"
-            :to="
-              isStudent
-                ? studentEntry
-                : { name: 'additional-role', params: { role: AccountRoleEnum.Student } }
-            "
+            :to="{ name: 'additional-role', params: { role: AccountRoleEnum.Student } }"
           >
-            <BaseIcon :icon="SwitchIcon" class="text-epolia-primary" />
-            <span class="min-w-0 flex-1">{{
-              isStudent ? 'Passer au profil étudiant' : 'M’inscrire comme étudiant'
-            }}</span>
+            <BaseIcon :icon="StudentIcon" class="text-epolia-primary" />
+            <span class="min-w-0 flex-1">M’inscrire comme étudiant</span>
             <BaseIcon :icon="ChevronIcon" :size="20" class="text-epolia-text-secondary" />
           </RouterLink>
         </div>
@@ -133,8 +131,8 @@ import FlagIcon from '~icons/material-symbols/flag-outline-rounded'
 import LockIcon from '~icons/material-symbols/lock-outline'
 import LogoutIcon from '~icons/material-symbols/logout-rounded'
 import CameraIcon from '~icons/material-symbols/photo-camera-outline-rounded'
-import SwitchIcon from '~icons/material-symbols/swap-horiz-rounded'
-import { studentEntry } from '@/domains/auth/accountRole'
+import StudentIcon from '~icons/material-symbols/school-rounded'
+import ProfileSwitch from '@/domains/profile/components/ProfileSwitch.vue'
 import { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
 import AccountVersion from '@/domains/profile/components/AccountVersion.vue'

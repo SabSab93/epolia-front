@@ -9,16 +9,17 @@
         class="grid grid-cols-[3rem_minmax(0,1fr)_3rem] items-center gap-epolia-xs border-b border-epolia-border pb-epolia-xs"
       >
         <BaseButton
-          :label="returnProfile ? 'Retour à la fiche' : 'Liste des étudiants'"
+          :label="backLabel"
           variant="tertiary"
           class="size-12 p-0 [&>span]:sr-only"
-          @click="goBack(returnProfile ?? { name: 'home' })"
+          @click="goBack(backTo)"
         >
           <template #icon-left><BaseIcon :icon="BackIcon" /></template>
         </BaseButton>
-        <BaseTitle level="h1" class="text-center text-epolia-title-md! wrap-anywhere">{{
-          title
-        }}</BaseTitle>
+        <ConversationIdentity
+          :first-name="thread?.conversation.counterpart.firstName ?? null"
+          heading
+        />
         <BaseButton
           v-if="messages.length"
           label="Dates et heures"
@@ -111,19 +112,23 @@
 </template>
 
 <script setup lang="ts">
+import { watch } from 'vue'
+import type { IInboxConversationDto } from '@/domains/messaging/models/dtos/inboxConversation.dto'
+import type { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
 import BackIcon from '~icons/material-symbols/arrow-back-rounded'
 import ClockIcon from '~icons/material-symbols/schedule-rounded'
-import { useCustomerConversation } from '@/domains/messaging/composables/useCustomerConversation'
+import ConversationIdentity from '@/domains/messaging/components/ConversationIdentity.vue'
+import { useConversationThread } from '@/domains/messaging/composables/useConversationThread'
 import BaseAlert from '@/shared/components/BaseAlert.vue'
 import BaseButton from '@/shared/components/BaseButton.vue'
 import BaseIcon from '@/shared/components/BaseIcon.vue'
 import BaseLoader from '@/shared/components/BaseLoader.vue'
-import BaseTitle from '@/shared/components/BaseTitle.vue'
 
-const props = defineProps<{ conversationId: string }>()
+const emit = defineEmits<{ resolved: [conversation: IInboxConversationDto | null] }>()
+const props = defineProps<{ conversationId: string; role: AccountRoleEnum }>()
 const {
-  title,
-  returnProfile,
+  backTo,
+  backLabel,
   thread,
   notice,
   loading,
@@ -136,5 +141,8 @@ const {
   startSwipe,
   endSwipe,
   goBack,
-} = useCustomerConversation(() => props.conversationId)
+} = useConversationThread(() => props.conversationId, props.role)
+watch([thread, error], ([result, failure]) => {
+  if (result || failure) emit('resolved', result?.conversation ?? null)
+})
 </script>

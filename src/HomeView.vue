@@ -9,24 +9,15 @@
         <div class="home-art" aria-hidden="true">
           <span class="hero-top"></span>
           <span class="hero-side"></span>
-          <span class="hero-rays"></span>
         </div>
         <div class="flex flex-wrap items-center justify-between gap-epolia-xs pt-epolia-sm">
-          <div>
-            <RouterLink
-              :to="{ name: 'home' }"
-              aria-label="Accueil Epolia"
-              class="epolia-home-link block text-[1.625rem]"
-            >
-              epolia.
-            </RouterLink>
-            <p
-              v-if="auth.hasBothProfiles"
-              class="text-epolia-body-small text-epolia-text-secondary"
-            >
-              {{ showCustomerNavigation ? 'Profil particulier' : 'Profil étudiant' }}
-            </p>
-          </div>
+          <RouterLink
+            :to="{ name: 'home' }"
+            aria-label="Accueil Epolia"
+            class="epolia-home-link block text-[1.625rem]"
+          >
+            epolia.
+          </RouterLink>
           <div
             v-if="!auth.activeProfile"
             class="ms-auto flex max-w-full flex-wrap items-center justify-end gap-epolia-xs"
@@ -103,9 +94,11 @@
           étudiant<br />
           talentueux
           <span
-            class="mt-epolia-xs block w-fit max-w-full rounded-full bg-epolia-text px-3.5 pt-0.5 pb-1.5 text-[1.75rem] leading-[1.08] text-epolia-accent @max-[20rem]:text-epolia-title-md @max-[14rem]:rounded-3xl @max-[14rem]:text-epolia-title-sm"
-            >près de chez vous.</span
-          >
+            class="mt-epolia-xs block w-fit max-w-full rounded-full bg-epolia-text text-balance px-3.5 pt-0.5 pb-1.5 text-[1.75rem] leading-[1.08] text-epolia-accent @max-[20rem]:text-epolia-title-md @max-[14rem]:rounded-3xl @max-[14rem]:text-epolia-title-sm"
+            >près de chez
+            <span class="relative inline-block"
+              >vous.<span class="hero-rays" aria-hidden="true"></span></span
+          ></span>
         </BaseTitle>
         <StudentDirectory />
         <StudentSignupBanner
@@ -177,16 +170,14 @@ const {
   background: var(--color-epolia-primary);
 }
 .hero-rays {
-  --shape: url('@/assets/svg/home/hero-rays.svg');
-  width: 48px;
-  height: 48px;
-  top: 7.375rem;
-  right: 12px;
-}
-@container (width < 20rem) {
-  .hero-rays {
-    display: none;
-  }
+  position: absolute;
+  left: 100%;
+  bottom: 0.6em;
+  width: min(1.6em, 12cqw);
+  aspect-ratio: 1;
+  background: var(--color-epolia-accent);
+  mask: url('@/assets/svg/home/hero-rays.svg') center / contain no-repeat;
+  pointer-events: none;
 }
 @container (width < 17rem) {
   .hero-top,

@@ -746,7 +746,8 @@ it.each([true, false])(
     await vi.waitFor(() =>
       expect(auth.activeProfile).toBe(stay ? AccountRoleEnum.Customer : AccountRoleEnum.Student),
     )
-    expect(wrapper.text()).toContain(stay ? 'Profil particulier' : 'Profil étudiant')
+    expect(wrapper.text()).not.toMatch(/Profil particulier|Profil étudiant/)
+    expect(wrapper.get('nav').text()).toContain(stay ? 'Explorer' : 'Dashboard')
     expect(wrapper.find('a[href="/compte/particulier"]').exists()).toBe(stay)
     await auth.logout()
   },

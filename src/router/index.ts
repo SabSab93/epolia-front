@@ -29,6 +29,16 @@ const sectionTitles = {
   pricing: 'Tarifs',
 }
 
+function conversationRoute(name: string) {
+  return {
+    path: ':conversationId',
+    name,
+    meta: { title: 'Conversation' },
+    props: true,
+    component: () => import('@/domains/messaging/views/ConversationThread.vue'),
+  }
+}
+
 export function createAppRouter(history: RouterHistory, pinia?: Pinia) {
   const router = createRouter({
     history,
@@ -71,11 +81,20 @@ export function createAppRouter(history: RouterHistory, pinia?: Pinia) {
         component: () => import('@/domains/profile/views/CustomerAccount.vue'),
       },
       {
-        path: '/compte/particulier/messages/:conversationId',
-        name: 'customer-conversation',
-        meta: { title: 'Conversation', requiresAuth: true, customerOnly: true },
-        props: true,
-        component: () => import('@/domains/messaging/views/CustomerConversation.vue'),
+        path: '/compte/particulier/messages',
+        name: 'customer-messages',
+        meta: { title: 'Messages', requiresAuth: true, customerOnly: true },
+        props: { role: AccountRoleEnum.Customer },
+        component: () => import('@/domains/messaging/views/ConversationInbox.vue'),
+        children: [conversationRoute('customer-conversation')],
+      },
+      {
+        path: '/compte/etudiant/messages',
+        name: 'student-messages',
+        meta: { title: 'Messages', requiresAuth: true, studentOnly: true },
+        props: { role: AccountRoleEnum.Student },
+        component: () => import('@/domains/messaging/views/ConversationInbox.vue'),
+        children: [conversationRoute('student-conversation')],
       },
       {
         path: '/compte/particulier/mot-de-passe',

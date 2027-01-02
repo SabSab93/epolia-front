@@ -1,4 +1,4 @@
-import { mount } from '@vue/test-utils'
+import { mount, RouterLinkStub } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, ref } from 'vue'
 import IconArrowForward from '~icons/material-symbols/arrow-forward'
@@ -7,6 +7,24 @@ import BaseIcon from '@/shared/components/BaseIcon.vue'
 import BaseLoader from '@/shared/components/BaseLoader.vue'
 
 describe('BaseButton', () => {
+  it('only exposes a navigation link while available', async () => {
+    const to = { name: 'student-summary' }
+    const wrapper = mount(BaseButton, {
+      props: { to, label: 'Récapitulatif', variant: 'secondary' },
+      global: { stubs: { RouterLink: RouterLinkStub } },
+    })
+    expect(wrapper.getComponent(RouterLinkStub).props('to')).toEqual(to)
+    expect(wrapper.element.tagName).toBe('A')
+    expect(wrapper.find('button').exists()).toBe(false)
+    await wrapper.setProps({ disabled: true })
+    expect(wrapper.element.tagName).toBe('BUTTON')
+    expect(wrapper.attributes('disabled')).toBeDefined()
+    await wrapper.setProps({ disabled: false, loading: true })
+    expect(wrapper.find('a').exists()).toBe(false)
+    await wrapper.setProps({ loading: false })
+    expect(wrapper.element.tagName).toBe('A')
+  })
+
   it('renders a native button without implicitly submitting a form', () => {
     const wrapper = mount(BaseButton, { props: { label: 'Continuer' } })
     expect(wrapper.element.tagName).toBe('BUTTON')

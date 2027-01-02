@@ -42,7 +42,7 @@
         :disabled="itemDisabled"
         class="relative min-w-0 px-epolia-2xs py-epolia-xs font-normal focus-visible:z-10 forced-colors:aria-checked:underline"
         :class="[
-          size === 'xs' ? 'min-h-11 rounded-full text-xs' : 'text-epolia-body-small',
+          size === 'xs' ? 'min-h-12 rounded-full text-xs' : 'text-epolia-body-small',
           checked &&
             !itemDisabled &&
             'text-epolia-primary-text hover:text-epolia-primary-text active:text-epolia-primary-text',

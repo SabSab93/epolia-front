@@ -1,5 +1,7 @@
+import { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
 import type { IConversationDto } from '@/domains/messaging/models/dtos/conversation.dto'
+import type { IInboxConversationDto } from '@/domains/messaging/models/dtos/inboxConversation.dto'
 import type { IMessageDto } from '@/domains/messaging/models/dtos/message.dto'
 import { isUuid } from '@/shared/lib/isUuid'
 
@@ -14,19 +16,29 @@ export async function openConversation(
     body: JSON.stringify({ studentId }),
     signal,
   })
-  return readConversation(await response.json())
+  return readConversation(await response.json(), AccountRoleEnum.Customer)
 }
 
-function readConversation(data: unknown): IConversationDto {
+function isActivityDate(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    Number.isFinite(Date.parse(value)) &&
+    new Date(value).toISOString() === value
+  )
+}
+
+function readConversation(data: unknown, role: AccountRoleEnum): IConversationDto {
   if (!data || typeof data !== 'object') throw new Error('Invalid conversation')
-  const { id, status, counterpart } = data as Partial<IConversationDto>
+  const { id, updatedAt, status, counterpart } = data as Partial<IConversationDto>
+  const expected = role === AccountRoleEnum.Customer ? 'STUDENT' : 'CUSTOMER'
   if (
     !isUuid(id) ||
     (status !== 'OPEN' &&
       status !== 'ACCOUNT_SUSPENDED' &&
       status !== 'EXCHANGES_SUSPENDED' &&
       status !== 'UNAVAILABLE') ||
-    counterpart?.role !== 'STUDENT'
+    !isActivityDate(updatedAt) ||
+    counterpart?.role !== expected
   )
     throw new Error('Invalid conversation')
 
@@ -35,7 +47,47 @@ function readConversation(data: unknown): IConversationDto {
   if (firstName !== null && (typeof firstName !== 'string' || !firstName.trim())) {
     throw new Error('Invalid recipient')
   }
-  return { id, status, counterpart: { role: 'STUDENT', firstName } }
+  return { id, updatedAt, status, counterpart: { role: expected, firstName } }
+}
+
+function inboxItem(data: unknown, role: AccountRoleEnum): IInboxConversationDto {
+  const item = readConversation(data, role)
+  const { preview } = data as { preview?: unknown }
+  if (!item.counterpart.firstName || !preview || typeof preview !== 'object') return item
+  const { withdrawn, mine, text } = preview as Record<string, unknown>
+  if (withdrawn === true) return { ...item, preview: { withdrawn: true } }
+  if (
+    withdrawn !== false ||
+    typeof mine !== 'boolean' ||
+    typeof text !== 'string' ||
+    !text.trim() ||
+    Array.from(text).length > 121
+  )
+    return item
+  return { ...item, preview: { withdrawn: false, mine, text } }
+}
+
+export async function loadInbox(role: AccountRoleEnum, cursor: string | null, signal: AbortSignal) {
+  const query = new URLSearchParams({ role })
+  if (cursor) query.set('cursor', cursor)
+  const response = await useAuthStore().authenticatedFetch(`/api/conversations?${query}`, {
+    signal,
+  })
+  const page: unknown = await response.json()
+  if (!page || typeof page !== 'object') throw new Error('Invalid inbox')
+  const { items, nextCursor } = page as Record<string, unknown>
+  if (!Array.isArray(items) || items.length > 20) throw new Error('Invalid inbox')
+  const conversations = items.map((item) => inboxItem(item, role))
+  const last = conversations.at(-1)
+  if (
+    nextCursor !== null &&
+    (typeof nextCursor !== 'string' ||
+      nextCursor === cursor ||
+      !last ||
+      nextCursor !== last.updatedAt + '_' + last.id)
+  )
+    throw new Error('Invalid cursor')
+  return { items: conversations, nextCursor }
 }
 
 function readMessage(value: unknown): IMessageDto {
@@ -64,19 +116,23 @@ function readMessage(value: unknown): IMessageDto {
   return { id, createdAt, mine, content }
 }
 
-export async function loadConversation(id: string, signal: AbortSignal) {
+export async function loadConversation(id: string, role: AccountRoleEnum, signal: AbortSignal) {
   if (!isUuid(id)) throw new Error('Invalid conversation ID')
   const auth = useAuthStore()
   const conversationId = id.toLowerCase()
   const path = `/api/conversations/${conversationId}` as const
-  const [detail, messages] = await Promise.all([
-    auth.authenticatedFetch(`${path}?role=CUSTOMER`, { signal }),
-    auth.authenticatedFetch(`${path}/messages?role=CUSTOMER`, { signal }),
-  ])
-  const conversation = readConversation(await detail.json())
-  const page: unknown = await messages.json()
-  if (conversation.id !== conversationId || !page || typeof page !== 'object')
-    throw new Error('Unexpected conversation')
+  const response = await auth.authenticatedFetch(`${path}/messages?role=${role}`, { signal })
+  const page: unknown = await response.json()
+  if (!page || typeof page !== 'object') throw new Error('Invalid messages')
+  let conversation: IInboxConversationDto
+  if ('conversation' in page) {
+    conversation = inboxItem(page.conversation, role)
+  } else {
+    // Older servers only expose the identity in the detail, without a preview.
+    const detail = await auth.authenticatedFetch(`${path}?role=${role}`, { signal })
+    conversation = readConversation(await detail.json(), role)
+  }
+  if (conversation.id !== conversationId) throw new Error('Unexpected conversation')
   const { items, nextCursor } = page as Record<string, unknown>
   if (!Array.isArray(items) || items.length > 20 || (nextCursor !== null && !isUuid(nextCursor))) {
     throw new Error('Invalid messages')
@@ -84,5 +140,15 @@ export async function loadConversation(id: string, signal: AbortSignal) {
   const recent = items.map(readMessage)
   if (new Set(recent.map((message) => message.id)).size !== recent.length)
     throw new Error('Duplicate message')
+  // Never render conflicting data or put it back in the inbox.
+  const last = recent.at(-1)
+  const { preview } = conversation
+  if (
+    preview &&
+    (!last ||
+      preview.withdrawn !== (last.content === null) ||
+      (!preview.withdrawn && preview.mine !== last.mine))
+  )
+    throw new Error('Inconsistent message preview')
   return { conversation, messages: recent, hasEarlier: nextCursor !== null }
 }

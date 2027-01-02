@@ -1,8 +1,7 @@
 <template>
   <Primitive
-    as="button"
-    :type="type"
-    :disabled="disabled || loading"
+    :as="destination ? RouterLink : 'button'"
+    v-bind="destination ? { to: destination } : { type, disabled: disabled || loading }"
     :aria-busy="loading || undefined"
     :class="
       cn(
@@ -27,7 +26,8 @@
 <script setup lang="ts">
 import { cva, type VariantProps } from 'class-variance-authority'
 import { Primitive } from 'reka-ui'
-import { useSlots, type HTMLAttributes } from 'vue'
+import { computed, useSlots, type HTMLAttributes } from 'vue'
+import { RouterLink, type RouteLocationRaw } from 'vue-router'
 import { cn } from '@/shared/lib/utils'
 import BaseLoader from '@/shared/components/BaseLoader.vue'
 
@@ -54,18 +54,21 @@ const buttonVariants = cva('base-button rounded-epolia border border-solid', {
 const props = withDefaults(
   defineProps<{
     label: string
+    to?: RouteLocationRaw
     variant?: NonNullable<VariantProps<typeof buttonVariants>['variant']>
     type?: 'button' | 'submit' | 'reset'
     disabled?: boolean
     loading?: boolean
     class?: HTMLAttributes['class']
   }>(),
-  { type: 'button', variant: 'primary', disabled: false, loading: false, class: '' },
+  { to: undefined, type: 'button', variant: 'primary', disabled: false, loading: false, class: '' },
 )
 
+// An unavailable action must not expose a navigable link.
+const destination = computed(() => (props.disabled || props.loading ? undefined : props.to))
+
 // Without an icon, or with a left icon, the spinner stays on the left.
-// A plain function, not a computed: slots are not reactive, so a computed would
-// miss an icon added or removed after the first render.
+// Slots are not reactive. A computed would miss an icon added after the first render.
 const slots = useSlots()
 const spinnerOnRight = () => Boolean(slots['icon-right']) && !slots['icon-left']
 </script>
