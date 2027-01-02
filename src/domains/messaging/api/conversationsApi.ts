@@ -92,7 +92,10 @@ export async function loadInbox(role: AccountRoleEnum, cursor: string | null, si
 
 function readMessage(value: unknown): IMessageDto {
   if (!value || typeof value !== 'object') throw new Error('Invalid message')
-  const { id, createdAt, mine, deletedAt, content } = value as Record<string, unknown>
+  const { id, createdAt, mine, deletedAt, content, withdrawUntil } = value as Record<
+    string,
+    unknown
+  >
   if (
     !isUuid(id) ||
     typeof mine !== 'boolean' ||
@@ -101,19 +104,103 @@ function readMessage(value: unknown): IMessageDto {
   )
     throw new Error('Invalid message')
   // Only an explicit null means that a message is still visible.
-  if (deletedAt !== null) return { id, createdAt, mine, content: null }
-  if (typeof content !== 'string' || !content.trim()) throw new Error('Missing message')
-  // A read receipt is optional. Never infer one from activity or delivery.
-  const readAt = 'readAt' in value ? value.readAt : undefined
-  if (
-    mine &&
-    typeof readAt === 'string' &&
-    Date.parse(readAt) >= Date.parse(createdAt) &&
-    new Date(readAt).toISOString() === readAt
-  ) {
-    return { id, createdAt, mine, content, readAt }
+  if (deletedAt !== null) {
+    if (!isActivityDate(deletedAt)) throw new Error('Invalid withdrawal')
+    return { id, createdAt, mine, content: null }
   }
-  return { id, createdAt, mine, content }
+  if (typeof content !== 'string' || !content.trim()) throw new Error('Missing message')
+  const message: IMessageDto = { id, createdAt, mine, content }
+  if (mine && isActivityDate(withdrawUntil)) message.withdrawUntil = withdrawUntil
+  // A read receipt is optional. Never infer one from activity or delivery.
+  if (
+    'readAt' in value &&
+    mine &&
+    isActivityDate(value.readAt) &&
+    Date.parse(value.readAt) >= Date.parse(createdAt)
+  ) {
+    message.readAt = value.readAt
+  }
+  return message
+}
+
+function messagePath(id: string) {
+  if (!isUuid(id)) throw new Error('Invalid conversation ID')
+  return `/api/conversations/${id.toLowerCase()}/messages` as const
+}
+
+function readPage(page: object) {
+  const { items, nextCursor } = page as Record<string, unknown>
+  if (!Array.isArray(items) || items.length > 20) throw new Error('Invalid messages')
+  const messages = items.map(readMessage)
+  if (nextCursor !== null && (!isUuid(nextCursor) || nextCursor !== messages[0]?.id))
+    throw new Error('Invalid cursor')
+  if (new Set(messages.map((message) => message.id)).size !== messages.length)
+    throw new Error('Duplicate message')
+  if (
+    messages.some(
+      (message, i) =>
+        i > 0 && Date.parse(message.createdAt) < Date.parse(messages[i - 1]!.createdAt),
+    )
+  )
+    throw new Error('Invalid message order')
+  return { messages, nextCursor }
+}
+
+export async function loadPreviousMessages(
+  id: string,
+  role: AccountRoleEnum,
+  cursor: string,
+  signal: AbortSignal,
+) {
+  if (!isUuid(cursor)) throw new Error('Invalid message ID')
+  const response = await useAuthStore().authenticatedFetch(
+    `${messagePath(id)}?role=${role}&cursor=${cursor}`,
+    { signal },
+  )
+  const page: unknown = await response.json()
+  if (!page || typeof page !== 'object') throw new Error('Invalid message page')
+  return readPage(page)
+}
+
+export async function sendMessage(
+  id: string,
+  role: AccountRoleEnum,
+  key: string,
+  content: string,
+  signal: AbortSignal,
+) {
+  const response = await useAuthStore().authenticatedFetch(`${messagePath(id)}?role=${role}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
+    body: JSON.stringify({ content }),
+    signal,
+  })
+  const message = readMessage(await response.json())
+  // A retry can return a withdrawal. The draft must never restore its text.
+  if (
+    !message.mine ||
+    message.id !== key ||
+    (message.content !== null && message.content !== content)
+  )
+    throw new Error('Unexpected message')
+  return message
+}
+
+export async function withdrawMessage(
+  id: string,
+  role: AccountRoleEnum,
+  messageId: string,
+  signal: AbortSignal,
+) {
+  if (!isUuid(messageId)) throw new Error('Invalid message ID')
+  const response = await useAuthStore().authenticatedFetch(
+    `${messagePath(id)}/${messageId}?role=${role}`,
+    {
+      method: 'DELETE',
+      signal,
+    },
+  )
+  if (response.status !== 204) throw new Error('Unexpected withdrawal')
 }
 
 export async function loadConversation(id: string, role: AccountRoleEnum, signal: AbortSignal) {
@@ -133,13 +220,7 @@ export async function loadConversation(id: string, role: AccountRoleEnum, signal
     conversation = readConversation(await detail.json(), role)
   }
   if (conversation.id !== conversationId) throw new Error('Unexpected conversation')
-  const { items, nextCursor } = page as Record<string, unknown>
-  if (!Array.isArray(items) || items.length > 20 || (nextCursor !== null && !isUuid(nextCursor))) {
-    throw new Error('Invalid messages')
-  }
-  const recent = items.map(readMessage)
-  if (new Set(recent.map((message) => message.id)).size !== recent.length)
-    throw new Error('Duplicate message')
+  const { messages: recent, nextCursor } = readPage(page)
   // Never render conflicting data or put it back in the inbox.
   const last = recent.at(-1)
   const { preview } = conversation
@@ -150,5 +231,5 @@ export async function loadConversation(id: string, role: AccountRoleEnum, signal
       (!preview.withdrawn && preview.mine !== last.mine))
   )
     throw new Error('Inconsistent message preview')
-  return { conversation, messages: recent, hasEarlier: nextCursor !== null }
+  return { conversation, messages: recent, nextCursor }
 }

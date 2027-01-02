@@ -1,3 +1,4 @@
+import { newCreationKey } from '@/shared/lib/newCreationKey'
 import { isDraftConflict } from '@/domains/onboarding/studentDraftRequest'
 import { useStepDraft } from '@/domains/onboarding/composables/useStudentDraft'
 import {
@@ -80,22 +81,6 @@ function matchesEducation(row: IEducationDto, input: IEducationInputDto) {
   return (Object.keys(input) as (keyof IEducationInputDto)[]).every(
     (key) => row[key] === input[key],
   )
-}
-
-function newCreationKey() {
-  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID()
-  // crypto.randomUUID is unavailable over HTTP on a developer's local Wi-Fi.
-  const bytes = crypto.getRandomValues(new Uint8Array(16))
-  bytes[6] = (bytes[6]! & 0x0f) | 0x40
-  bytes[8] = (bytes[8]! & 0x3f) | 0x80
-  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
-  return [
-    hex.slice(0, 8),
-    hex.slice(8, 12),
-    hex.slice(12, 16),
-    hex.slice(16, 20),
-    hex.slice(20),
-  ].join('-')
 }
 
 export function useStudentEducationForm(

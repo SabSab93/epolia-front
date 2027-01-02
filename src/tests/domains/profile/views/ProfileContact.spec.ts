@@ -465,7 +465,7 @@ it('renders only the private response, masks withdrawn messages and clears the v
   expect(view.text()).toContain('Message retiré')
   expect(view.text()).not.toContain('texte masqué')
   expect(view.text()).not.toContain('Léa')
-  expect(view.text()).toContain('derniers messages')
+  expect(action('Messages précédents')).toBeTruthy()
   await auth.logout()
   await vi.waitFor(() => expect(view.text()).not.toContain('Bonjour'))
   await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('login'))
@@ -545,14 +545,15 @@ async function readBubbles(last: Record<string, unknown> = {}) {
   return view
 }
 
-it('reveals all times on a rightward swipe or clock press, with one date per day', async () => {
+it('reveals all times on a rightward swipe or date press, with one date per day', async () => {
   const view = await readBubbles()
   const list = view.get('ol')
-  const clock = action('Dates et heures')
+  expect(action('Dates et heures')).toBeUndefined()
+  const date = list.get('button').element as HTMLButtonElement
   expect(list.text()).not.toMatch(/Léa|Vous|·/)
   expect(list.findAll('time.sr-only')).toHaveLength(3)
   expect(list.text()).toContain('Message reçu')
-  expect(clock.getAttribute('aria-pressed')).toBe('false')
+  expect(date.getAttribute('aria-pressed')).toBe('false')
   async function swipe(from: number, to: number, y = 5) {
     await list.trigger('touchstart', { touches: [{ clientX: from, clientY: 100, identifier: 1 }] })
     await list.trigger('touchend', {
@@ -562,14 +563,14 @@ it('reveals all times on a rightward swipe or clock press, with one date per day
   await swipe(45, 105, 135)
   await swipe(4, 110)
   await swipe(50, 65)
-  expect(clock.getAttribute('aria-pressed')).toBe('false')
+  expect(date.getAttribute('aria-pressed')).toBe('false')
   await swipe(40, 190)
   expect(list.findAll('time:not(.sr-only)')).toHaveLength(3)
-  expect(list.findAll('li > p')).toHaveLength(2)
-  expect(clock.getAttribute('aria-pressed')).toBe('true')
+  expect(list.findAll('li > button')).toHaveLength(2)
+  expect(date.getAttribute('aria-pressed')).toBe('true')
   await swipe(180, 50)
   expect(list.findAll('time.sr-only')).toHaveLength(3)
-  clock.click()
+  date.click()
   await flushPromises()
   expect(list.findAll('time:not(.sr-only)')).toHaveLength(3)
   expect(view.text().match(/Lu le /g)).toHaveLength(1)

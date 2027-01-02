@@ -20,7 +20,7 @@
         :aria-describedby="message ? id + '-message' : undefined"
         :placeholder="placeholder"
         :maxlength="maxlength"
-        class="base-search-input min-h-12 w-full rounded-lg border border-epolia-primary bg-epolia-surface ps-epolia-2xl pe-epolia-sm text-epolia-body focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-epolia-primary"
+        class="base-search-input min-h-12 w-full rounded-lg border border-epolia-primary bg-epolia-surface ps-epolia-2xl pe-epolia-sm text-epolia-body epolia-field"
       />
       <p
         v-if="message"
