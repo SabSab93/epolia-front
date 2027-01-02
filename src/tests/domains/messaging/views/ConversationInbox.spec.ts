@@ -33,6 +33,9 @@ function row(id = first, firstName = 'Léa', role = Student) {
 function page(items: unknown[] = [], nextCursor: string | null = null) {
   return Response.json({ items, nextCursor })
 }
+function threadPage(conversation: unknown, items: unknown[] = []) {
+  return Response.json({ conversation, items, nextCursor: null })
+}
 async function setup(name = 'customer-messages', roles = [Customer, Student]) {
   const pinia = createPinia()
   const auth = useAuthStore(pinia)
@@ -75,8 +78,7 @@ it.each([
     const conversation = row(first, 'Léa', other)
     request
       .mockResolvedValueOnce(page([conversation]))
-      .mockResolvedValueOnce(Response.json(conversation))
-      .mockResolvedValueOnce(page())
+      .mockResolvedValueOnce(threadPage(conversation))
     await router.push({ name: space + '-messages' })
     await flushPromises()
     expect(links()[0]!.text()).toContain('Léa')
@@ -89,14 +91,13 @@ it.each([
     expect(view.get('header .base-avatar').text()).toBe('L')
     expect(view.get('header .base-avatar-portrait').attributes('aria-hidden')).toBe('true')
     expect(view.find('header img').exists()).toBe(false)
-    expect(request.mock.calls.slice(-2).map(([url]) => url)).toEqual([
-      '/api/conversations/' + first + '?role=' + role,
+    expect(request.mock.calls.at(-1)?.[0]).toBe(
       '/api/conversations/' + first + '/messages?role=' + role,
-    ])
+    )
     await button('Retour aux messages').trigger('click')
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe(space + '-messages'))
     expect(document.activeElement).toBe(links()[0]!.element)
-    expect(request).toHaveBeenCalledTimes(5)
+    expect(request).toHaveBeenCalledTimes(4)
   },
 )
 
@@ -126,7 +127,7 @@ it('keeps pages on error and appends each conversation once on retry', async () 
   expect(links()).toHaveLength(2)
   expect(document.activeElement).toBe(links()[1]!.element)
   expect(button('Voir plus de conversations')).toBeUndefined()
-  request.mockResolvedValueOnce(Response.json(row(second, 'Lou'))).mockResolvedValueOnce(page())
+  request.mockResolvedValueOnce(threadPage(row(second, 'Lou')))
   await links()[1]!.trigger('click')
   await vi.waitFor(() => expect(view.get('h1').text()).toBe('Lou'))
   await button('Retour aux messages').trigger('click')
@@ -154,13 +155,12 @@ it.each([
         ]),
       )
       .mockResolvedValueOnce(
-        Response.json({
+        threadPage({
           ...row(second, 'Manon'),
           status,
           counterpart: { role: Student, firstName: status === 'OPEN' ? null : 'Manon' },
         }),
       )
-      .mockResolvedValueOnce(page())
     await router.push({ name: 'customer-messages' })
     await flushPromises()
     await button('Voir plus de conversations').trigger('click')
@@ -278,9 +278,8 @@ it('shows only server-confirmed outgoing checks and plain text in the active inb
         { ...row(second, 'Zoé'), preview: received },
       ]),
     )
-    .mockResolvedValueOnce(Response.json({ ...row(), preview: mine }))
     .mockResolvedValueOnce(
-      page([
+      threadPage({ ...row(), preview: { withdrawn: true } }, [
         { id: second, mine: true, createdAt: activity, deletedAt: activity, content: 'privé' },
       ]),
     )
@@ -300,7 +299,7 @@ it('shows only server-confirmed outgoing checks and plain text in the active inb
   expect(links()[0]!.find('[aria-label="Envoyé"]').exists()).toBe(false)
   expect(view.text()).not.toContain(mine.text)
   expect(view.text()).not.toContain('privé')
-  expect(request).toHaveBeenCalledTimes(4)
+  expect(request).toHaveBeenCalledTimes(3)
 })
 
 it('ignores malformed previews, private names, withdrawn bodies and unconfirmed states', async () => {
@@ -334,27 +333,29 @@ it('ignores malformed previews, private names, withdrawn bodies and unconfirmed 
   expect(view.find('[aria-label="Envoyé"]').exists()).toBe(false)
 })
 
-it('preserves a fresh outgoing preview after opening an authorized thread', async () => {
+it('replaces a stale preview after a withdrawal followed by a new outgoing message', async () => {
   const { request, router, links, view, button } = await setup('student-messages')
   request
-    .mockResolvedValueOnce(page([row()]))
     .mockResolvedValueOnce(
-      Response.json({
-        ...row(),
-        preview: { withdrawn: false, mine: true, text: '🙂'.repeat(119) + '…' },
-      }),
+      page([{ ...row(), preview: { withdrawn: false, mine: false, text: 'Old' } }]),
     )
     .mockResolvedValueOnce(
-      page([
-        { id: first, mine: false, createdAt: activity, deletedAt: null, content: 'Old' },
+      threadPage(
         {
-          id: second,
-          mine: true,
-          createdAt: activity,
-          deletedAt: null,
-          content: '🙂'.repeat(119) + '👩🏽‍💻private end',
+          ...row(),
+          preview: { withdrawn: false, mine: true, text: '🙂'.repeat(119) + '…' },
         },
-      ]),
+        [
+          { id: first, mine: false, createdAt: activity, deletedAt: activity, content: 'Old' },
+          {
+            id: second,
+            mine: true,
+            createdAt: activity,
+            deletedAt: null,
+            content: '🙂'.repeat(119) + '👩🏽‍💻private end',
+          },
+        ],
+      ),
     )
   await router.push({ name: 'customer-messages' })
   await flushPromises()
@@ -376,3 +377,32 @@ it('uses local calendar days and always supplies a full accessible date', () => 
   expect(at(-5).short).toBe('26/12/2026')
   expect(at(1).full).toContain('1 janvier 2027')
 })
+
+it.each([true, false])(
+  'rejects a conflicting preview and thread before showing either text (withdrawn %s)',
+  async (withdrawn) => {
+    const { request, router, view, links, button } = await setup('student-messages')
+    const preview = withdrawn
+      ? { withdrawn: true }
+      : { withdrawn: false, mine: true, text: 'private' }
+    request.mockResolvedValueOnce(page([row()])).mockResolvedValueOnce(
+      threadPage({ ...row(), preview }, [
+        {
+          id: first,
+          mine: true,
+          createdAt: activity,
+          deletedAt: withdrawn ? null : activity,
+          content: 'private',
+        },
+      ]),
+    )
+    await router.push({ name: 'customer-messages' })
+    await flushPromises()
+    await links()[0]!.trigger('click')
+    await vi.waitFor(() => expect(view.text()).toContain('Impossible de charger la conversation'))
+    expect(view.text()).not.toContain('private')
+    await button('Retour aux messages').trigger('click')
+    await vi.waitFor(() => expect(view.text()).toContain('Aucune conversation'))
+    expect(view.text()).not.toContain('private')
+  },
+)

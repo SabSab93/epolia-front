@@ -121,14 +121,18 @@ export async function loadConversation(id: string, role: AccountRoleEnum, signal
   const auth = useAuthStore()
   const conversationId = id.toLowerCase()
   const path = `/api/conversations/${conversationId}` as const
-  const [detail, messages] = await Promise.all([
-    auth.authenticatedFetch(`${path}?role=${role}`, { signal }),
-    auth.authenticatedFetch(`${path}/messages?role=${role}`, { signal }),
-  ])
-  const conversation = inboxItem(await detail.json(), role)
-  const page: unknown = await messages.json()
-  if (conversation.id !== conversationId || !page || typeof page !== 'object')
-    throw new Error('Unexpected conversation')
+  const response = await auth.authenticatedFetch(`${path}/messages?role=${role}`, { signal })
+  const page: unknown = await response.json()
+  if (!page || typeof page !== 'object') throw new Error('Invalid messages')
+  let conversation: IInboxConversationDto
+  if ('conversation' in page) {
+    conversation = inboxItem(page.conversation, role)
+  } else {
+    // Older servers only expose the identity in the detail, without a preview.
+    const detail = await auth.authenticatedFetch(`${path}?role=${role}`, { signal })
+    conversation = readConversation(await detail.json(), role)
+  }
+  if (conversation.id !== conversationId) throw new Error('Unexpected conversation')
   const { items, nextCursor } = page as Record<string, unknown>
   if (!Array.isArray(items) || items.length > 20 || (nextCursor !== null && !isUuid(nextCursor))) {
     throw new Error('Invalid messages')
@@ -136,9 +140,15 @@ export async function loadConversation(id: string, role: AccountRoleEnum, signal
   const recent = items.map(readMessage)
   if (new Set(recent.map((message) => message.id)).size !== recent.length)
     throw new Error('Duplicate message')
-  // A withdrawal can fall between the two responses. Never restore the old text.
-  if (conversation.preview && recent.at(-1)?.content === null) {
-    conversation.preview = { withdrawn: true }
-  }
+  // Never render conflicting data or put it back in the inbox.
+  const last = recent.at(-1)
+  const { preview } = conversation
+  if (
+    preview &&
+    (!last ||
+      preview.withdrawn !== (last.content === null) ||
+      (!preview.withdrawn && preview.mine !== last.mine))
+  )
+    throw new Error('Inconsistent message preview')
   return { conversation, messages: recent, hasEarlier: nextCursor !== null }
 }

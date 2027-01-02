@@ -146,7 +146,7 @@ it('switches between both active profiles without starting a registration', asyn
   back!.click()
   await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('home'))
   expect(auth.activeProfile).toBe(Customer)
-  expect(wrapper.text()).toContain('Profil particulier')
+  expect(wrapper.text()).not.toContain('Profil particulier')
   expect(wrapper.get('nav [aria-current="page"]').text()).toBe('Explorer')
   router.back()
   await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-dashboard'))
@@ -226,7 +226,7 @@ it('only offers registration to a customer without a student profile', async () 
   expect(wrapper.get('main a[href*="inscription"]').text()).toBe('M’inscrire comme étudiant')
 })
 
-it('announces the current profile and opens the list with the dashboard selector', async () => {
+it('opens the customer home from the dashboard selector without a redundant label', async () => {
   const { wrapper, router, auth } = await openAccount([Student, Customer])
   vi.spyOn(auth, 'authenticatedFetch').mockImplementation(async (path) => {
     if (path === '/api/user-profiles/me') return Response.json(identity)
@@ -249,7 +249,7 @@ it('announces the current profile and opens the list with the dashboard selector
   await wrapper.get('[role="radio"][aria-checked="false"]').trigger('click')
   await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('home'))
   expect(auth.activeProfile).toBe(Customer)
-  expect(wrapper.text()).toContain('Profil particulier')
+  expect(wrapper.text()).not.toContain('Profil particulier')
 })
 
 it('starts on the student dashboard after signing in again with two complete profiles', async () => {
