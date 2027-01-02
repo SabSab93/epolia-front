@@ -396,10 +396,32 @@ it('removes withdrawal from the open menu at the deadline, keeping copy availabl
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
   const { openActions } = await setup([outgoing(old)])
   await openActions()
-  expect(action('Retirer')).toBeDefined()
+  action('Retirer')!.focus()
+  await flushPromises()
+  expect(document.activeElement).toBe(action('Retirer'))
   await vi.advanceTimersByTimeAsync(900001)
   expect(action('Retirer')).toBeUndefined()
   expect(action('Copier')).toBeDefined()
+  expect(document.activeElement).toBe(action('Copier'))
+})
+
+it('keeps only the first menu when two bubbles are held at once', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const { bubble, request } = await setup([received, outgoing(old)])
+  await bubble(last).trigger('pointerdown', { pointerType: 'touch', pointerId: 1 })
+  await bubble(old).trigger('pointerdown', { pointerType: 'touch', pointerId: 2 })
+  await vi.advanceTimersByTimeAsync(800)
+  await flushPromises()
+  expect(document.querySelectorAll('[role=menu]')).toHaveLength(1)
+  expect(bubble(last).attributes('aria-expanded')).toBe('true')
+  expect(action('Retirer')).toBeUndefined()
+  expect(request).toHaveBeenCalledTimes(1)
+})
+
+it('describes matching bubble texts with direction and time', async () => {
+  const { bubble } = await setup([received, outgoing(old, received.content)])
+  expect(bubble(last).element).toHaveAccessibleDescription(/Message reçu le .* à .*\d\d:\d\d/)
+  expect(bubble(old).element).toHaveAccessibleDescription(/Message envoyé le .* à .*\d\d:\d\d/)
 })
 
 it.each([204, 409])(

@@ -50,19 +50,23 @@
             :class="message.mine && 'justify-items-end'"
           >
             <time
+              :id="'time-' + message.id"
               :datetime="message.createdAt"
               class="text-epolia-body-small text-epolia-text-secondary tabular-nums"
               :class="{ 'sr-only': !showTimes }"
             >
               <span class="sr-only"
                 >{{ message.mine ? 'Message envoyé' : 'Message reçu' }} le
-                {{ message.date }} à </span
-              >{{ message.time }}
+                {{ message.date }} à</span
+              >
+              {{ message.time }}
             </time>
             <MessageBubble
               :message="message"
+              :open="menuId === message.id"
               :can-withdraw="!!message.withdrawUntil && Date.parse(message.withdrawUntil) > now"
               :disabled="disabled"
+              @update:open="toggleMenu(message.id, $event)"
               @copy="copyMessage"
               @withdraw="selected = message.id"
             />
@@ -107,9 +111,16 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ previous: []; withdraw: [id: string]; expired: [] }>()
 const selected = ref<string>()
+const menuId = ref<string>()
 const history = useTemplateRef<globalThis.HTMLElement>('history')
 const now = ref(Date.now())
 const showTimes = ref(false)
+
+// Only the first held bubble can open a menu, including multi-touch gestures.
+function toggleMenu(id: string, open: boolean) {
+  if (open) menuId.value ??= id
+  else if (menuId.value === id) menuId.value = undefined
+}
 
 function loadPrevious() {
   // The button may disappear. Move focus now, never after the user resumes typing.

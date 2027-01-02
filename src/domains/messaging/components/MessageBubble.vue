@@ -8,6 +8,7 @@
         type="button"
         dir="auto"
         aria-haspopup="menu"
+        :aria-describedby="'time-' + message.id"
         :aria-expanded="open"
         class="min-h-12 cursor-pointer text-start select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-epolia-focus"
         :class="shape"
@@ -30,7 +31,7 @@
         class="z-50 grid max-h-[calc(100dvh-1.5rem)] w-40 max-w-[calc(100vw-1.5rem)] overflow-y-auto gap-epolia-xs rounded-2xl border border-epolia-border bg-epolia-surface p-epolia-xs text-epolia-text shadow-lg"
         @close-auto-focus.prevent="restoreFocus"
       >
-        <ContextMenuItem :class="action" @select="emit('copy', message.content)">
+        <ContextMenuItem ref="copyAction" :class="action" @select="emit('copy', message.content)">
           <BaseIcon :icon="CopyIcon" :size="20" />Copier
         </ContextMenuItem>
         <ContextMenuItem
@@ -48,7 +49,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, useTemplateRef } from 'vue'
+import { computed, ref, useTemplateRef, watch } from 'vue'
 import {
   ContextMenuContent,
   ContextMenuItem,
@@ -72,9 +73,18 @@ const shape = computed(() => [
 const action =
   'flex min-h-12 cursor-pointer items-center gap-epolia-sm rounded-xl px-epolia-sm data-highlighted:bg-epolia-secondary-hover focus-visible:outline-2 focus-visible:outline-epolia-focus data-disabled:opacity-60'
 const trigger = useTemplateRef('trigger')
-const open = ref(false)
+const open = defineModel<boolean>('open', { required: true })
+const copyAction = useTemplateRef<InstanceType<typeof ContextMenuItem>>('copyAction')
 const touch = ref(false)
 const withdrawing = ref(false)
+
+// Keep keyboard navigation inside the menu when the withdrawal deadline passes.
+watch(
+  () => props.canWithdraw,
+  (allowed) => {
+    if (!allowed && open.value) copyAction.value?.$el.focus({ preventScroll: true })
+  },
+)
 
 function activate(event: globalThis.MouseEvent) {
   // Reka handles a held touch. Ignore the click browsers synthesize after a tap.
