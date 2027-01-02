@@ -328,3 +328,80 @@ it('refuses an out-of-order page or a cursor outside the page', async () => {
     view.unmount()
   }
 })
+
+it.each([undefined, 'invalid'])(
+  'keeps the draft and key on an ambiguous withdrawal flag %s',
+  async (deletedAt) => {
+    const { request, field, submit, view, key } = await setup()
+    await field().setValue('Bonjour')
+    request.mockImplementationOnce(async () => Response.json({ ...outgoing(key()), deletedAt }))
+    await submit()
+    const retryKey = key()
+    expect(field().element.value).toBe('Bonjour')
+    expect(view.text()).not.toContain('Message retiré')
+    request.mockImplementationOnce(async () => Response.json(outgoing(key())))
+    await submit()
+    expect(key()).toBe(retryKey)
+    expect(field().element.value).toBe('')
+  },
+)
+
+it.each([
+  [57, '1 minute'],
+  [61, '2 minutes'],
+  ['private', 'un instant'],
+] as const)('shows a safe retry delay for %s', async (retryAfterSeconds, label) => {
+  const { request, field, submit, view } = await setup()
+  await field().setValue('Bonjour')
+  request.mockRejectedValueOnce(new ApiError(429, 'private', undefined, { retryAfterSeconds }))
+  await submit()
+  expect(view.get('[role=alert]').text()).toContain('dans ' + label)
+  expect(view.text()).not.toContain('private')
+  expect(field().element.value).toBe('Bonjour')
+})
+
+it('does not steal focus when history arrives while drafting', async () => {
+  const { request, field, button } = await setup([received], last)
+  const pending = deferred<Response>()
+  request.mockReturnValueOnce(pending.promise)
+  await button('Messages précédents').trigger('click')
+  field().element.focus()
+  await field().setValue('Bonjour')
+  pending.resolve(Response.json({ items: [{ ...received, id: old }], nextCursor: null }))
+  await flushPromises()
+  expect(document.activeElement).toBe(field().element)
+  expect(field().element.value).toBe('Bonjour')
+})
+
+it('preserves the withdrawal warning while editing and sending another message', async () => {
+  const { view, request, field, submit, key } = await setup([outgoing(old)])
+  request.mockRejectedValueOnce(new Error('private'))
+  await view.get('[title="Retirer ce message"]').trigger('click')
+  await flushPromises()
+  const dialog = document.querySelector('[role=alertdialog]')!
+  expect(dialog.textContent).toContain('Epolia conserve le texte')
+  Array.from(dialog.querySelectorAll('button'))
+    .find((b) => b.textContent?.trim() === 'Retirer')!
+    .click()
+  await flushPromises()
+  await field().setValue('Autre')
+  expect(view.text()).toContain('Retrait non confirmé')
+  request.mockImplementationOnce(async () => Response.json(outgoing(key(), 'Autre')))
+  await submit()
+  expect(view.text()).toContain('Retrait non confirmé')
+  expect(view.text()).not.toContain('private')
+})
+
+it('closes the withdrawal confirmation on expiry without requesting a removal', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  const { view, request } = await setup([outgoing(old)])
+  await view.get('[title="Retirer ce message"]').trigger('click')
+  await flushPromises()
+  expect(document.querySelector('[role=alertdialog]')).toBeTruthy()
+  await vi.advanceTimersByTimeAsync(900001)
+  await flushPromises()
+  expect(document.querySelector('[role=alertdialog]')).toBeNull()
+  expect(view.text()).toContain('Le délai pour retirer ce message est passé.')
+  expect(view.get('ol').text()).toContain('Bonjour')
+  expect(request).toHaveBeenCalledTimes(1)
+})

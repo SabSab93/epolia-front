@@ -104,7 +104,10 @@ function readMessage(value: unknown): IMessageDto {
   )
     throw new Error('Invalid message')
   // Only an explicit null means that a message is still visible.
-  if (deletedAt !== null) return { id, createdAt, mine, content: null }
+  if (deletedAt !== null) {
+    if (!isActivityDate(deletedAt)) throw new Error('Invalid withdrawal')
+    return { id, createdAt, mine, content: null }
+  }
   if (typeof content !== 'string' || !content.trim()) throw new Error('Missing message')
   const message: IMessageDto = { id, createdAt, mine, content }
   if (mine && isActivityDate(withdrawUntil)) message.withdrawUntil = withdrawUntil

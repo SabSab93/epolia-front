@@ -33,15 +33,17 @@
         :read-at="readAt"
         @previous="loadEarlier"
         @withdraw="withdraw"
+        @expired="expired"
       />
       <div class="relative max-h-[48dvh] shrink-0 overflow-y-auto p-1">
         <p role="status" class="sr-only">{{ announcement }}</p>
         <p
-          v-if="actionError"
+          v-for="feedback in [withdrawalError, sendError].filter(Boolean)"
+          :key="feedback"
           role="alert"
           class="mb-epolia-xs text-epolia-body-small text-epolia-error"
         >
-          {{ actionError }}
+          {{ feedback }}
         </p>
         <BaseAlert v-if="notice" :message="notice" variant="warning" />
         <MessageComposer
@@ -86,7 +88,9 @@ const {
   goBack,
   loadEarlier,
   draft,
-  actionError,
+  sendError,
+  withdrawalError,
+  expired,
   historyError,
   busy,
   announcement,

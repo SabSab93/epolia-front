@@ -17,7 +17,7 @@
         variant="secondary"
         :loading="loading"
         :disabled="disabled"
-        @click="emit('previous')"
+        @click="loadPrevious"
       />
     </div>
     <p
@@ -95,7 +95,7 @@
       :open="!!selected"
       confirmation
       title="Retirer ce message ?"
-      description="Le texte sera remplacé par « Message retiré » pour vous et votre interlocuteur."
+      description="Vous verrez tous les deux « Message retiré ». L’autre personne a pu lire ou copier le message. Epolia conserve le texte après le retrait."
       @update:open="selected = undefined"
     >
       <template #actions>
@@ -121,11 +121,17 @@ const props = defineProps<{
   failure: string
   readAt: string | undefined
 }>()
-const emit = defineEmits<{ previous: []; withdraw: [id: string] }>()
+const emit = defineEmits<{ previous: []; withdraw: [id: string]; expired: [] }>()
 const selected = ref<string>()
 const history = useTemplateRef<globalThis.HTMLElement>('history')
 const now = ref(Date.now())
 const showTimes = ref(false)
+
+function loadPrevious() {
+  // The button may disappear. Move focus now, never after the user resumes typing.
+  history.value?.focus({ preventScroll: true })
+  emit('previous')
+}
 
 function chooseMessage(event: globalThis.MouseEvent, id: string) {
   // Focus can return to this row even when the withdrawal removes its button.
@@ -134,7 +140,16 @@ function chooseMessage(event: globalThis.MouseEvent, id: string) {
   selected.value = id
 }
 
+function closeIfExpired() {
+  if (!selected.value) return
+  const message = props.messages.find((item) => item.id === selected.value)
+  if (message?.withdrawUntil && Date.parse(message.withdrawUntil) > Date.now()) return
+  selected.value = undefined
+  emit('expired')
+}
+
 function confirm() {
+  closeIfExpired()
   if (selected.value) emit('withdraw', selected.value)
   selected.value = undefined
 }
@@ -150,6 +165,7 @@ watch(
     const timer = globalThis.setTimeout(
       () => {
         now.value = Date.now()
+        closeIfExpired()
       },
       Math.min(2_147_483_647, Math.min(...deadlines) - Date.now()),
     )
@@ -201,7 +217,6 @@ watch(
       // Keep the first visible line in place, even when the button disappears.
       area.scrollTop = offset + area.scrollHeight - height
       rememberPosition()
-      area.focus({ preventScroll: true })
     }
   },
 )

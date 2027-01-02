@@ -21,6 +21,15 @@ const notices = {
 const day = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long' })
 const time = new Intl.DateTimeFormat('fr-FR', { timeStyle: 'short' })
 
+function retryDelay(body: unknown) {
+  const seconds =
+    body && typeof body === 'object' && 'retryAfterSeconds' in body ? body.retryAfterSeconds : null
+  if (typeof seconds !== 'number' || !Number.isSafeInteger(seconds) || seconds <= 0)
+    return 'un instant'
+  const minutes = Math.ceil(seconds / 60)
+  return minutes === 1 ? '1 minute' : minutes + ' minutes'
+}
+
 export function useConversationThread(
   conversationId: () => string,
   role: AccountRoleEnum,
@@ -70,7 +79,8 @@ export function useConversationThread(
   })
 
   const draft = ref('')
-  const actionError = ref('')
+  const sendError = ref('')
+  const withdrawalError = ref('')
   const historyError = ref('')
   const busy = ref<'send' | 'withdraw' | 'history'>()
   const announcement = ref('')
@@ -122,7 +132,7 @@ export function useConversationThread(
   }
 
   watch(draft, () => {
-    actionError.value = ''
+    sendError.value = ''
   })
 
   async function send() {
@@ -131,7 +141,7 @@ export function useConversationThread(
     if (!current || notice.value || busy.value || !content) return
     const signal = currentSignal
     busy.value = 'send'
-    actionError.value = ''
+    sendError.value = ''
     announcement.value = ''
     // Even a lost response may have changed the server's preview and sort order.
     invalidateInbox()
@@ -149,32 +159,37 @@ export function useConversationThread(
       if (signal.aborted) return
       if (cause instanceof ApiError) {
         if (cause.code === 'FIRST_MESSAGE_REQUIRED') {
-          actionError.value = 'Attendez un premier message avant de répondre.'
+          sendError.value = 'Attendez un premier message avant de répondre.'
           return
         }
         if (cause.code === 'STUDENT_PROFILE_NOT_FOUND' || cause.code === 'MESSAGING_UNAVAILABLE') {
-          actionError.value = 'L’envoi est indisponible. Réessayez plus tard.'
+          sendError.value = 'L’envoi est indisponible. Réessayez plus tard.'
           return
         }
         if (denied(cause)) return
         if (cause.status === 429) {
-          actionError.value = 'Votre brouillon est conservé. Réessayez dans un instant.'
+          sendError.value =
+            'Votre brouillon est conservé. Réessayez dans ' + retryDelay(cause.body) + '.'
           return
         }
         if (cause.code === 'MESSAGE_CONFLICT') {
           pending = undefined
-          actionError.value = 'Vérifiez la conversation avant de renvoyer votre message.'
+          sendError.value = 'Vérifiez la conversation avant de renvoyer votre message.'
           return
         }
         if (cause.status === 400) {
-          actionError.value = 'Vérifiez votre texte puis réessayez.'
+          sendError.value = 'Vérifiez votre texte puis réessayez.'
           return
         }
       }
-      actionError.value = 'Envoi non confirmé. Réessayez avec le même message.'
+      sendError.value = 'Envoi non confirmé. Réessayez avec le même message.'
     } finally {
       if (!signal.aborted) busy.value = undefined
     }
+  }
+
+  function expired() {
+    withdrawalError.value = 'Le délai pour retirer ce message est passé.'
   }
 
   async function withdraw(id: string) {
@@ -183,7 +198,7 @@ export function useConversationThread(
     if (!current || busy.value || !message?.mine || !message.withdrawUntil) return
     const signal = currentSignal
     busy.value = 'withdraw'
-    actionError.value = ''
+    withdrawalError.value = ''
     announcement.value = ''
     invalidateInbox()
     try {
@@ -198,7 +213,7 @@ export function useConversationThread(
     } catch (cause) {
       if (signal.aborted || denied(cause)) return
       if (cause instanceof ApiError && cause.code === 'WITHDRAWAL_EXPIRED') {
-        actionError.value = 'Le délai pour retirer ce message est passé.'
+        expired()
         thread.value = {
           ...current,
           messages: current.messages.map((item) =>
@@ -206,7 +221,7 @@ export function useConversationThread(
           ),
         }
       } else {
-        actionError.value = 'Retrait non confirmé. Réessayez.'
+        withdrawalError.value = 'Retrait non confirmé. Réessayez.'
       }
     } finally {
       if (!signal.aborted) busy.value = undefined
@@ -224,7 +239,8 @@ export function useConversationThread(
       pending = undefined
       draft.value = ''
       busy.value = undefined
-      actionError.value = ''
+      sendError.value = ''
+      withdrawalError.value = ''
       historyError.value = ''
       announcement.value = ''
       loading.value = true
@@ -256,7 +272,9 @@ export function useConversationThread(
     retry: () => attempt.value++,
     loadEarlier,
     draft,
-    actionError,
+    sendError,
+    withdrawalError,
+    expired,
     historyError,
     busy,
     announcement,
