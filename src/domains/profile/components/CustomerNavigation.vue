@@ -9,17 +9,19 @@
         Explorer
       </RouterLink>
       <button
-        v-for="item in upcoming"
-        :key="item.label"
         type="button"
         class="destination"
         aria-haspopup="dialog"
         aria-description="Bientôt disponible"
-        @click="notice = item.label"
+        @click="notice = 'Missions'"
       >
-        <BaseIcon :icon="item.icon" />
-        {{ item.label }}
+        <BaseIcon :icon="BriefcaseIcon" />
+        Missions
       </button>
+      <RouterLink :to="{ name: 'customer-messages' }" class="destination">
+        <BaseIcon :icon="ChatIcon" />
+        Messages
+      </RouterLink>
       <RouterLink :to="{ name: 'customer-account' }" class="destination">
         <BaseIcon :icon="PersonIcon" />
         Compte
@@ -44,10 +46,6 @@ import BaseIcon from '@/shared/components/BaseIcon.vue'
 import BaseModal from '@/shared/components/BaseModal.vue'
 
 const notice = ref('')
-const upcoming = [
-  { label: 'Missions', icon: BriefcaseIcon },
-  { label: 'Messages', icon: ChatIcon },
-]
 </script>
 
 <style scoped src="./profileNavigation.css"></style>

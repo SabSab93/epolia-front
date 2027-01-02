@@ -91,12 +91,17 @@
       Une prestation n’est plus couverte par vos études.
     </p>
     <template v-if="showResume">
-      <AuthLink :to="{ name: 'student-resume' }" class="justify-center">
-        Reprendre votre inscription
-      </AuthLink>
-      <AuthLink :to="stepDestination('summary')" class="justify-center text-epolia-body-small">
-        Voir le récapitulatif
-      </AuthLink>
+      <BaseButton
+        :to="{ name: 'student-resume' }"
+        label="Reprendre votre inscription"
+        class="rounded-xl text-center"
+      />
+      <BaseButton
+        :to="stepDestination('summary')"
+        label="Voir le récapitulatif"
+        variant="secondary"
+        class="rounded-xl text-center"
+      />
     </template>
     <RouterLink
       v-if="publication?.missing.includes('citySelection')"
@@ -110,7 +115,6 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef, watch } from 'vue'
 import { RouterLink } from 'vue-router'
-import AuthLink from '@/domains/auth/components/AuthLink.vue'
 import { stepDestination } from '@/domains/onboarding/studentSteps'
 import { studentSectionLink } from '@/domains/profile/studentSections'
 import { useStudentPublication } from '@/domains/profile/composables/useStudentPublication'

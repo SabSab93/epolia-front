@@ -132,16 +132,11 @@ it('opens the current home from Explorer and returns through the active account 
 })
 
 it('switches between both active profiles without starting a registration', async () => {
-  vi.mocked(loadStudentProgress).mockResolvedValue({
-    hasAnswers: true,
-    needsEducationChoice: false,
-    rows: [{ id: 'pricing', label: 'Tarifs et disponibilités', complete: true, detail: '15 €' }],
-  })
   const { wrapper, router, request, auth } = await openAccount([Customer, Student])
   expect(auth.activeProfile).toBe(Customer)
-  const link = wrapper.get('main a[href*="parcours-etudiant"]')
-  expect(link.text()).toBe('Passer au profil étudiant')
-  await link.trigger('click')
+  expect(wrapper.text()).not.toContain('M’inscrire comme étudiant')
+  expect(wrapper.get('[role="radio"][aria-checked="true"]').text()).toBe('Particulier')
+  await wrapper.get('[role="radio"][aria-checked="false"]').trigger('click')
   await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-dashboard'))
   expect(auth.activeProfile).toBe(Student)
   await wrapper.get('button[aria-label="Options du compte"]').trigger('click')
@@ -165,7 +160,8 @@ it('switches between both active profiles without starting a registration', asyn
 it('explains unavailable actions and restores focus on Escape without requesting data', async () => {
   const { wrapper, request } = await openAccount()
   request.mockClear()
-  for (const label of ['Missions', 'Messages', 'Ajouter une photo', 'Faire un signalement']) {
+  expect(wrapper.get('nav a[href="/compte/particulier/messages"]').text()).toBe('Messages')
+  for (const label of ['Missions', 'Ajouter une photo', 'Faire un signalement']) {
     const trigger = wrapper.findAll('button').find((item) => item.text() === label)!
     trigger.element.focus()
     await trigger.trigger('click')
@@ -216,16 +212,18 @@ it('dismisses the logout confirmation if the account changes', async () => {
   expect(readProfile).toHaveBeenCalledTimes(2)
 })
 
-it('resumes incomplete studies when switching from a customer account', async () => {
-  vi.mocked(loadStudentProgress).mockResolvedValue({
-    hasAnswers: true,
-    needsEducationChoice: false,
-    rows: [{ id: 'studies', label: 'Études', detail: '', complete: false }],
-  })
-  const { wrapper, auth } = await openAccount([Customer, Student])
-  await wrapper.get('main a[href*="parcours-etudiant"]').trigger('click')
-  await vi.waitFor(() => expect(wrapper.text()).toContain('étape 2 sur 6, Études'))
+it('leaves resuming an incomplete profile to the dashboard, even without progress data', async () => {
+  const { wrapper, router, auth } = await openAccount([Customer, Student])
+  await wrapper.get('[role="radio"][aria-checked="false"]').trigger('click')
+  await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-dashboard'))
   expect(auth.activeProfile).toBe(Student)
+  expect(loadStudentProgress).not.toHaveBeenCalled()
+})
+
+it('only offers registration to a customer without a student profile', async () => {
+  const { wrapper } = await openAccount()
+  expect(wrapper.find('[role="radiogroup"]').exists()).toBe(false)
+  expect(wrapper.get('main a[href*="inscription"]').text()).toBe('M’inscrire comme étudiant')
 })
 
 it('announces the current profile and opens the list with the dashboard selector', async () => {

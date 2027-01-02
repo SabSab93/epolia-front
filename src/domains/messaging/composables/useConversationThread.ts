@@ -1,4 +1,6 @@
 import { computed, ref, shallowRef, watch, onMounted, useTemplateRef } from 'vue'
+import { useRoute } from 'vue-router'
+import { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
 import { useAuthLayout } from '@/domains/auth/composables/useAuthLayout'
 import { useContactReturn } from '@/domains/auth/composables/useContactReturn'
 import { loadConversation } from '@/domains/messaging/api/conversationsApi'
@@ -13,9 +15,22 @@ const notices = {
 const day = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long' })
 const time = new Intl.DateTimeFormat('fr-FR', { timeStyle: 'short' })
 
-export function useCustomerConversation(conversationId: () => string) {
+export function useConversationThread(conversationId: () => string, role: AccountRoleEnum) {
   const { returnProfile } = useContactReturn()
   const { goBack } = useAuthLayout()
+  const route = useRoute()
+  const customer = role === AccountRoleEnum.Customer
+  const backTo = computed(() => {
+    if (customer && route.query.contact) return returnProfile.value ?? { name: 'home' }
+    return { name: customer ? 'customer-messages' : 'student-messages' }
+  })
+  const backLabel = computed(() =>
+    backTo.value.name === 'home'
+      ? 'Liste des étudiants'
+      : backTo.value.name === 'public-student'
+        ? 'Retour à la fiche'
+        : 'Retour aux messages',
+  )
   const content = useTemplateRef<HTMLElement>('content')
   onMounted(() => content.value?.focus())
   const thread = shallowRef<Awaited<ReturnType<typeof loadConversation>>>()
@@ -73,7 +88,7 @@ export function useCustomerConversation(conversationId: () => string) {
       loading.value = true
       error.value = ''
       try {
-        const result = await loadConversation(id, request.signal)
+        const result = await loadConversation(id, role, request.signal)
         if (!request.signal.aborted) thread.value = result
       } catch (cause) {
         if (request.signal.aborted) return
@@ -95,7 +110,8 @@ export function useCustomerConversation(conversationId: () => string) {
     startSwipe,
     endSwipe,
     goBack,
-    returnProfile,
+    backTo,
+    backLabel,
     thread,
     notice,
     loading,

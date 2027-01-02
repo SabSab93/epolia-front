@@ -9,10 +9,10 @@
         class="grid grid-cols-[3rem_minmax(0,1fr)_3rem] items-center gap-epolia-xs border-b border-epolia-border pb-epolia-xs"
       >
         <BaseButton
-          :label="returnProfile ? 'Retour à la fiche' : 'Liste des étudiants'"
+          :label="backLabel"
           variant="tertiary"
           class="size-12 p-0 [&>span]:sr-only"
-          @click="goBack(returnProfile ?? { name: 'home' })"
+          @click="goBack(backTo)"
         >
           <template #icon-left><BaseIcon :icon="BackIcon" /></template>
         </BaseButton>
@@ -111,19 +111,21 @@
 </template>
 
 <script setup lang="ts">
+import type { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
 import BackIcon from '~icons/material-symbols/arrow-back-rounded'
 import ClockIcon from '~icons/material-symbols/schedule-rounded'
-import { useCustomerConversation } from '@/domains/messaging/composables/useCustomerConversation'
+import { useConversationThread } from '@/domains/messaging/composables/useConversationThread'
 import BaseAlert from '@/shared/components/BaseAlert.vue'
 import BaseButton from '@/shared/components/BaseButton.vue'
 import BaseIcon from '@/shared/components/BaseIcon.vue'
 import BaseLoader from '@/shared/components/BaseLoader.vue'
 import BaseTitle from '@/shared/components/BaseTitle.vue'
 
-const props = defineProps<{ conversationId: string }>()
+const props = defineProps<{ conversationId: string; role: AccountRoleEnum }>()
 const {
   title,
-  returnProfile,
+  backTo,
+  backLabel,
   thread,
   notice,
   loading,
@@ -136,5 +138,5 @@ const {
   startSwipe,
   endSwipe,
   goBack,
-} = useCustomerConversation(() => props.conversationId)
+} = useConversationThread(() => props.conversationId, props.role)
 </script>

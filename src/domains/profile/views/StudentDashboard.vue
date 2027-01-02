@@ -44,17 +44,7 @@
                         : 'Bonjour' + (firstName ? ' ' + firstName : '')
                     }}
                   </BaseTitle>
-                  <BaseToggleChoice
-                    v-if="!summary && auth.hasBothProfiles"
-                    label="Profil actif, changer de profil ouvre son espace"
-                    :options="profileOptions"
-                    :model-value="auth.activeProfile"
-                    size="xs"
-                    class="w-38 max-w-full"
-                    @update:model-value="
-                      $event === AccountRoleEnum.Customer && $router.push(customerEntry)
-                    "
-                  />
+                  <ProfileSwitch v-if="!summary" :to="customerEntry" />
                 </div>
                 <p v-if="education" class="mt-1 text-epolia-body-small text-epolia-text-secondary">
                   {{ education }}
@@ -194,7 +184,7 @@ import LogoutIcon from '~icons/material-symbols/logout-rounded'
 import VerifiedIcon from '~icons/material-symbols/verified-rounded'
 import AppHeader from '@/AppHeader.vue'
 import { customerEntry } from '@/domains/auth/accountRole'
-import { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
+import ProfileSwitch from '@/domains/profile/components/ProfileSwitch.vue'
 import { useAuthStore } from '@/domains/auth/stores/authStore'
 import AccountVersion from '@/domains/profile/components/AccountVersion.vue'
 import StudentNavigation from '@/domains/profile/components/StudentNavigation.vue'
@@ -210,16 +200,11 @@ import BaseIcon from '@/shared/components/BaseIcon.vue'
 import BaseLoader from '@/shared/components/BaseLoader.vue'
 import BaseModal from '@/shared/components/BaseModal.vue'
 import BaseTag from '@/shared/components/BaseTag.vue'
-import BaseToggleChoice from '@/shared/components/BaseToggleChoice.vue'
 import BaseTitle from '@/shared/components/BaseTitle.vue'
 
 const props = defineProps<{ summary?: boolean }>()
 const auth = useAuthStore()
 const confirmLogout = ref(false)
-const profileOptions = [
-  { label: 'Étudiant', value: AccountRoleEnum.Student },
-  { label: 'Particulier', value: AccountRoleEnum.Customer },
-] as const
 const accountOptions = [
   { label: 'Paramètres du compte', icon: SettingsIcon },
   { label: 'Aide et contact', icon: HelpIcon },

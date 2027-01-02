@@ -1,0 +1,183 @@
+import { createPinia } from 'pinia'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import { afterEach, expect, it, vi } from 'vitest'
+import { createMemoryHistory } from 'vue-router'
+import App from '@/App.vue'
+import { AccountRoleEnum } from '@/domains/auth/models/enums/accountRole.enum'
+import { useAuthStore } from '@/domains/auth/stores/authStore'
+import { createAppRouter } from '@/router'
+import { deferred } from '@/tests/deferred'
+
+enableAutoUnmount(afterEach)
+afterEach(() => {
+  vi.restoreAllMocks()
+  sessionStorage.clear()
+})
+
+const { Customer, Student } = AccountRoleEnum
+const activity = '2027-01-02T08:30:00.000Z'
+const first = '00000000-0000-4000-8000-000000000003'
+const second = '00000000-0000-4000-8000-000000000002'
+const cursor = activity + '_' + first
+function row(id = first, firstName = 'Léa', role = Student) {
+  return {
+    id,
+    updatedAt: activity,
+    status: 'OPEN',
+    counterpart: { firstName, role },
+    content: 'privé',
+  }
+}
+function page(items: unknown[] = [], nextCursor: string | null = null) {
+  return Response.json({ items, nextCursor })
+}
+async function setup(name = 'customer-messages', roles = [Customer, Student]) {
+  const pinia = createPinia()
+  const auth = useAuthStore(pinia)
+  auth.user = { id: 'alice', email: null, emailVerified: true, roles }
+  vi.spyOn(auth, 'restore').mockResolvedValue()
+  const request = vi.spyOn(auth, 'authenticatedFetch').mockImplementation(async () => page())
+  const router = createAppRouter(createMemoryHistory(), pinia)
+  await router.push({ name })
+  const view = mount(App, { attachTo: document.body, global: { plugins: [pinia, router] } })
+  const button = (text: string) => view.findAll('button').find((b) => b.text() === text)!
+  const links = () => view.findAll('main li a')
+  return { auth, request, router, view, button, links }
+}
+
+it.each([
+  ['customer', Customer, Student, 'particulier'],
+  ['student', Student, Customer, 'étudiant'],
+] as const)(
+  'opens the %s thread and restores focus on return',
+  async (space, role, other, label) => {
+    const { request, view, router, links, button } = await setup(space + '-messages')
+    await flushPromises()
+    expect(view.get('[role="radio"][aria-checked="true"]').text().toLowerCase()).toBe(label)
+    expect(view.get('header').text()).not.toMatch(/Espace|Passer à/i)
+    expect(view.get('nav [aria-current=page]').text()).toBe('Messages')
+    expect(view.text()).toContain('Aucune conversation')
+    expect(request.mock.calls[0]?.[0]).toBe('/api/conversations?role=' + role)
+    const otherProfile = view.get<HTMLButtonElement>('[role="radio"][aria-checked="false"]')
+    otherProfile.element.focus()
+    await otherProfile.trigger('click')
+    await vi.waitFor(() =>
+      expect(router.currentRoute.value.name).toBe(
+        space === 'customer' ? 'student-messages' : 'customer-messages',
+      ),
+    )
+    await flushPromises()
+    expect(document.activeElement).toBe(view.get('[role="radio"][aria-checked="true"]').element)
+    const conversation = row(first, 'Léa', other)
+    request
+      .mockResolvedValueOnce(page([conversation]))
+      .mockResolvedValueOnce(Response.json(conversation))
+      .mockResolvedValueOnce(page())
+    await router.push({ name: space + '-messages' })
+    await flushPromises()
+    expect(links()[0]!.text()).toContain('Léa')
+    expect(view.get('time').attributes('datetime')).toBe(activity)
+    expect(view.text()).not.toContain('privé')
+    await links()[0]!.trigger('click')
+    await vi.waitFor(() => expect(view.get('h1').text()).toBe('Léa'))
+    expect(request.mock.calls.slice(-2).map(([url]) => url)).toEqual([
+      '/api/conversations/' + first + '?role=' + role,
+      '/api/conversations/' + first + '/messages?role=' + role,
+    ])
+    await button('Retour aux messages').trigger('click')
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe(space + '-messages'))
+    expect(document.activeElement).toBe(links()[0]!.element)
+    expect(request).toHaveBeenCalledTimes(5)
+  },
+)
+
+it('keeps pages on error and appends each conversation once on retry', async () => {
+  const { request, view, router, button, links } = await setup('student-messages')
+  const slow = deferred<Response>()
+  request
+    .mockReturnValueOnce(slow.promise)
+    .mockRejectedValueOnce(new Error('private details'))
+    .mockResolvedValueOnce(page([row(), row(second, 'Lou')]))
+  await router.push({ name: 'customer-messages' })
+  expect(view.text()).toContain('Chargement')
+  expect(view.text()).not.toContain('Aucune conversation')
+  slow.resolve(page([row()], cursor))
+  await flushPromises()
+  await button('Voir plus de conversations').trigger('click')
+  await flushPromises()
+  expect(view.text()).toContain('Léa')
+  expect(view.text()).not.toContain('private details')
+  expect(view.get('[role=alert]').text()).toContain('Réessayez')
+  expect(document.activeElement?.textContent).toContain('Réessayez')
+  await button('Réessayer').trigger('click')
+  await flushPromises()
+  expect(request.mock.calls.slice(-2).map(([url]) => url)).toEqual(
+    Array(2).fill('/api/conversations?role=CUSTOMER&cursor=' + encodeURIComponent(cursor)),
+  )
+  expect(links()).toHaveLength(2)
+  expect(document.activeElement).toBe(links()[1]!.element)
+  expect(button('Voir plus de conversations')).toBeUndefined()
+  request.mockResolvedValueOnce(Response.json(row(second, 'Lou'))).mockResolvedValueOnce(page())
+  await links()[1]!.trigger('click')
+  await vi.waitFor(() => expect(view.get('h1').text()).toBe('Lou'))
+  await button('Retour aux messages').trigger('click')
+  await vi.waitFor(() => expect(links()).toHaveLength(2))
+  expect(document.activeElement).toBe(links()[1]!.element)
+})
+
+it('rejects a page for another role, a malformed date or an invalid cursor before rendering it', async () => {
+  const { request, view, router, button } = await setup('student-messages')
+  request
+    .mockResolvedValueOnce(page([row(first, 'Privé', Customer)]))
+    .mockResolvedValueOnce(page([{ ...row(), updatedAt: 'invalide' }]))
+    .mockResolvedValueOnce(page([row()], 'invalid'))
+    .mockResolvedValueOnce(page([{ ...row(), status: 'UNAVAILABLE' }]))
+  await router.push({ name: 'customer-messages' })
+  for (let i = 0; i < 3; i++) {
+    await flushPromises()
+    expect(view.get('[role=alert]').text()).toContain('Réessayez')
+    expect(view.text()).not.toMatch(/Privé|Léa|Aucune conversation/)
+    await button('Réessayer').trigger('click')
+  }
+  await flushPromises()
+  expect(view.text()).toContain('Compte indisponible')
+  expect(view.text()).not.toContain('Léa')
+})
+
+it('cancels the old inbox on a role change and forgets the list when the account changes', async () => {
+  const { request, view, router, auth } = await setup()
+  const slow = deferred<Response>()
+  request.mockReturnValueOnce(slow.promise).mockResolvedValueOnce(page([row()]))
+  await router.push({ name: 'student-messages' })
+  const signal = request.mock.calls.at(-1)?.[1]?.signal
+  await router.push({ name: 'customer-messages' })
+  expect(signal?.aborted).toBe(true)
+  slow.resolve(page([row(second, 'Autre espace', Customer)]))
+  await flushPromises()
+  expect(view.text()).toContain('Léa')
+  expect(view.text()).not.toContain('Autre espace')
+  auth.user = { ...auth.user!, id: 'bob' }
+  await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('student-messages'))
+  await flushPromises()
+  expect(view.text()).not.toContain('Léa')
+  expect(view.text()).toContain('Aucune conversation')
+  auth.user = null
+  await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('login'))
+  expect(view.find('main li a').exists()).toBe(false)
+})
+
+it.each([
+  ['student-messages', Student],
+  ['customer-messages', Customer],
+] as const)('shows only the inbox title for %s with one role', async (name, role) => {
+  const { view } = await setup(name, [role])
+  await flushPromises()
+  expect(view.find('[role="radiogroup"]').exists()).toBe(false)
+  expect(view.get('header').text()).toBe('Messages')
+})
+
+it('prevents a customer-only account from opening student messages', async () => {
+  const { router, request } = await setup('student-messages', [Customer])
+  expect(router.currentRoute.value.name).toBe('home')
+  expect(request.mock.calls.some(([url]) => url.startsWith('/api/conversations'))).toBe(false)
+})
